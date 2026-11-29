@@ -4,9 +4,9 @@ A 3D drone flight simulator for the browser, flown with a real DJI Smart Control
 Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
 
 The project is built in small numbered steps. So far the aircraft can be flown over a
-test field with a landing pad and obstacles, with the keyboard, a gamepad or a flight
-stick, with three camera views, a flight display and sound. The other places to fly and
-the controller link come in later steps.
+test field with a landing pad and obstacles and over endless rolling hills, with the
+keyboard, a gamepad or a flight stick, with three camera views, a flight display and
+sound. The other places to fly and the controller link come in later steps.
 
 ## Try it online
 
@@ -41,10 +41,17 @@ the bottom of the screen always says what the aircraft is doing and which key co
 
 The place you fly in is named in the top-right corner. Press **E** (or click the name) for
 the list of places; choose one with the arrow keys and Enter, with its number, or with a
-click. For now only the **Test Field** is built: flat ground with a grid of 5 m squares, a
-landing pad at the start, and things to fly round, between and onto — a cube, a wall, a
-30 m tower, a gate, a raised platform and three steps with landing marks, and a row of
-poles. Mountains, ocean, beach and city are in the list and are marked "Not built yet".
+click. Two places are built so far; mountains, ocean, beach and city are in the list and
+are marked "Not built yet".
+
+- **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
+  things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
+  platform and three steps with landing marks, and a row of poles.
+- **Hills:** rolling grassland that never ends. Green hollows, drier tops, bare rock where
+  it is steep, hills about a kilometre across. The land is made by the computer from a
+  number, the seed: the same seed always gives the same hills, another seed gives others.
+  Add for example `?seed=7` to the address to fly somewhere new. The land is solid: you
+  can land anywhere, and flying into a hillside is a crash.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -158,7 +165,9 @@ then says "Flight stick found".
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
-there too: `?env=test` (later also `mountains`, `ocean`, `beach`, `city`).
+there too: `?env=test` or `?env=hills` (later also `mountains`, `ocean`, `beach`, `city`).
+In the hills the debug overlay also says how many tiles of land are drawn and whether
+more are on their way.
 
 ## Controller check
 

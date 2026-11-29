@@ -146,6 +146,57 @@ describe('chase camera', () => {
   });
 });
 
+describe('cameras on sloping ground', () => {
+  /** A hillside that rises to the south (behind an aircraft facing north): 1 m per metre. */
+  const hillside = (_x: number, z: number): number => Math.max(z, 0);
+
+  it('lifts the chase camera clear of ground that is higher behind the aircraft', () => {
+    const rig = new CameraRig('chase');
+    rig.setGround(hillside);
+    const camera = place(rig, { y: 0.5 });
+
+    // Behind the aircraft the ground is at 1.7 m, above the aircraft itself.
+    expect(camera.position.z).toBeCloseTo(CHASE_DISTANCE_M, 9);
+    expect(camera.position.y).toBeCloseTo(CHASE_DISTANCE_M + 0.25, 9);
+    // It still looks at the aircraft, now from above.
+    expect(viewDirection(camera).y).toBeLessThan(-0.3);
+  });
+
+  it('leaves the chase camera where it was when the ground is well below', () => {
+    const rig = new CameraRig('chase');
+    rig.setGround(hillside);
+    const camera = place(rig, { y: 30 });
+
+    expect(camera.position.y).toBeCloseTo(30 + CHASE_HEIGHT_M, 9);
+  });
+
+  it('keeps the free camera above the ground where the camera is, not where the aircraft is', () => {
+    const rig = new CameraRig('free');
+    rig.setGround(() => 40);
+    rig.orbit(0, -90 * DEG); // as low as it goes
+    const camera = place(rig, { y: 40 });
+
+    expect(camera.position.y).toBeCloseTo(40.12, 9);
+  });
+
+  it('takes the ground to be level at 0 again when it is told nothing', () => {
+    const rig = new CameraRig('chase');
+    rig.setGround(hillside);
+    rig.setGround(null);
+    const camera = place(rig, { y: 0.5 });
+
+    expect(camera.position.y).toBeCloseTo(0.5 + CHASE_HEIGHT_M, 9);
+  });
+
+  it('does not move the drone camera: it is where the aircraft is', () => {
+    const rig = new CameraRig('fpv');
+    const before = place(rig, { y: 0.5 }).position.clone();
+    rig.setGround(() => 100);
+
+    expect(place(rig, { y: 0.5 }).position.toArray()).toEqual(before.toArray());
+  });
+});
+
 describe('drone camera (first person view)', () => {
   it('looks out from the lens of the aircraft', () => {
     const where = { x: 30, y: 25, z: -12, heading: 70 * DEG, pitch: 20 * DEG, roll: 10 * DEG };

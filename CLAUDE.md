@@ -17,6 +17,8 @@ in its decision log (section 9).
   - `sim/src/` — app code; unit tests sit next to the code as `*.test.ts`.
   - `sim/src/world/` — the places to fly: the `Environment` interface, the world manager,
     the list of places (`catalogue.ts`) and one file per place.
+  - `sim/src/world/terrain/` — the terrain engine: generated land, drawn as tiles that get
+    finer towards the viewer and are built in background workers.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
@@ -73,18 +75,20 @@ Notes for headless and cloud sessions:
 - Address settings: `?debug=1` (overlay), `?paused=1`, `?speed=0.5` (0.05 to 8),
   `?stickmode=1|2|3`, `?expo=0..1`, `?sticks=0` (hide the stick monitor),
   `?camera=chase|fpv|free`, `?gimbalup=1` (camera may tilt up to +24°), `?sound=0`
-  (start muted), `?volume=0..1`, `?env=test|mountains|ocean|beach|city` (the place to start
-  in; one that is not built yet gives the test field and a note), plus `time`, `seed`,
-  `quality`, which are read now and used from Steps 17, 11, 20.
+  (start muted), `?volume=0..1`, `?env=test|hills|mountains|ocean|beach|city` (the place to
+  start in; one that is not built yet gives the test field and a note), `?seed=` (a whole
+  number; generated land is different for every seed), plus `time` and `quality`, which
+  are read now and used from Steps 17 and 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
   setup, E list of places, P pause, `.` one step while paused, `-` and `=` speed, Backspace
   puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height? })`, `setControls({...} | null)`,
   `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
-  `getJoystick()`, `getWorld()` (place, loading status, and the renderer's counts of
-  geometries and textures), `setEnvironment(id)` (loads a place; resolves when it is
-  ready), `params`.
+  `getJoystick()`, `getWorld()` (place, loading status, the renderer's counts of
+  geometries and textures, and `stats`: what the place reports about itself, such as
+  `settled` and `tiles` for generated land), `setEnvironment(id)` (loads a place; resolves
+  when it is ready), `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
   with `?paused=1`, call `__sim.reset({ height: 20 })` to start in a hover, then
   `__sim.setControls({ pitch: 1, mode: 'S', buttons: { takeoffLand: true } })`,
@@ -160,12 +164,52 @@ Notes for headless and cloud sessions:
   where the motors were started. The display shows the height above home.
 - Paint on a surface (a landing mark) is flat shapes 3 mm above it with a small polygon
   offset. Never thin slabs: their sides, seen edge-on, are pulled in front of the paint
-  next to them and show as hairlines. Do not lay paint on one huge triangle: across a triangle kilometres long the depth
-  is worked out too coarsely and the paint flickers or vanishes. The test field's ground
-  is cut into 200 m squares for that reason.
+  next to them and show as hairlines. Do not lay paint on one huge triangle: across a
+  triangle kilometres long the depth is worked out too coarsely and the paint flickers or
+  vanishes. The test field's ground is cut into 200 m squares for that reason.
 - Obstacles cast no shadows yet: the sun's shadow area is a few metres wide and follows
   the aircraft, so they would cast a cut-off piece that travels with it. Step 17 brings
   shadows for the whole view.
+- The cameras are told the ground of the loaded place (`CameraRig.setGround`) and stay
+  above it; on a slope the ground behind the aircraft can be higher than the aircraft.
+
+## Terrain
+
+- Generated land is made by `sim/src/world/terrain/`. A place that wants land gives a
+  `TerrainShape` (seed, height and width of the hills, layers of detail, levelled spots)
+  and a `TerrainLook` (colours by height and slope) to a `Terrain`; `sim/src/world/hills.ts`
+  is the example. Shape and look are plain data. Tune a landscape there, not in the engine.
+- The land is one endless height function of the seed (`heightField.ts`). It is defined
+  on a lattice of 2 m (`LATTICE_M`): `sample` is the smooth landscape, `heightAt` the
+  flat triangles between lattice points. `heightAt` is what the aircraft meets, and it is
+  exactly what the finest tiles draw. Keep it that way: every tile, at every level of
+  detail, takes its points from that lattice and splits its squares along the same
+  diagonal.
+- Tiles (`quadtree.ts`): every tile has 32 × 32 squares; the biggest are 4096 m, the
+  finest 64 m. A tile is replaced by four of half the size when the viewer is nearer than
+  1.5 of its side lengths, and only once all four are built. So there is never a hole,
+  and what is drawn once everything is built depends only on where the camera is.
+- No cracks: tiles of the same size share their edge exactly, and a skirt hangs from
+  every edge to close the slit between tiles of different size (`chunkData.ts`).
+- Tiles are built in background workers (`terrainWorker.ts`, started in
+  `workerBuilder.ts`); the page's own thread only takes finished tiles in, at a rate per
+  second of real time, and throws unused ones away after a few seconds. Never build a
+  tile on the page's thread while flying. `buildChunkData` is plain number work and is
+  unit-tested without a worker; tests give `Terrain` an `InlineChunkBuilder` and their
+  own clock.
+- The land's material (`terrainMaterial.ts`) is the renderer's standard lit material with
+  the colour worked out per pixel from height and slope. It hooks into the renderer's
+  shader text and throws if the marker it builds on is gone, for example after an update
+  of Three.js.
+- Land arrives bit by bit. Before a picture or a check of what is drawn, wait for
+  `getWorld().stats.settled` and draw once more (`__sim.step(0)`); see
+  `sim/e2e/terrain.spec.ts`. The simulation itself never waits for tiles: `heightAt` does
+  not depend on what is drawn.
+- Without a graphics card the hills are drawn at two or three pictures a second. Browser
+  tests there step the simulation themselves, in long steps, and have long time limits.
+- Not there yet: smooth blending between levels of detail (a tile changes shape slightly
+  when it is replaced), anything standing on the land (Step 12), land casting shadows
+  (Step 17), and a choice of detail by quality setting (Step 20, `DEFAULT_DETAIL`).
 
 ## Sound
 
@@ -203,6 +247,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   before renewing it. If it still passes, the test is not looking at what changed.
 - Keep everything in a pictured scene dependent only on simulation state and simulated
   time, never on real time; otherwise the picture is different on every run.
+- Pictures of generated land are taken only when the land has settled; see "Terrain".
 
 ## Working rules
 

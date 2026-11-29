@@ -40,6 +40,11 @@ describe('TestField, what is solid', () => {
     expect(field.heightAt(700, -1900)).toBe(0);
   });
 
+  it('has level land: the cameras are not lifted onto obstacles', () => {
+    // No `landAt`: the land is taken to be level at 0, whatever stands on it.
+    expect('landAt' in new TestField()).toBe(false);
+  });
+
   it('starts at the origin facing north, on the ground', () => {
     expect(field.spawn).toEqual({ position: { x: 0, y: 0, z: 0 }, headingDeg: 0 });
     expect(field.heightAt(field.spawn.position.x, field.spawn.position.z)).toBe(0);
@@ -242,7 +247,7 @@ describe('the list of places', () => {
     expect(ENVIRONMENTS[0]?.id).toBe('test');
   });
 
-  it('can build the test field; the others are still to come', () => {
+  it('can build the test field; mountains, ocean, beach and city are still to come', () => {
     expect(environmentInfo('test').create?.()).toBeInstanceOf(TestField);
     for (const id of ['mountains', 'ocean', 'beach', 'city'] as const) {
       expect(environmentInfo(id).create, id).toBeNull();

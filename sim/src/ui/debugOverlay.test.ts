@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from '../core/params';
-import { type DebugInfo, formatDebugText, formatDrone, formatTimeScale } from './debugOverlay';
+import {
+  type DebugInfo,
+  formatDebugText,
+  formatDrone,
+  formatTimeScale,
+  formatWorld,
+} from './debugOverlay';
 
 const INFO: DebugInfo = {
   fps: 59.94,
@@ -14,6 +20,7 @@ const INFO: DebugInfo = {
   paused: false,
   inputSource: 'Keyboard',
   camera: 'Chase camera',
+  world: { name: 'Test Field', stats: {} },
   drone: {
     phase: 'flying',
     height: 12.04,
@@ -52,6 +59,10 @@ describe('formatDebugText', () => {
     expect(formatDebugText(INFO)).toMatch(/Camera\s+Chase camera · gimbal −45°/);
   });
 
+  it('names the place that is loaded', () => {
+    expect(formatDebugText(INFO)).toMatch(/Place\s+Test Field/);
+  });
+
   it('says when the simulation is paused', () => {
     const text = formatDebugText({ ...INFO, paused: true, timeScale: 0.25 });
 
@@ -60,14 +71,13 @@ describe('formatDebugText', () => {
 
   it('shows the address settings, with a dash for the ones not given', () => {
     const withDefaults = formatDebugText(INFO);
-    expect(withDefaults).toMatch(/Env\s+–/);
+    expect(withDefaults).toMatch(/Time of day\s+–/);
     expect(withDefaults).toMatch(/Seed\s+1/);
 
     const withValues = formatDebugText({
       ...INFO,
       params: { ...DEFAULT_PARAMS, env: 'city', timeOfDay: 21.5, seed: 7, quality: 'low' },
     });
-    expect(withValues).toMatch(/Env\s+city/);
     expect(withValues).toMatch(/Time of day\s+21\.5 h/);
     expect(withValues).toMatch(/Seed\s+7/);
     expect(withValues).toMatch(/Quality\s+low/);
@@ -135,5 +145,30 @@ describe('formatTimeScale', () => {
     expect(formatTimeScale(0.5)).toBe('0.5×');
     expect(formatTimeScale(0.25)).toBe('0.25×');
     expect(formatTimeScale(8)).toBe('8×');
+  });
+});
+
+describe('formatWorld', () => {
+  it('is a dash while no place is loaded', () => {
+    expect(formatWorld({ name: null, stats: {} })).toBe('–');
+  });
+
+  it('is just the name for a place that reports nothing', () => {
+    expect(formatWorld({ name: 'Test Field', stats: {} })).toBe('Test Field');
+  });
+
+  it('says how many tiles of land are drawn and how many are still being made', () => {
+    const stats = { tiles: 204, waiting: 3, builder: 'worker' };
+    expect(formatWorld({ name: 'Hills', stats })).toBe('Hills · 204 tiles · 3 on their way');
+    expect(formatWorld({ name: 'Hills', stats: { ...stats, waiting: 0 } })).toBe(
+      'Hills · 204 tiles · all there',
+    );
+  });
+
+  it('says so when land is built without a background worker', () => {
+    const stats = { tiles: 9, waiting: 0, builder: 'inline' };
+    expect(formatWorld({ name: 'Hills', stats })).toBe(
+      'Hills · 9 tiles · all there · built without a background worker',
+    );
   });
 });

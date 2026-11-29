@@ -160,7 +160,7 @@ interface ControlSource {
 
 // world/ — what every environment must provide
 interface Environment {
-  readonly id: 'test' | 'mountains' | 'city' | 'ocean' | 'beach';
+  readonly id: 'test' | 'hills' | 'mountains' | 'city' | 'ocean' | 'beach';
   readonly name: string;                       // name shown to the pilot
   load(ctx: WorldContext): Promise<void>;      // build the scenery under ctx.root
   update(frame: FrameState): void;             // every drawn frame: simulated time, camera, aircraft
@@ -314,7 +314,9 @@ and add a line to the decision log (section 9) if something changed.
     environment picker menu; a flat "Test Field" with a landing pad and a few obstacles;
     collision and crash handling (crash → reset at home).
   - Done when: switching environments ten times leaves GPU memory counts stable.
-- [ ] **11 — Terrain engine**
+- [x] **11 — Terrain engine** — shown and flown in a place of its own, "Hills". Whether a
+  flight at 19 m/s is free of stutter on a real graphics card is for the owner to see;
+  in the build session the land's own work was measured at under 5 ms per frame.
   - Build: seeded procedural height field; chunks with distance-based level of detail
     and no cracks; generation in a Web Worker; material blended by height and slope;
     `heightAt`; drone-to-terrain collision.
@@ -567,6 +569,19 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-11-27 — step 10 — Each place has one fixed lighting (sky colour, haze, sun) until Step 17 brings the time of day. The seed is handed to every place; the test field does not use it.
 - 2026-11-27 — step 10 — Not checked: the frame rate on a real graphics card (the build session draws in software), and whether the crash limits feel right in the hand — both are for the owner to try.
 - 2026-11-27 — step 08 — For the camera tilt, whatever was done last counts: a shortcut (level, straight down) pressed while the dial is turned now overrules the dial until the dial has been let go; turning the dial afterwards takes over as before — until now a turned dial always won, and from the keyboard the dial is still springing back for about a tenth of a second after R or F is let go, so X or Z pressed right away did nothing. Found by a browser test that failed now and then.
+- 2026-11-29 — step 11 — A sixth place, "Hills", was added as the terrain engine's own place — the engine had to be seen and flown somewhere, and the owner checks work by trying it. Mountains (Step 12) will be made with the same engine and its own shapes; Hills stays as a gentle place to fly.
+- 2026-11-29 — step 11 — The land is one endless function of the seed: layers of smooth seeded noise, each finer and lower than the last, a share of them turned into ridges. No stored map and no edge of the world. A place describes its land with a handful of numbers (height and width of the hills, layers, levelled spots).
+- 2026-11-29 — step 11 — The surface is defined on a lattice of 2 m and is flat triangles in between. `heightAt` answers with exactly that surface, and the finest tiles draw exactly that surface — so the aircraft stands on what is seen, and there is no step at any tile border by construction. A unit test checks the borders of every tile size.
+- 2026-11-29 — step 11 — Tiles: each has 32 × 32 squares; the biggest are 4096 m wide, the finest 64 m (squares of 2 m). A tile is replaced by four of half the size when the viewer is nearer than 1.5 of its side lengths. The nine biggest tiles round the viewer move along with it. That is about 250 tiles and 180,000 triangles in view.
+- 2026-11-29 — step 11 — No cracks: tiles of the same size share their edges exactly, and a skirt hangs down from every tile edge to close the slit between tiles of different size — simpler and sturdier than stitching the edges together.
+- 2026-11-29 — step 11 — A tile is only replaced once all four smaller ones are built. So there is never a hole while new land is made, and what is drawn once everything has arrived depends on nothing but where the camera is — which is what lets pictures of the land be compared in tests.
+- 2026-11-29 — step 11 — Tiles are built by two background workers; the page itself only takes finished tiles in. They are taken in at a rate per second of real time (three per frame at 60 frames a second, up to twelve where frames are long), and unused tiles are thrown away after six seconds. The first version counted per frame, and in the slow test browser the land fell behind a fast flight.
+- 2026-11-29 — step 11 — The land's colour is worked out for every pixel from height and slope (low ground, middle, tops, bare rock where it is steep), with a repeating speckle so the eye can judge speed and height. It is the renderer's standard lit material with a small addition to its shader; if a later version of Three.js changes that shader the addition fails loudly instead of leaving grey land.
+- 2026-11-29 — step 11 — The start of the hills is chosen for each seed: nearly level ground part of the way down a slope, so the first view shows hills and not a bare top. The spot is put at the middle of the world, so the start is at 0, 0 in every place.
+- 2026-11-29 — step 11 — Collision with the land needed nothing new: the land is one more surface height, and the rules of Step 10 apply — coming down gently anywhere is a landing, flying into a slope is a crash.
+- 2026-11-29 — step 11 — The chase camera and the free camera are kept above the ground where they are — on a slope the ground behind the aircraft can be higher than the aircraft.
+- 2026-11-29 — step 11 — Left out: smooth blending between levels of detail (a tile changes shape slightly when it is replaced; hardly visible on these hills), trees and anything else on the land (Step 12), the land casting shadows on itself (Step 17), and a choice of detail by quality setting (Step 20).
+- 2026-11-29 — step 11 — "No visible stutter at 19 m/s" could not be seen in the build session, which draws in software at two or three pictures a second. Measured instead: tiles are never built by the page itself, and the land's own work held a frame up by under 5 ms during a Sport flight. The owner checks the real thing on a real graphics card.
 
 ---
 

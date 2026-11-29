@@ -217,6 +217,7 @@ function start(): void {
       paused: loop.paused,
       inputSource: scripted ? 'Test script' : input.activeSource.label,
       camera: CAMERA_MODE_NAMES[cameraRig.mode],
+      world: { name: worlds.current?.name ?? null, stats: worlds.current?.stats?.() ?? {} },
       drone: {
         phase: state.phase,
         height: heightAboveHome(state),
@@ -304,6 +305,9 @@ function start(): void {
     },
   });
   const loadWorld = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed);
+  // The cameras stay above the land of whatever place is loaded. Only the land: a camera
+  // that happens to be where an obstacle stands is not thrown up onto its top.
+  cameraRig.setGround((x, z) => worlds.current?.landAt?.(x, z) ?? 0);
 
   // The setup screen and the list of places both take the keyboard and pause the
   // simulation while they are open. Only one of them is open at a time.
@@ -529,6 +533,7 @@ function start(): void {
         geometries: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
       },
+      stats: worlds.current?.stats?.() ?? {},
     }),
     setEnvironment: loadWorld,
     getJoystick: () => ({

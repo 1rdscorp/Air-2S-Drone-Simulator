@@ -1,6 +1,7 @@
 import { SIM_HZ } from '../core/gameLoop';
 import type { SimParams } from '../core/params';
 import type { FlightPhase } from '../drone/droneState';
+import type { WorldStats } from '../world/environment';
 import { PHASE_LABELS } from './flightStatus';
 import { formatGimbal } from './hudValues';
 
@@ -18,6 +19,8 @@ export interface DebugInfo {
   inputSource: string;
   /** Name of the camera view in use. */
   camera: string;
+  /** The place that is loaded, and what it reports about itself. */
+  world: { name: string | null; stats: WorldStats };
   drone: {
     phase: FlightPhase;
     /** Height above the ground in metres. */
@@ -59,6 +62,26 @@ export function formatDrone(drone: DebugInfo['drone']): string {
   return parts.join(' · ');
 }
 
+/**
+ * The place in one line, for example "Hills · 204 tiles · 3 on their way". Land that is
+ * built while flying says how many tiles are drawn and how many are still being made.
+ */
+export function formatWorld(world: DebugInfo['world']): string {
+  if (world.name === null) {
+    return '–';
+  }
+  const parts = [world.name];
+  const { tiles, waiting, builder } = world.stats;
+  if (typeof tiles === 'number') {
+    parts.push(`${tiles} tiles`);
+    parts.push(waiting === 0 ? 'all there' : `${String(waiting)} on their way`);
+    if (builder === 'inline') {
+      parts.push('built without a background worker');
+    }
+  }
+  return parts.join(' · ');
+}
+
 /** The overlay text. A pure function, so it can be tested without a browser. */
 export function formatDebugText(info: DebugInfo): string {
   const { params } = info;
@@ -72,7 +95,7 @@ export function formatDebugText(info: DebugInfo): string {
     ['Drone', formatDrone(info.drone)],
     ['Input', `${info.inputSource} · stick mode ${params.stickMode}`],
     ['Camera', `${info.camera} · gimbal ${formatGimbal(info.drone.gimbalDeg)}`],
-    ['Env', params.env ?? '–'],
+    ['Place', formatWorld(info.world)],
     ['Time of day', params.timeOfDay === null ? '–' : `${params.timeOfDay} h`],
     ['Seed', String(params.seed)],
     ['Quality', params.quality ?? '–'],

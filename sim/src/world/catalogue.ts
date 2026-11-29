@@ -1,4 +1,5 @@
 import type { EnvId, EnvironmentInfo } from './environment';
+import { Hills } from './hills';
 import { TestField } from './testField';
 
 /**
@@ -11,6 +12,12 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
     name: 'Test Field',
     summary: 'Flat ground with a landing pad and obstacles to fly round, between and onto.',
     create: () => new TestField(),
+  },
+  {
+    id: 'hills',
+    name: 'Hills',
+    summary: 'Rolling grassland without end, different for every seed.',
+    create: () => new Hills(),
   },
   // TODO(step-12)
   {
