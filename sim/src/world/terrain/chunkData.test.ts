@@ -209,3 +209,42 @@ describe('the skirt', () => {
     expect(top - low).toBeCloseTo(1.5 * LATTICE_M * 16, 3);
   });
 });
+
+describe('land with a cover rule', () => {
+  const wooded = createHeightField({
+    ...SHAPE,
+    cover: {
+      line: 60,
+      thinning: 40,
+      lineWander: 10,
+      steepFrom: 30,
+      steepest: 42,
+      clumpSize: 120,
+      share: 0.6,
+      clearings: [],
+      waters: [],
+    },
+  });
+
+  it('says for every point how thickly it is covered', () => {
+    const data = buildChunkData(wooded, { ...FINE, size: FINE.size * 16 });
+    const side = pointsPerSide(CELLS);
+    const cover = data.cover ?? new Float32Array();
+
+    expect(cover).toHaveLength(side * side + 4 * side);
+    expect(Math.min(...cover)).toBe(0);
+    expect(Math.max(...cover)).toBeGreaterThan(0.9);
+    for (let index = 0; index < side * side; index++) {
+      const height = point(data, index)[1];
+      if (height > 75) {
+        expect(cover[index]).toBe(0); // above the line
+      }
+    }
+    // The skirt is covered like the edge it hangs from.
+    expect(cover[side * side + 3]).toBe(cover[pointIndex(CELLS, 3, 0)]);
+  });
+
+  it('is left out for land without a rule', () => {
+    expect(buildChunkData(field, FINE).cover).toBeUndefined();
+  });
+});

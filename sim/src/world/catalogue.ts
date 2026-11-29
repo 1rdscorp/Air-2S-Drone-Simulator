@@ -1,5 +1,6 @@
 import type { EnvId, EnvironmentInfo } from './environment';
 import { Hills } from './hills';
+import { Mountains } from './mountains';
 import { TestField } from './testField';
 
 /**
@@ -19,12 +20,11 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
     summary: 'Rolling grassland without end, different for every seed.',
     create: () => new Hills(),
   },
-  // TODO(step-12)
   {
     id: 'mountains',
     name: 'Mountains',
-    summary: 'Peaks, valleys and an alpine lake.',
-    create: null,
+    summary: 'High peaks with snow, conifer woods, a lake in the valley.',
+    create: () => new Mountains(),
   },
   // TODO(step-14)
   {

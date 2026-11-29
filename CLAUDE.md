@@ -25,7 +25,8 @@ in its decision log (section 9).
   test tool, not the start of the bridge app.
 - `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
 - `docs/` — plan, prompts, protocol, setup guides.
-- `.github/workflows/` — `ci.yml` (every push), `rc-probe.yml` (pushes that touch
+- `.github/workflows/` — `ci.yml` (every push; the browser tests run in two halves side by
+  side, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
   The published site is https://1rdscorp.github.io/Air-2S-Drone-Simulator/ and shows what
   is merged into `main`. `deploy.yml` runs on the push and again after GitHub's own
@@ -208,8 +209,34 @@ Notes for headless and cloud sessions:
 - Without a graphics card the hills are drawn at two or three pictures a second. Browser
   tests there step the simulation themselves, in long steps, and have long time limits.
 - Not there yet: smooth blending between levels of detail (a tile changes shape slightly
-  when it is replaced), anything standing on the land (Step 12), land casting shadows
-  (Step 17), and a choice of detail by quality setting (Step 20, `DEFAULT_DETAIL`).
+  when it is replaced), land casting shadows (Step 17), and a choice of detail by quality
+  setting (Step 20, `DEFAULT_DETAIL`).
+- A shape can also have broad valley floors (`valley`), detail that keeps to the high
+  ground (`ridgeDetail`), hollows for lakes (`basins`) and a cover rule (`cover`). All are
+  optional; land without them is exactly as it was.
+- Ground cover (`terrain/cover.ts`) says where something grows: below a line, off steep
+  ground, in patches, not in clearings or water. One rule serves two things that must
+  agree: the tiles are tinted by it (a `cover` value per point, the look's `cover`
+  colour), so woods show as dark patches from any distance, and `sim/src/world/forest.ts`
+  stands single trees by it.
+
+## Forest and Mountains
+
+- `forest.ts` answers, for any spot, whether a tree stands there: one tree at most per
+  square of a grid, decided from the seed and the cover rule, never stored. `topAt` is
+  the top of the tree over a spot (a cone); a place adds it to its `heightAt`, which is
+  what makes trees solid. `landAt` leaves trees out, so cameras are not thrown onto them.
+- `forestView.ts` draws the trees round the camera: one `InstancedMesh` per square of
+  forest, full trees close by and single cones further off, out to 1 km. Beyond that
+  only the tint of the land says "woods". It builds two squares per frame at most.
+- `mountainsLand.ts` is the land of the Mountains as plain numbers: the ranges, and for
+  each seed the search for a valley floor for the lake and a meadow above it for the
+  start. The start is put at 0, 0 and the aircraft faces the lake. `mountains.ts` is the
+  place: terrain, lake, forest, landing pad.
+- The lake is a plain sheet of water and holds the aircraft up (`TODO(step-13)`). Rays
+  (`raycast`) see land and lake but not trees yet (`TODO(step-27)`).
+- Without a graphics card the mountains are drawn at about one and a half pictures a
+  second. Their browser tests step in long steps and have time limits of minutes.
 
 ## Sound
 

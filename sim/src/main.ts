@@ -39,6 +39,8 @@ import type { EnvId } from './world/environment';
 import { WorldManager } from './world/worldManager';
 
 const MAX_PIXEL_RATIO = 2;
+/** The view reaches at least this far, in metres; further in a place with far haze. */
+const MIN_VIEW_DISTANCE_M = 5000;
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -82,7 +84,7 @@ function start(): void {
   const drone = createDroneModel();
   scene.add(drone.root);
 
-  const camera = new PerspectiveCamera(VIEW_FOV_DEG, 1, 0.1, 5000);
+  const camera = new PerspectiveCamera(VIEW_FOV_DEG, 1, 0.1, MIN_VIEW_DISTANCE_M);
   const cameraRig = new CameraRig(params.camera);
   bindFreeCameraControls(canvas, cameraRig);
 
@@ -281,6 +283,9 @@ function start(): void {
     },
     onReady: (environment) => {
       applyLighting(base, environment.lighting);
+      // The view reaches as far as the haze of the place lets anything be seen.
+      camera.far = Math.max(MIN_VIEW_DISTANCE_M, environment.lighting.hazeEnd * 1.1);
+      camera.updateProjectionMatrix();
       sim.setWorld({
         heightAt: (x, z) => environment.heightAt(x, z),
         spawn: {

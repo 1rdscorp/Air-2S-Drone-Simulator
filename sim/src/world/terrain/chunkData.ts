@@ -1,3 +1,4 @@
+import { createCover } from './cover';
 import type { HeightField } from './heightField';
 
 /** Which square of land to build, and how finely. */
@@ -20,6 +21,8 @@ export interface ChunkData {
   positions: Float32Array;
   normals: Float32Array;
   indices: Uint16Array;
+  /** How thickly each point is covered by growth, 0 to 1. Only for land that has a cover rule. */
+  cover?: Float32Array;
   /** Lowest and highest point of the surface (the skirt not counted), in metres. */
   minY: number;
   maxY: number;
@@ -65,6 +68,9 @@ export function buildChunkData(field: HeightField, request: ChunkRequest): Chunk
   const skirtPoints = side * 4;
   const positions = new Float32Array((surfacePoints + skirtPoints) * 3);
   const normals = new Float32Array((surfacePoints + skirtPoints) * 3);
+  const rules = field.shape.cover;
+  const growth = rules ? createCover(rules, field.shape.seed) : null;
+  const cover = growth ? new Float32Array(surfacePoints + skirtPoints) : undefined;
   let minY = Infinity;
   let maxY = -Infinity;
 
@@ -88,6 +94,11 @@ export function buildChunkData(field: HeightField, request: ChunkRequest): Chunk
       normals[at] = nx / length;
       normals[at + 1] = ny / length;
       normals[at + 2] = nz / length;
+
+      if (growth && cover) {
+        const slope = (Math.acos(ny / length) * 180) / Math.PI;
+        cover[pointIndex(cells, i, j)] = growth.at(x0 + i * step, z0 + j * step, height, slope);
+      }
     }
   }
 
@@ -127,6 +138,9 @@ export function buildChunkData(field: HeightField, request: ChunkRequest): Chunk
       normals[to] = normals[from] ?? 0;
       normals[to + 1] = normals[from + 1] ?? 1;
       normals[to + 2] = normals[from + 2] ?? 0;
+      if (cover) {
+        cover[skirtPoint] = cover[edge(k)] ?? 0;
+      }
       skirtPoint++;
     }
     for (let k = 0; k < cells; k++) {
@@ -149,5 +163,7 @@ export function buildChunkData(field: HeightField, request: ChunkRequest): Chunk
   skirt((k) => pointIndex(cells, 0, k), false); // west edge, faces west
   skirt((k) => pointIndex(cells, cells, k), true); // east edge, faces east
 
-  return { positions, normals, indices, minY, maxY };
+  return cover
+    ? { positions, normals, indices, cover, minY, maxY }
+    : { positions, normals, indices, minY, maxY };
 }

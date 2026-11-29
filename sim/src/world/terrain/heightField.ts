@@ -1,3 +1,4 @@
+import type { CoverRules } from './cover';
 import { createNoise, fractal } from './noise';
 
 /**
@@ -15,6 +16,31 @@ export interface FlatSpot {
   radius: number;
   /** Over this further distance the level ground blends into the landscape, in metres. */
   blend: number;
+}
+
+/**
+ * A hollow that holds a lake. Inside `radius` the land is dug out to a bowl below
+ * `level`; around it a rim is raised, so the water has a shore all the way round.
+ */
+export interface Basin {
+  x: number;
+  z: number;
+  /** About how far the water reaches from the centre, in metres. */
+  radius: number;
+  /** Height of the water surface, in metres. */
+  level: number;
+  /** Depth of the water at the centre, in metres. */
+  depth: number;
+  /** Width of the raised ground round the water and how high it rises above the water, in metres. */
+  shore: number;
+  rim: number;
+  /** The shoreline wanders in and out; this is how far the bowl is pushed up and down for it, in metres. */
+  wander: number;
+}
+
+/** How far out from the centre a basin's water may be drawn: its edge is under the raised rim. */
+export function basinWaterRadius(basin: Basin): number {
+  return basin.radius + basin.shore * 0.5;
 }
 
 /** Everything that decides the shape of a landscape. Plain data: it is sent to the worker as it is. */
@@ -38,6 +64,18 @@ export interface TerrainShape {
    */
   offsetX?: number;
   offsetZ?: number;
+  /** Layers of detail keep to the high ground; see `FractalOptions.ridgeDetail`. */
+  ridgeDetail?: number;
+  /**
+   * Broad valley floors: land that would lie below `floor` is squeezed up towards it, the
+   * more gently the bigger `softness` (metres). Left out, valleys are as deep as the
+   * hills are high.
+   */
+  valley?: { floor: number; softness: number };
+  /** Hollows for lakes. */
+  basins?: readonly Basin[];
+  /** Where something grows on the land; the tiles are tinted by it. See `cover.ts`. */
+  cover?: CoverRules;
   flats: readonly FlatSpot[];
 }
 
@@ -61,10 +99,49 @@ export function createHeightField(shape: TerrainShape): HeightField {
   const noise = createNoise(shape.seed);
   const offsetX = shape.offsetX ?? 0;
   const offsetZ = shape.offsetZ ?? 0;
-  const natural = (x: number, z: number): number =>
+  const raw = (x: number, z: number): number =>
     shape.baseHeight +
     shape.amplitude *
       fractal(noise, (x + offsetX) / shape.wavelength, (z + offsetZ) / shape.wavelength, shape);
+  const valley = shape.valley;
+  const hills = valley
+    ? (x: number, z: number): number => {
+        // A soft lower limit: far above the floor nothing changes, below it the land
+        // is pressed flat against it.
+        const above = (raw(x, z) - valley.floor) / valley.softness;
+        const soft = above > 30 ? above : Math.log1p(Math.exp(above));
+        return valley.floor + soft * valley.softness;
+      }
+    : raw;
+
+  const basins = shape.basins ?? [];
+  const natural =
+    basins.length === 0
+      ? hills
+      : (x: number, z: number): number => {
+          let height = hills(x, z);
+          for (const basin of basins) {
+            const distance = Math.hypot(x - basin.x, z - basin.z);
+            const reach = basin.radius + basin.shore;
+            if (distance < reach) {
+              // The bowl under the water, running out into the raised shore.
+              const inside = distance / basin.radius;
+              const profile =
+                distance <= basin.radius
+                  ? basin.level - basin.depth * (1 - inside * inside)
+                  : basin.level + basin.rim * smoothstep(basin.radius, reach, distance);
+              // Pushed up and down a little, so the shoreline is not a circle. Not at the
+              // outer edge of the water: there the land must stay above it.
+              const wander =
+                noise((x + offsetX) / 70 + 311.7, (z + offsetZ) / 70 - 127.3) *
+                basin.wander *
+                (1 - smoothstep(basin.radius, basin.radius + basin.shore * 0.4, distance));
+              const dug = 1 - smoothstep(basin.radius + basin.shore * 0.6, reach, distance);
+              height += (profile + wander - height) * dug;
+            }
+          }
+          return height;
+        };
   const flats = shape.flats.map((spot) => ({ ...spot, height: natural(spot.x, spot.z) }));
 
   const sample = (x: number, z: number): number => {

@@ -322,6 +322,9 @@ export class Terrain {
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
     geometry.setAttribute('normal', new BufferAttribute(data.normals, 3));
     geometry.setIndex(new BufferAttribute(data.indices, 1));
+    if (data.cover) {
+      geometry.setAttribute('cover', new BufferAttribute(data.cover, 1));
+    }
     // Known from the building; working it out again from every point would cost time.
     const skirt = (size / this.detail.cells) * 2 + 1;
     geometry.boundingBox = new Box3(

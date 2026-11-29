@@ -13,9 +13,9 @@ permissions:
 
 jobs:
   check:
-    name: Lint, type-check, test, build
+    name: Lint, type-check, unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: sim
@@ -40,17 +40,43 @@ jobs:
       - name: Unit tests
         run: npm test
 
+  browser:
+    # The browser tests draw the 3D view in software, which is slow: the hills and the
+    # mountains take a second or so per picture. They are split over two machines that
+    # run side by side, and have a generous time limit.
+    name: Build and browser tests (${{ matrix.part }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    defaults:
+      run:
+        working-directory: sim
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: sim/.nvmrc
+          cache: npm
+          cache-dependency-path: sim/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Install test browser
         run: npx playwright install --with-deps chromium
 
-      - name: Build and smoke test
-        run: npm run e2e
+      - name: Build and browser tests
+        run: npm run e2e -- --shard=${{ matrix.part }}/2
 
       - name: Keep the test report when something failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: |
             sim/playwright-report
             sim/test-results

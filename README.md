@@ -4,9 +4,10 @@ A 3D drone flight simulator for the browser, flown with a real DJI Smart Control
 Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
 
 The project is built in small numbered steps. So far the aircraft can be flown over a
-test field with a landing pad and obstacles and over endless rolling hills, with the
-keyboard, a gamepad or a flight stick, with three camera views, a flight display and
-sound. The other places to fly and the controller link come in later steps.
+test field with a landing pad and obstacles, over endless rolling hills and among high
+mountains, with the keyboard, a gamepad or a flight stick, with three camera views, a
+flight display and sound. The other places to fly and the controller link come in later
+steps.
 
 ## Try it online
 
@@ -41,8 +42,8 @@ the bottom of the screen always says what the aircraft is doing and which key co
 
 The place you fly in is named in the top-right corner. Press **E** (or click the name) for
 the list of places; choose one with the arrow keys and Enter, with its number, or with a
-click. Two places are built so far; mountains, ocean, beach and city are in the list and
-are marked "Not built yet".
+click. Three places are built so far; ocean, beach and city are in the list and are
+marked "Not built yet".
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -52,6 +53,11 @@ are marked "Not built yet".
   number, the seed: the same seed always gives the same hills, another seed gives others.
   Add for example `?seed=7` to the address to fly somewhere new. The land is solid: you
   can land anywhere, and flying into a hillside is a crash.
+- **Mountains:** high ranges that rise some 800 m above their valleys, with snow on the
+  heights, bare rock on the steep faces and conifer woods on the lower slopes. You start
+  on a meadow with a landing pad, facing a lake. Trees are solid: fly into one and it is
+  a crash. The mountains too are different for every seed. The lake is plain, still water
+  for now and holds the aircraft up; real water comes with the next step.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -165,9 +171,9 @@ then says "Flight stick found".
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
-there too: `?env=test` or `?env=hills` (later also `mountains`, `ocean`, `beach`, `city`).
-In the hills the debug overlay also says how many tiles of land are drawn and whether
-more are on their way.
+there too: `?env=test`, `?env=hills` or `?env=mountains` (later also `ocean`, `beach`,
+`city`). In the hills and the mountains the debug overlay also says how many tiles of
+land are drawn and whether more are on their way.
 
 ## Controller check
 
