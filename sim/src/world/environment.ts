@@ -1,8 +1,8 @@
 import type { Object3D } from 'three';
 import type { CollisionWorld, Vec3 } from './collision';
 
-/** The places to fly. `test` is the plain test field. */
-export const ENV_IDS = ['test', 'mountains', 'city', 'ocean', 'beach'] as const;
+/** The places to fly. `test` is the plain test field, `hills` the terrain engine's own place. */
+export const ENV_IDS = ['test', 'hills', 'mountains', 'city', 'ocean', 'beach'] as const;
 export type EnvId = (typeof ENV_IDS)[number];
 
 /** Light and haze of a place. TODO(step-17): the sky and time of day take this over. */
@@ -39,6 +39,9 @@ export interface FrameState {
   aircraft: Vec3;
 }
 
+/** Numbers a place reports about itself, for the debug overlay and for tests. */
+export type WorldStats = Record<string, number | boolean | string>;
+
 /**
  * A place to fly. It says what is solid (`heightAt`, `raycast`), draws itself into the
  * root it is given, and gives everything back in `dispose`.
@@ -56,6 +59,16 @@ export interface Environment extends CollisionWorld {
   /** Where a flight starts. */
   readonly spawn: { position: Vec3; headingDeg: number };
   readonly lighting: LightingProfile;
+  /**
+   * The height of the land itself at a spot, without anything that stands on it. The
+   * cameras stay above it. Left out by a place whose land is level at height 0.
+   */
+  landAt?(x: number, z: number): number;
+  /**
+   * What the place is doing right now. A place that builds itself bit by bit while it is
+   * flown in reports `settled: true` once nothing more is on its way.
+   */
+  stats?(): WorldStats;
 }
 
 /** An entry in the list of places: what the pilot is shown before it is built. */

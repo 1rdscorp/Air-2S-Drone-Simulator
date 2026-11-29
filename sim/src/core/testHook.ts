@@ -3,7 +3,7 @@ import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
 import type { ButtonId, ControlFrame, StickMode, StickPositions } from '../input/types';
-import type { EnvId } from '../world/environment';
+import type { EnvId, WorldStats } from '../world/environment';
 import type { WorldStatus } from '../world/worldManager';
 import type { SimParams } from './params';
 import type { SimState } from './simulation';
@@ -67,6 +67,11 @@ export interface WorldSnapshot {
   menuOpen: boolean;
   /** What the renderer holds on the graphics card right now. */
   memory: { geometries: number; textures: number };
+  /**
+   * What the place reports about itself; empty for a place that reports nothing. Land
+   * that is built while flying reports `settled: true` once nothing more is on its way.
+   */
+  stats: WorldStats;
 }
 
 /** Where the view is right now. */

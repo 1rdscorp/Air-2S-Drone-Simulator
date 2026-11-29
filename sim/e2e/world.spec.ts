@@ -95,6 +95,28 @@ test.describe('the place to fly', () => {
     expect(await state(page)).toMatchObject({ phase: 'motorsOff', x: 0, y: 0, z: 0 });
   });
 
+  test('going to the hills and back, five times, leaves nothing behind either', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000); // the hills are slow to draw without a graphics card
+    await open(page, '?paused=1');
+    await fly(page, 0.2, { buttons: { takeoffLand: true } });
+    const before = (await world(page))?.memory;
+
+    for (let trip = 1; trip <= 5; trip++) {
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('hills'))).toBe(true);
+      const hills = await world(page);
+      expect(hills).toMatchObject({ id: 'hills', status: 'ready' });
+      // Land by the hundred tiles, each with its own shape on the card ...
+      expect(hills?.memory.geometries).toBeGreaterThan((before?.geometries ?? 0) + 30);
+      await fly(page, 0.2, { buttons: { takeoffLand: true } });
+
+      // ... and every one of them is gone again afterwards.
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('test'))).toBe(true);
+      expect((await world(page))?.memory, `after trip ${trip}`).toEqual(before);
+    }
+  });
+
   test('changing the place starts a new flight there', async ({ page }) => {
     await open(page, '?paused=1');
     await page.evaluate(() => window.__sim?.reset({ height: 30 }));
@@ -128,6 +150,7 @@ test.describe('the list of places', () => {
     expect((await world(page))?.menuOpen).toBe(true);
     await expect(page.locator('#world-menu .wm-name')).toHaveText([
       'Test Field',
+      'Hills',
       'Mountains',
       'Ocean',
       'Beach',
@@ -136,6 +159,7 @@ test.describe('the list of places', () => {
     await expect(row(page, 'test')).toBeEnabled();
     await expect(row(page, 'test')).toHaveClass(/is-current/);
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
+    await expect(row(page, 'hills')).toBeEnabled();
     for (const id of ['mountains', 'ocean', 'beach', 'city']) {
       await expect(row(page, id)).toBeDisabled();
       await expect(row(page, id)).toContainText('Not built yet');
@@ -162,9 +186,12 @@ test.describe('the list of places', () => {
     await page.keyboard.press('KeyE');
 
     await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'hills')).toHaveClass(/is-highlighted/);
+    // The four below are not built: down goes round to the top again.
+    await page.keyboard.press('ArrowDown');
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
     await page.keyboard.press('ArrowUp');
-    await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
+    await expect(row(page, 'hills')).toHaveClass(/is-highlighted/);
   });
 
   test('Enter, a number or a click chooses a place and loads it', async ({ page }) => {
@@ -200,10 +227,30 @@ test.describe('the list of places', () => {
     await open(page);
     await page.keyboard.press('KeyE');
 
-    await page.keyboard.press('Digit2');
+    await page.keyboard.press('Digit3');
 
     await expect(menu(page)).toBeVisible();
     expect((await world(page))?.id).toBe('test');
+  });
+
+  test('choosing the hills loads them and puts the aircraft on their landing pad', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await open(page);
+    await page.keyboard.press('KeyE');
+
+    await page.keyboard.press('Digit2');
+
+    await expect(menu(page)).toBeHidden();
+    await expect(page.locator('#world-label')).toHaveText('Hills · E to change', {
+      timeout: 60_000,
+    });
+    await expect(page.locator('#loading-screen')).toBeHidden();
+    const now = await state(page);
+    expect(now).toMatchObject({ phase: 'motorsOff', x: 0, z: 0, onGround: true });
+    expect(now?.y).toBe(now?.groundY);
+    expect(now?.y).not.toBe(0); // the pad is wherever the land is
   });
 });
 

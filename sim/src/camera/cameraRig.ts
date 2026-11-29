@@ -48,6 +48,8 @@ export const FREE_LIMITS = {
 } as const;
 /** The free camera never goes lower than this above the ground, in metres. */
 const FREE_MIN_HEIGHT_M = 0.12;
+/** The chase camera never goes lower than this above the ground, in metres. */
+const CHASE_MIN_HEIGHT_M = 0.25;
 /** The free camera looks at a point this far above the aircraft's underside, in metres. */
 const FREE_TARGET_HEIGHT_M = 0.05;
 
@@ -79,6 +81,7 @@ export function droneCameraVerticalFovDeg(aspect: number): number {
 }
 
 const scratch = new Vector3();
+const levelGround = (): number => 0;
 
 /** Places the one real camera according to the chosen view. */
 export class CameraRig {
@@ -90,6 +93,7 @@ export class CameraRig {
   private current: CameraMode;
   /** Direction the chase camera currently looks along; trails the aircraft's heading. */
   private chaseHeading: number | null = null;
+  private groundAt: (x: number, z: number) => number = levelGround;
 
   constructor(mode: CameraMode = 'chase') {
     this.current = mode;
@@ -109,6 +113,14 @@ export class CameraRig {
     const index = CAMERA_MODES.indexOf(this.current);
     this.mode = CAMERA_MODES[(index + 1) % CAMERA_MODES.length] ?? 'chase';
     return this.current;
+  }
+
+  /**
+   * Tells the cameras how high the ground is at a spot, so that they stay above it on
+   * hills and slopes. Without it the ground is taken to be level at height 0.
+   */
+  setGround(heightAt: ((x: number, z: number) => number) | null): void {
+    this.groundAt = heightAt ?? levelGround;
   }
 
   /** Makes the next update jump straight into place instead of easing there. */
@@ -175,11 +187,11 @@ export class CameraRig {
     // The direction the camera looks along, on the ground: north is -Z, east is +X.
     const forwardX = Math.sin(this.chaseHeading);
     const forwardZ = -Math.cos(this.chaseHeading);
-    camera.position.set(
-      pose.x - forwardX * CHASE_DISTANCE_M,
-      pose.y + CHASE_HEIGHT_M,
-      pose.z - forwardZ * CHASE_DISTANCE_M,
-    );
+    const x = pose.x - forwardX * CHASE_DISTANCE_M;
+    const z = pose.z - forwardZ * CHASE_DISTANCE_M;
+    // On a slope the ground behind the aircraft may be higher than the aircraft itself.
+    const y = Math.max(pose.y + CHASE_HEIGHT_M, this.groundAt(x, z) + CHASE_MIN_HEIGHT_M);
+    camera.position.set(x, y, z);
     camera.up.set(0, 1, 0);
     camera.lookAt(
       pose.x + forwardX * CHASE_LOOK_AHEAD_M,
@@ -202,10 +214,15 @@ export class CameraRig {
   private placeFree(camera: PerspectiveCamera, pose: Readonly<DronePose>): void {
     const targetY = pose.y + FREE_TARGET_HEIGHT_M;
     const flat = Math.cos(this.elevation) * this.distance;
+    const x = pose.x + Math.sin(this.azimuth) * flat;
+    const z = pose.z - Math.cos(this.azimuth) * flat;
     scratch.set(
-      pose.x + Math.sin(this.azimuth) * flat,
-      Math.max(targetY + Math.sin(this.elevation) * this.distance, FREE_MIN_HEIGHT_M),
-      pose.z - Math.cos(this.azimuth) * flat,
+      x,
+      Math.max(
+        targetY + Math.sin(this.elevation) * this.distance,
+        this.groundAt(x, z) + FREE_MIN_HEIGHT_M,
+      ),
+      z,
     );
     camera.position.copy(scratch);
     camera.up.set(0, 1, 0);

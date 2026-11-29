@@ -1,0 +1,224 @@
+import {
+  Color,
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MeshStandardMaterial,
+  NoColorSpace,
+  RepeatWrapping,
+  RGBAFormat,
+  Vector2,
+  Vector3,
+  Vector4,
+} from 'three';
+import { createRandom } from './noise';
+
+const DEG = Math.PI / 180;
+
+/**
+ * How the land is coloured. Each point takes its colour from how high it is and how
+ * steep: `low` in the hollows, `mid` in between, `high` on the tops, and `steep` wherever
+ * the slope is too steep for anything to grow. Colours are hex numbers, heights metres,
+ * slopes degrees from level.
+ */
+export interface TerrainLook {
+  low: number;
+  mid: number;
+  high: number;
+  steep: number;
+  /** Below this height the land is `low`; it blends into `mid` over `lowBlend` metres above it. */
+  lowBelow: number;
+  lowBlend: number;
+  /** From this height the land blends into `high`, complete `highBlend` metres further up. */
+  highAbove: number;
+  highBlend: number;
+  /** The slope at which `steep` begins to show, and the slope at which it has taken over. */
+  steepFrom: number;
+  steepTo: number;
+  /** The borders between the colours wander up and down by this much, in metres. */
+  borderWander: number;
+  /** Light and dark speckle of the ground, 0 (none) to about 0.3. */
+  grain: number;
+}
+
+/** Side of the speckle texture in pixels, and the size of ground one copy covers, fine and broad, in metres. */
+export const DETAIL_TEXTURE_PX = 128;
+const DETAIL_FINE_M = 4;
+const DETAIL_BROAD_M = 70;
+
+/**
+ * A grey speckle that repeats without a seam. It breaks up the flat colours, close up
+ * and from afar, and gives the eye something to judge speed and height by.
+ */
+export function createDetailTexture(seed: number): DataTexture {
+  const size = DETAIL_TEXTURE_PX;
+  const random = createRandom(seed ^ 0x51ed270b);
+  const values = new Float32Array(size * size);
+  // Soft blobs of several sizes, each wrapping round at the edges.
+  const layers: [number, number][] = [
+    [8, 0.4],
+    [16, 0.3],
+    [32, 0.2],
+    [64, 0.1],
+  ];
+  for (const [grid, weight] of layers) {
+    const points = new Float32Array(grid * grid);
+    for (let i = 0; i < points.length; i++) {
+      points[i] = random();
+    }
+    const at = (x: number, y: number): number => points[(y % grid) * grid + (x % grid)] ?? 0;
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const gx = (px / size) * grid;
+        const gy = (py / size) * grid;
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const tx = gx - x0;
+        const ty = gy - y0;
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+        const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+        values[py * size + px] =
+          (values[py * size + px] ?? 0) + (top + (bottom - top) * sy) * weight;
+      }
+    }
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < values.length; i++) {
+    const grey = Math.round(Math.min(Math.max(values[i] ?? 0, 0), 1) * 255);
+    data[i * 4] = grey;
+    data[i * 4 + 1] = grey;
+    data[i * 4 + 2] = grey;
+    data[i * 4 + 3] = 255;
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat);
+  texture.name = 'terrain-detail';
+  texture.colorSpace = NoColorSpace; // plain numbers, not a colour
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The values the colouring is steered by, as the graphics card gets them. */
+export interface TerrainUniforms {
+  uTerrainLow: { value: Color };
+  uTerrainMid: { value: Color };
+  uTerrainHigh: { value: Color };
+  uTerrainSteep: { value: Color };
+  /** lowBelow, lowBlend, highAbove, highBlend */
+  uTerrainHeights: { value: Vector4 };
+  /** Cosine of the slope where `steep` is complete, and of the slope where it begins. */
+  uTerrainSteepness: { value: Vector2 };
+  /** Repeats per metre of the fine and the broad speckle, and the strength of the speckle. */
+  uTerrainDetail: { value: Vector3 };
+  uTerrainWander: { value: number };
+  uTerrainDetailMap: { value: DataTexture };
+}
+
+export function terrainUniforms(look: TerrainLook, detail: DataTexture): TerrainUniforms {
+  return {
+    uTerrainLow: { value: new Color(look.low) },
+    uTerrainMid: { value: new Color(look.mid) },
+    uTerrainHigh: { value: new Color(look.high) },
+    uTerrainSteep: { value: new Color(look.steep) },
+    uTerrainHeights: {
+      value: new Vector4(look.lowBelow, look.lowBlend, look.highAbove, look.highBlend),
+    },
+    uTerrainSteepness: {
+      value: new Vector2(Math.cos(look.steepTo * DEG), Math.cos(look.steepFrom * DEG)),
+    },
+    uTerrainDetail: { value: new Vector3(1 / DETAIL_FINE_M, 1 / DETAIL_BROAD_M, look.grain) },
+    uTerrainWander: { value: look.borderWander },
+    uTerrainDetailMap: { value: detail },
+  };
+}
+
+const VERTEX_DECLARATIONS = /* glsl */ `
+varying vec3 vTerrainPosition;
+varying vec3 vTerrainNormal;
+`;
+
+const VERTEX_BODY = /* glsl */ `
+vTerrainPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vTerrainNormal = normal;
+`;
+
+const FRAGMENT_DECLARATIONS = /* glsl */ `
+uniform vec3 uTerrainLow;
+uniform vec3 uTerrainMid;
+uniform vec3 uTerrainHigh;
+uniform vec3 uTerrainSteep;
+uniform vec4 uTerrainHeights;
+uniform vec2 uTerrainSteepness;
+uniform vec3 uTerrainDetail;
+uniform float uTerrainWander;
+uniform sampler2D uTerrainDetailMap;
+varying vec3 vTerrainPosition;
+varying vec3 vTerrainNormal;
+`;
+
+const FRAGMENT_BODY = /* glsl */ `
+{
+  float fine = texture2D(uTerrainDetailMap, vTerrainPosition.xz * uTerrainDetail.x).r;
+  float broad = texture2D(uTerrainDetailMap, vTerrainPosition.xz * uTerrainDetail.y).r;
+
+  // By height: low ground, middle, tops. The borders wander a little.
+  float height = vTerrainPosition.y + (broad - 0.5) * 2.0 * uTerrainWander;
+  float low = 1.0 - smoothstep(uTerrainHeights.x, uTerrainHeights.x + uTerrainHeights.y, height);
+  float high = smoothstep(uTerrainHeights.z, uTerrainHeights.z + uTerrainHeights.w, height);
+  vec3 ground = mix(uTerrainMid, uTerrainLow, low);
+  ground = mix(ground, uTerrainHigh, high);
+
+  // By slope: bare where it is too steep.
+  float upward = normalize(vTerrainNormal).y + (fine - 0.5) * 0.05;
+  float steep = 1.0 - smoothstep(uTerrainSteepness.x, uTerrainSteepness.y, upward);
+  ground = mix(ground, uTerrainSteep, steep);
+
+  float speckle = (fine + broad) - 1.0;
+  diffuseColor.rgb = ground * (1.0 + speckle * uTerrainDetail.z);
+}
+`;
+
+function insertAfter(source: string, marker: string, addition: string): string {
+  if (!source.includes(marker)) {
+    throw new Error(`Terrain material: the renderer's shader has no "${marker}" to build on`);
+  }
+  return source.replace(marker, `${marker}\n${addition}`);
+}
+
+/**
+ * The material all land is drawn with: the renderer's standard lit material (light,
+ * shadow and haze as everything else), with the colour worked out per pixel from height
+ * and slope. Dispose of the material and of `detail` when the land goes.
+ */
+export function createTerrainMaterial(
+  look: TerrainLook,
+  detail: DataTexture,
+): MeshStandardMaterial & { userData: { uniforms: TerrainUniforms } } {
+  const uniforms = terrainUniforms(look, detail);
+  const material = new MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  material.name = 'terrain';
+  material.userData = { uniforms };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = insertAfter(
+      insertAfter(shader.vertexShader, '#include <common>', VERTEX_DECLARATIONS),
+      '#include <begin_vertex>',
+      VERTEX_BODY,
+    );
+    shader.fragmentShader = insertAfter(
+      insertAfter(shader.fragmentShader, '#include <common>', FRAGMENT_DECLARATIONS),
+      '#include <map_fragment>',
+      FRAGMENT_BODY,
+    );
+  };
+  material.customProgramCacheKey = () => 'terrain';
+  return material as MeshStandardMaterial & { userData: { uniforms: TerrainUniforms } };
+}
