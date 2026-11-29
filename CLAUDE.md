@@ -25,7 +25,8 @@ in its decision log (section 9).
   test tool, not the start of the bridge app.
 - `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
 - `docs/` — plan, prompts, protocol, setup guides.
-- `.github/workflows/` — `ci.yml` (every push), `rc-probe.yml` (pushes that touch
+- `.github/workflows/` — `ci.yml` (every push; the browser tests run in two halves side by
+  side, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
   The published site is https://1rdscorp.github.io/Air-2S-Drone-Simulator/ and shows what
   is merged into `main`. `deploy.yml` runs on the push and again after GitHub's own
