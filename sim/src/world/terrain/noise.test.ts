@@ -115,6 +115,41 @@ describe('fractal', () => {
     expect(Math.abs(fractal(noise, 0, 0, PLAIN))).toBeGreaterThan(0.001);
   });
 
+  it('can keep its detail to the high ground: craggy crests, smooth hollows', () => {
+    const noise = createNoise(21);
+    const reach = 0.004;
+    /** How much the lowest and the highest sixth of the land bend over a short stretch. */
+    const bends = (ridgeDetail: number): { low: number; high: number } => {
+      const options = { ...PLAIN, octaves: 8, ridge: 0.7, ridgeDetail };
+      const measured = points(20000).map(([x, y]) => {
+        const at = (dx: number): number => fractal(noise, x / 40 + dx, y / 40, options);
+        const here = at(0);
+        expect(Math.abs(here)).toBeLessThanOrEqual(1);
+        return { here, bend: Math.abs(at(reach) - 2 * here + at(-reach)) };
+      });
+      measured.sort((a, b) => a.here - b.here);
+      const sixth = Math.floor(measured.length / 6);
+      const mean = (part: typeof measured): number =>
+        part.reduce((sum, entry) => sum + entry.bend, 0) / part.length;
+      return { low: mean(measured.slice(0, sixth)), high: mean(measured.slice(-sixth)) };
+    };
+    const even = bends(0);
+    const kept = bends(0.85);
+
+    // Without it, low and high ground are about equally rough.
+    expect(even.high / even.low).toBeLessThan(1.6);
+    // With it the hollows are much smoother than they were, and than the crests are.
+    expect(kept.low).toBeLessThan(even.low * 0.6);
+    expect(kept.high / kept.low).toBeGreaterThan(1.8);
+  });
+
+  it('is unchanged when that is left out or 0', () => {
+    const noise = createNoise(21);
+    for (const [x, y] of points(200)) {
+      expect(fractal(noise, x, y, { ...PLAIN, ridgeDetail: 0 })).toBe(fractal(noise, x, y, PLAIN));
+    }
+  });
+
   it('is 0 without layers', () => {
     expect(fractal(createNoise(1), 3, 4, { ...PLAIN, octaves: 0 })).toBe(0);
   });

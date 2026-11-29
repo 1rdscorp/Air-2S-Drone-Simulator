@@ -22,5 +22,9 @@ scope.onmessage = (event: MessageEvent<WorkerOrder>): void => {
   }
   const data = buildChunkData(field, order.request);
   const reply: WorkerReply = { id: order.id, data };
-  scope.postMessage(reply, [data.positions.buffer, data.normals.buffer, data.indices.buffer]);
+  const handedOver = [data.positions.buffer, data.normals.buffer, data.indices.buffer];
+  if (data.cover) {
+    handedOver.push(data.cover.buffer);
+  }
+  scope.postMessage(reply, handedOver);
 };

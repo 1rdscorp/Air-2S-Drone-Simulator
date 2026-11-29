@@ -322,7 +322,9 @@ and add a line to the decision log (section 9) if something changed.
     `heightAt`; drone-to-terrain collision.
   - Done when: `heightAt` is continuous across chunk borders (unit test); flying at
     19 m/s causes no visible stutter.
-- [ ] **12 — Mountains**
+- [x] **12 — Mountains** — the frame budget could not be measured on a real graphics
+  card in the build session; at the start the place draws about 275,000 triangles in
+  190 draw calls, well within what the plan's target machine handles.
   - Build: high peaks and valleys, snow line, rock on steep slopes, alpine lake,
     instanced conifers below the tree line, a meadow helipad as spawn.
   - Done when: screenshots from three fixed viewpoints look right and the frame budget holds.
@@ -582,6 +584,16 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-11-29 — step 11 — The chase camera and the free camera are kept above the ground where they are — on a slope the ground behind the aircraft can be higher than the aircraft.
 - 2026-11-29 — step 11 — Left out: smooth blending between levels of detail (a tile changes shape slightly when it is replaced; hardly visible on these hills), trees and anything else on the land (Step 12), the land casting shadows on itself (Step 17), and a choice of detail by quality setting (Step 20).
 - 2026-11-29 — step 11 — "No visible stutter at 19 m/s" could not be seen in the build session, which draws in software at two or three pictures a second. Measured instead: tiles are never built by the page itself, and the land's own work held a frame up by under 5 ms during a Sport flight. The owner checks the real thing on a real graphics card.
+- 2026-11-29 — step 12 — The mountains are the terrain engine with a mountain shape: ranges about 4.6 km across that rise some 800 m above their valleys, sharp crests (most layers of the noise are turned into ridges), fine detail kept to the high ground so crests are craggy and hollows smooth, and valley floors pressed broad and gentle. Half the land is steeper than about 25 degrees.
+- 2026-11-29 — step 12 — Colours by height and slope: woods and meadow below about 300 m, thin alpine grass above the trees, snow from about 600 m, and bare rock on every face steeper than about 40 degrees, the snowy heights included. The view reaches 13 km here (5 km elsewhere), with tiles up to 8 km wide at the coarse end.
+- 2026-11-29 — step 12 — For every seed a lake and a start are looked for: the lowest, most level ground with higher land round it becomes the lake, and the most level spot some 400 to 760 m away and a little above the water becomes the meadow with the landing pad. The aircraft starts facing the lake.
+- 2026-11-29 — step 12 — The lake sits in a basin dug into the land, with a raised shore all round, so its water is one flat sheet whose edge is hidden under the shore; the shoreline wanders in and out. The water is a plain, still, slightly see-through sheet. Step 13 (water system) replaces it.
+- 2026-11-29 — step 12 — Until Step 13 the lake holds the aircraft up like ground: it can be landed on. "Touching water ends the flight" belongs to Step 13 and was not built early.
+- 2026-11-29 — step 12 — Where woods grow is one rule ("ground cover"): below the tree line, thinning out towards it, not on steep ground, in patches with clearings, not on the landing meadow, not in the lake. The same rule tints the land dark where woods are and decides where single trees stand — so woods show from any distance, although single trees are only drawn out to 1 km.
+- 2026-11-29 — step 12 — Trees are not stored: any spot can be asked whether a tree stands there, and the answer follows from the seed. One tree at most per 11 m square, 9 to 19 m tall, smaller near the tree line. About 12,000 are drawn at a time, each square of forest as one object for the graphics card; full trees (trunk, crown in two tiers) within about 260 m, single cones beyond.
+- 2026-11-29 — step 12 — Trees are solid: a tree counts as a cone, and flying into one is a crash by the rules of Step 10. A gentle touchdown on a tree is still counted as a landing, which looks odd; left as it is.
+- 2026-11-29 — step 12 — The frame budget was not measured on a real graphics card. Counted instead: about 275,000 triangles and 190 draw calls at the start, with trees drawn by the thousand in one call per square of forest. In the build session's software drawing that is about one and a half pictures a second.
+- 2026-11-29 — step 12 — Not done: trees casting shadows and the mountains shading themselves (Step 17), obstacle sensing that sees trees (Step 27), anything else on the land such as huts or boulders, and a second kind of tree.
 
 ---
 

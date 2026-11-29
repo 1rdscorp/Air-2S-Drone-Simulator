@@ -135,6 +135,16 @@ describe('the land material', () => {
     }).toThrow(/Terrain material/);
   });
 
+  it('shows ground cover only for a look that has a colour for it', () => {
+    const plain = createTerrainMaterial(LOOK, createDetailTexture(1));
+    const wooded = createTerrainMaterial({ ...LOOK, cover: 0x112211 }, createDetailTexture(1));
+
+    expect(plain.defines?.TERRAIN_COVER).toBeUndefined();
+    expect(wooded.defines?.TERRAIN_COVER).toBe('');
+    expect(wooded.userData.uniforms.uTerrainCover.value.getHexString()).toBe('112211');
+    expect(wooded.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+  });
+
   it('is compiled once for all land, apart from other standard materials', () => {
     const a = createTerrainMaterial(LOOK, createDetailTexture(1));
 

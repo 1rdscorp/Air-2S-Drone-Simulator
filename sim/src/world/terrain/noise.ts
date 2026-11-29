@@ -85,6 +85,12 @@ export interface FractalOptions {
   lacunarity: number;
   /** 0 gives rounded hills, 1 gives sharp ridges with rounded valleys. */
   ridge: number;
+  /**
+   * How much the fine layers keep to the high ground, 0 to 1. At 0 (or left out) detail
+   * is the same everywhere. At 1 the crests are craggy and the hollows smooth, as in
+   * real mountains, where rubble fills the valleys.
+   */
+  ridgeDetail?: number;
 }
 
 /** Each layer is read from a different part of the noise, so they do not line up. */
@@ -93,17 +99,26 @@ const LAYER_SHIFT_Y = 91.73;
 
 /** Layers of noise added up: broad shapes with finer and finer detail on top. About -1 to 1. */
 export function fractal(noise: Noise2D, x: number, y: number, options: FractalOptions): number {
+  const keepToHighGround = options.ridgeDetail ?? 0;
   let sum = 0;
   let total = 0;
   let strength = 1;
   let scale = 1;
+  // How much of the next layer is let through here: all of it on high ground.
+  let share = 1;
   for (let layer = 0; layer < options.octaves; layer++) {
     const value = noise(x * scale + layer * LAYER_SHIFT_X, y * scale + layer * LAYER_SHIFT_Y);
     const ridged = 1 - 2 * Math.abs(value);
-    sum += strength * (value + (ridged - value) * options.ridge);
+    const shaped = value + (ridged - value) * options.ridge;
+    sum += strength * shaped * share;
     total += strength;
+    if (keepToHighGround > 0) {
+      const height = Math.min(Math.max((sum / total + 1) / 2, 0), 1); // 0 low, 1 high, so far
+      share = 1 + (height * height * 1.6 - 1) * keepToHighGround;
+      share = Math.min(Math.max(share, 0.05), 1.6);
+    }
     strength *= options.gain;
     scale *= options.lacunarity;
   }
-  return total > 0 ? sum / total : 0;
+  return total > 0 ? Math.min(Math.max(sum / total, -1), 1) : 0;
 }

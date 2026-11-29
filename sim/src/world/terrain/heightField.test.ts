@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createHeightField, LATTICE_M, type TerrainShape } from './heightField';
+import {
+  type Basin,
+  basinWaterRadius,
+  createHeightField,
+  LATTICE_M,
+  type TerrainShape,
+} from './heightField';
 import { createRandom } from './noise';
 import { DEFAULT_DETAIL, nodeSize } from './quadtree';
 
@@ -182,6 +188,114 @@ describe('a levelled spot', () => {
       const here = field.sample(x, 0);
       expect(Math.abs(here - previous)).toBeLessThan(0.5);
       previous = here;
+    }
+  });
+});
+
+describe('valley floors', () => {
+  const steep: TerrainShape = { ...SHAPE, flats: [], baseHeight: 0, ridge: 0 };
+  const plain = createHeightField(steep);
+  const floored = createHeightField({ ...steep, valley: { floor: 0, softness: 30 } });
+
+  it('never go below the floor, and leave the high ground as it was', () => {
+    for (const [x, z] of points(3000, 12000)) {
+      const before = plain.sample(x, z);
+      const after = floored.sample(x, z);
+      expect(after).toBeGreaterThan(0);
+      expect(after).toBeGreaterThanOrEqual(before);
+      if (before > 120) {
+        expect(after).toBeCloseTo(before, 0);
+      }
+    }
+  });
+
+  it('are broad and gentle where the land would have been a deep cut', () => {
+    let gentler = 0;
+    let low = 0;
+    for (const [x, z] of points(6000, 12000)) {
+      if (plain.sample(x, z) < -30) {
+        low++;
+        const rise = (field: typeof plain): number =>
+          Math.abs(field.sample(x + 2, z) - field.sample(x - 2, z));
+        gentler += rise(floored) < rise(plain) * 0.5 + 1e-9 ? 1 : 0;
+      }
+    }
+
+    expect(low).toBeGreaterThan(100);
+    expect(gentler).toBe(low);
+  });
+});
+
+describe('a basin for a lake', () => {
+  const basin: Basin = {
+    x: 400,
+    z: -300,
+    radius: 210,
+    level: 35,
+    depth: 22,
+    shore: 150,
+    rim: 16,
+    wander: 5,
+  };
+  const land: TerrainShape = { ...SHAPE, flats: [] };
+  const plain = createHeightField(land);
+  const dug = createHeightField({ ...land, basins: [basin] });
+  const around = (distance: number): [number, number][] =>
+    Array.from({ length: 72 }, (_, k) => {
+      const angle = (k / 72) * Math.PI * 2;
+      return [basin.x + Math.sin(angle) * distance, basin.z + Math.cos(angle) * distance];
+    });
+
+  it('is deep in the middle and under water well inside its radius', () => {
+    expect(dug.sample(basin.x, basin.z)).toBeLessThan(
+      basin.level - basin.depth + basin.wander + 0.01,
+    );
+    for (const distance of [40, 100, 150]) {
+      for (const [x, z] of around(distance)) {
+        expect(dug.sample(x, z)).toBeLessThan(basin.level);
+      }
+    }
+  });
+
+  it('has a shore all the way round: where the sheet of water ends the land is above it', () => {
+    for (const [x, z] of around(basinWaterRadius(basin))) {
+      expect(dug.sample(x, z)).toBeGreaterThan(basin.level + 3);
+    }
+    for (const [x, z] of around(basinWaterRadius(basin) - 20)) {
+      expect(dug.sample(x, z)).toBeGreaterThan(basin.level);
+    }
+  });
+
+  it('has a shoreline that wanders in and out rather than a circle', () => {
+    const shoreAt = around(1).map(([dx, dz]) => {
+      const sx = dx - basin.x;
+      const sz = dz - basin.z;
+      for (let distance = 100; distance < 400; distance += 1) {
+        if (dug.sample(basin.x + sx * distance, basin.z + sz * distance) > basin.level) {
+          return distance;
+        }
+      }
+      return Number.NaN;
+    });
+
+    expect(Math.max(...shoreAt) - Math.min(...shoreAt)).toBeGreaterThan(15);
+    expect(Math.min(...shoreAt)).toBeGreaterThan(150);
+    expect(Math.max(...shoreAt)).toBeLessThan(basinWaterRadius(basin));
+  });
+
+  it('leaves the land beyond its shore untouched, and joins it without a step', () => {
+    for (const [x, z] of around(basin.radius + basin.shore + 1)) {
+      expect(dug.sample(x, z)).toBe(plain.sample(x, z));
+    }
+    for (const [x, z] of around(1)) {
+      const sx = x - basin.x;
+      const sz = z - basin.z;
+      let previous = dug.sample(basin.x, basin.z);
+      for (let distance = 1; distance < 380; distance += 1) {
+        const here = dug.sample(basin.x + sx * distance, basin.z + sz * distance);
+        expect(Math.abs(here - previous)).toBeLessThan(4);
+        previous = here;
+      }
     }
   });
 });

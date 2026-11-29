@@ -39,6 +39,11 @@ export interface TerrainLook {
   borderWander: number;
   /** Light and dark speckle of the ground, 0 (none) to about 0.3. */
   grain: number;
+  /**
+   * Colour of ground that is covered by growth, such as the floor of a wood, for land
+   * with a cover rule (`TerrainShape.cover`). Left out, cover does not show on the land.
+   */
+  cover?: number;
 }
 
 /** Side of the speckle texture in pixels, and the size of ground one copy covers, fine and broad, in metres. */
@@ -119,6 +124,7 @@ export interface TerrainUniforms {
   /** Repeats per metre of the fine and the broad speckle, and the strength of the speckle. */
   uTerrainDetail: { value: Vector3 };
   uTerrainWander: { value: number };
+  uTerrainCover: { value: Color };
   uTerrainDetailMap: { value: DataTexture };
 }
 
@@ -136,6 +142,7 @@ export function terrainUniforms(look: TerrainLook, detail: DataTexture): Terrain
     },
     uTerrainDetail: { value: new Vector3(1 / DETAIL_FINE_M, 1 / DETAIL_BROAD_M, look.grain) },
     uTerrainWander: { value: look.borderWander },
+    uTerrainCover: { value: new Color(look.cover ?? look.low) },
     uTerrainDetailMap: { value: detail },
   };
 }
@@ -143,11 +150,18 @@ export function terrainUniforms(look: TerrainLook, detail: DataTexture): Terrain
 const VERTEX_DECLARATIONS = /* glsl */ `
 varying vec3 vTerrainPosition;
 varying vec3 vTerrainNormal;
+#ifdef TERRAIN_COVER
+attribute float cover;
+varying float vTerrainCover;
+#endif
 `;
 
 const VERTEX_BODY = /* glsl */ `
 vTerrainPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTerrainNormal = normal;
+#ifdef TERRAIN_COVER
+vTerrainCover = cover;
+#endif
 `;
 
 const FRAGMENT_DECLARATIONS = /* glsl */ `
@@ -159,9 +173,13 @@ uniform vec4 uTerrainHeights;
 uniform vec2 uTerrainSteepness;
 uniform vec3 uTerrainDetail;
 uniform float uTerrainWander;
+uniform vec3 uTerrainCover;
 uniform sampler2D uTerrainDetailMap;
 varying vec3 vTerrainPosition;
 varying vec3 vTerrainNormal;
+#ifdef TERRAIN_COVER
+varying float vTerrainCover;
+#endif
 `;
 
 const FRAGMENT_BODY = /* glsl */ `
@@ -175,6 +193,11 @@ const FRAGMENT_BODY = /* glsl */ `
   float high = smoothstep(uTerrainHeights.z, uTerrainHeights.z + uTerrainHeights.w, height);
   vec3 ground = mix(uTerrainMid, uTerrainLow, low);
   ground = mix(ground, uTerrainHigh, high);
+
+  #ifdef TERRAIN_COVER
+  // By what grows there, its edge frayed by the speckle.
+  ground = mix(ground, uTerrainCover, smoothstep(0.25, 0.6, vTerrainCover + (fine - 0.5) * 0.3));
+  #endif
 
   // By slope: bare where it is too steep.
   float upward = normalize(vTerrainNormal).y + (fine - 0.5) * 0.05;
@@ -206,6 +229,9 @@ export function createTerrainMaterial(
   const material = new MeshStandardMaterial({ roughness: 1, metalness: 0 });
   material.name = 'terrain';
   material.userData = { uniforms };
+  if (look.cover !== undefined) {
+    material.defines = { ...material.defines, TERRAIN_COVER: '' };
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = insertAfter(
@@ -219,6 +245,7 @@ export function createTerrainMaterial(
       FRAGMENT_BODY,
     );
   };
-  material.customProgramCacheKey = () => 'terrain';
+  material.customProgramCacheKey = () =>
+    look.cover === undefined ? 'terrain' : 'terrain-with-cover';
   return material as MeshStandardMaterial & { userData: { uniforms: TerrainUniforms } };
 }
