@@ -75,6 +75,18 @@ fun inputVerdict(findings: InputFindings): ProbeResult {
 
 enum class AdvertisingState { NOT_STARTED, STARTING, STARTED, FAILED }
 
+/**
+ * The computer decides how often the two sides talk. This device can only ask it for a
+ * quicker rhythm, and the computer may say no.
+ *
+ *   NOT_ASKED  no computer is listening yet, or the three seconds before asking are not over
+ *   ASKED      the request is on its way
+ *   SENT       Android passed the request on; whether the computer agreed shows in the rate
+ *   REFUSED    Android would not pass the request on
+ *   FAILED     this device could not open the connection it needs for asking
+ */
+enum class FasterLink { NOT_ASKED, ASKED, SENT, REFUSED, FAILED }
+
 data class BleFindings(
     val hasAdapter: Boolean,
     val enabled: Boolean,
@@ -96,7 +108,27 @@ data class BleFindings(
     val packetsPerSecond: Double,
     /** Packets left out because the previous one had not gone out yet. */
     val packetsSkipped: Long,
+    val fasterLink: FasterLink = FasterLink.NOT_ASKED,
+    /** Packets per second just before the quicker rhythm was asked for. */
+    val rateBeforeAsking: Double? = null,
 )
+
+/** The line of the report about the request for a quicker rhythm, or null before it was made. */
+fun fasterLinkText(findings: BleFindings): String? {
+    val before = findings.rateBeforeAsking?.let { String.format(Locale.US, "%.0f", it) }
+    return when (findings.fasterLink) {
+        FasterLink.NOT_ASKED -> null
+        FasterLink.ASKED -> "Faster link: asking the computer…"
+        FasterLink.SENT -> String.format(
+            Locale.US,
+            "Faster link: asked for. Before: %s per second, now: %.0f.",
+            before ?: "?",
+            findings.packetsPerSecond,
+        )
+        FasterLink.REFUSED -> "Faster link: Android would not ask the computer for it."
+        FasterLink.FAILED -> "Faster link: could not be asked for on this device."
+    }
+}
 
 /** Android's advertising error numbers in words. */
 fun advertisingErrorText(code: Int?): String = when (code) {
@@ -143,6 +175,7 @@ fun bleVerdict(findings: BleFindings): ProbeResult {
                     ),
                 )
             }
+            fasterLinkText(findings)?.let { add(it) }
         }
     }
 

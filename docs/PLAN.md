@@ -273,9 +273,10 @@ and add a line to the decision log (section 9) if something changed.
     written in the decision log.
   - Results so far (owner, real Smart Controller, 2026-12-01): probe 1, sticks as an
     Android input device, **FAIL**. Probe 2, the controller as a Bluetooth device,
-    **PASS** on the controller. Still open: the Bluetooth link measured from the PC
-    (packets per second), probe 3 (DJI software; needs the RC Probe DJI build) and
-    part A (what the PC sees).
+    **PASS** on the controller; measured from the PC the link carried **17 packets per
+    second** (TOO SLOW by the page's mark of 40). The app was then changed to ask the PC
+    for a faster link; that is to be measured again. Still open: probe 3 (DJI software;
+    needs the RC Probe DJI build) and part A (what the PC sees).
 - [x] **05 — Flight model v1**
   - Build: drone state (position, velocity, attitude, rates); flight controller that
     turns sticks into target velocity, climb rate and yaw rate; tilt response, drag,
@@ -601,6 +602,8 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-11-29 — step 12 — Not done: trees casting shadows and the mountains shading themselves (Step 17), obstacle sensing that sees trees (Step 27), anything else on the land such as huts or boulders, and a second kind of tree.
 - 2026-12-01 — step 04 — First result from the real Smart Controller: probe 1 of the RC Probe app says FAIL — the sticks do not arrive as an ordinary Android game controller. So a bridge app cannot read them without DJI's software; the route "no DJI software, no DJI account" is closed. This was the expected answer and does not change the plan: the bridge app uses the DJI Mobile SDK. Whether that works with the aircraft off (probe 3) and whether the controller can be a Bluetooth device for the PC (probe 2) are still to be tested.
 - 2026-12-01 — step 04 — Probe 2 says PASS on the real Smart Controller: it can announce itself as a Bluetooth LE device and run the test service. The planned link, Bluetooth LE from the controller to the browser, is therefore possible on this hardware. How fast it is (packets per second, measured on the PC's check page) is still to be read off. Probe 3 showed "not in this build", as it should in the small app; it needs the build with DJI's software.
+- 2026-12-01 — step 04 — Measured from the PC, the Bluetooth link carried 17 packets per second: it works, but slowly. Two causes are on the app's side and were changed: a packet that was due while the last one was still going out waited for the next tick of a 20 ms clock (17 per second is exactly one packet every 60 ms, three ticks), and the app never asked for a quicker rhythm. Now the next packet goes out the moment the last one is out, and three seconds after a computer starts listening the app asks it for a quicker rhythm, through a second connection of its own to the same computer (the only way Android lets the receiving side ask). The computer may refuse; the report shows the rate before and after. Not tried on the real controller yet.
+- 2026-12-01 — step 04 — If the link stays near 20 packets per second it is still usable: each packet carries the latest stick positions, so the cost is delay (about 50 ms), not lost control. The page's mark of 40 was chosen for "feels direct", not as a hard limit. If it stays below about 15, the next link on the list is tried: Bluetooth serial, then Wi-Fi.
 
 ---
 

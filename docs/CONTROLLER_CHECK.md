@@ -80,6 +80,9 @@ This build contains no DJI software and needs no account.
    under the controller's Bluetooth name or as an unnamed device.
    - Wait ten seconds. The page then shows PASS with the number of packets per second, or
      TOO SLOW.
+   - Three seconds after the PC starts listening, the app asks the PC for a faster link.
+     The app's report then has a line "Faster link: asked for. Before: … per second,
+     now: …". Write both numbers down.
    - If the list stays empty for 20 seconds, close it. That is a result too.
 7. Photograph the controller's screen with the report at the bottom, and on the PC press
    "Copy report" again.
