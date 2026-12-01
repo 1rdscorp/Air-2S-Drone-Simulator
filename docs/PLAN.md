@@ -271,9 +271,11 @@ and add a line to the decision log (section 9) if something changed.
     the DJI Mobile SDK 4.18; the checklist `docs/CONTROLLER_CHECK.md`.
   - Done when: the three unknowns in section 3 are answered and the chosen link is
     written in the decision log.
-  - Results so far (owner, real Smart Controller): probe 1, sticks as an Android input
-    device, **FAIL** (2026-12-01). Still open: probe 2 (Bluetooth), probe 3 (DJI
-    software) and part A (what the PC sees).
+  - Results so far (owner, real Smart Controller, 2026-12-01): probe 1, sticks as an
+    Android input device, **FAIL**. Probe 2, the controller as a Bluetooth device,
+    **PASS** on the controller. Still open: the Bluetooth link measured from the PC
+    (packets per second), probe 3 (DJI software; needs the RC Probe DJI build) and
+    part A (what the PC sees).
 - [x] **05 — Flight model v1**
   - Build: drone state (position, velocity, attitude, rates); flight controller that
     turns sticks into target velocity, climb rate and yaw rate; tilt response, drag,
@@ -598,6 +600,7 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-11-29 — step 12 — The frame budget was not measured on a real graphics card. Counted instead: about 275,000 triangles and 190 draw calls at the start, with trees drawn by the thousand in one call per square of forest. In the build session's software drawing that is about one and a half pictures a second.
 - 2026-11-29 — step 12 — Not done: trees casting shadows and the mountains shading themselves (Step 17), obstacle sensing that sees trees (Step 27), anything else on the land such as huts or boulders, and a second kind of tree.
 - 2026-12-01 — step 04 — First result from the real Smart Controller: probe 1 of the RC Probe app says FAIL — the sticks do not arrive as an ordinary Android game controller. So a bridge app cannot read them without DJI's software; the route "no DJI software, no DJI account" is closed. This was the expected answer and does not change the plan: the bridge app uses the DJI Mobile SDK. Whether that works with the aircraft off (probe 3) and whether the controller can be a Bluetooth device for the PC (probe 2) are still to be tested.
+- 2026-12-01 — step 04 — Probe 2 says PASS on the real Smart Controller: it can announce itself as a Bluetooth LE device and run the test service. The planned link, Bluetooth LE from the controller to the browser, is therefore possible on this hardware. How fast it is (packets per second, measured on the PC's check page) is still to be read off. Probe 3 showed "not in this build", as it should in the small app; it needs the build with DJI's software.
 
 ---
 
