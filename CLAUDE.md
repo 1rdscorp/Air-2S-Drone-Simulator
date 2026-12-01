@@ -81,12 +81,13 @@ Notes for headless and cloud sessions:
   number; generated land is different for every seed), plus `time` and `quality`, which
   are read now and used from Steps 17 and 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, P pause, `.` one step while paused, `-` and `=` speed, Backspace
+  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused, `-` and `=` speed, Backspace
   puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height? })`, `setControls({...} | null)`,
   `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
-  `getJoystick()`, `getWorld()` (place, loading status, the renderer's counts of
+  `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
+  second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
   `settled` and `tiles` for generated land), `setEnvironment(id)` (loads a place; resolves
   when it is ready), `params`.
@@ -134,6 +135,29 @@ Notes for headless and cloud sessions:
 - Nobody can plug a flight stick into a headless session. What the real device does (how
   many axes, which is which, how hat switches arrive) is only known from the owner's
   reports; the check page `controller-check.html` shows it.
+
+## DJI controller by USB cable (RC-N1)
+
+- The RC-N1 shows up on the PC as a serial port and answers when asked for its sticks.
+  The packet format ("DUML") is in `sim/src/input/duml.ts`; it is not published by DJI and
+  follows open community tools (see the Sources in `docs/PLAN.md`). A unit test checks the
+  request against a frame known to work, byte for byte. Do not change the checksums or
+  the addresses without such a reference.
+- `djiRcLink.ts` is the conversation (ask, read the answer, ask again; told the time,
+  handed the bytes) and is tested with a stand-in for the port. `djiRcSerial.ts` wraps
+  the browser's serial port (Web Serial). `djiRcSource.ts` is the `ControlSource`: two
+  sticks and the camera dial, no buttons.
+- Stick positions older than 0.4 s are not flown with: the source then counts as lost
+  and the aircraft hovers, as with the real link.
+- Choosing a port needs a key press or a click (N, or the corner label). A port chosen
+  before is opened again at the start without asking.
+- A serial port is faked in browser tests by replacing `navigator.serial` before the page
+  loads; see `sim/e2e/djiRc.spec.ts`. In the software renderer the link gets its turn only
+  between two pictures, so it runs at a few answers a second there; never judge its speed
+  in a headless session.
+- Nobody can plug a controller into a headless session. Which way the dial counts, how
+  many answers a second arrive, and whether the port opens at all on the owner's PC are
+  only known from the owner's reports.
 
 ## World
 

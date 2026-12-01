@@ -21,6 +21,7 @@ const INFO: DebugInfo = {
   inputSource: 'Keyboard',
   camera: 'Chase camera',
   world: { name: 'Test Field', stats: {} },
+  djiRc: null,
   drone: {
     phase: 'flying',
     height: 12.04,
@@ -61,6 +62,13 @@ describe('formatDebugText', () => {
 
   it('names the place that is loaded', () => {
     expect(formatDebugText(INFO)).toMatch(/Place\s+Test Field/);
+  });
+
+  it('shows the cable link to a DJI controller only when it is in use', () => {
+    expect(formatDebugText(INFO)).not.toContain('DJI cable');
+    expect(formatDebugText({ ...INFO, djiRc: 'receiving · 62/s' })).toMatch(
+      /DJI cable\s+receiving · 62\/s/,
+    );
   });
 
   it('says when the simulation is paused', () => {

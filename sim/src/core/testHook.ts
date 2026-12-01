@@ -1,3 +1,4 @@
+import type { RcLinkStatus } from '../input/djiRcLink';
 import type { AudioSnapshot } from '../audio/audioEngine';
 import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
@@ -129,6 +130,8 @@ export interface SimHook {
   getAudio(): AudioSnapshot;
   /** The flight stick and its setup. */
   getJoystick(): JoystickSnapshot;
+  /** The cable link to a DJI remote controller. */
+  getDjiRc(): RcLinkStatus & { supported: boolean };
   /** The place being flown in. */
   getWorld(): WorldSnapshot;
   /** Loads another place and resolves once it is ready and drawn, with whether it worked. */

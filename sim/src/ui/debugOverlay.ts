@@ -21,6 +21,8 @@ export interface DebugInfo {
   camera: string;
   /** The place that is loaded, and what it reports about itself. */
   world: { name: string | null; stats: WorldStats };
+  /** The cable link to a DJI controller in one line, or null where it is not in use. */
+  djiRc: string | null;
   drone: {
     phase: FlightPhase;
     /** Height above the ground in metres. */
@@ -100,6 +102,9 @@ export function formatDebugText(info: DebugInfo): string {
     ['Seed', String(params.seed)],
     ['Quality', params.quality ?? '–'],
   ];
+  if (info.djiRc !== null) {
+    rows.push(['DJI cable', info.djiRc]);
+  }
   const labelWidth = Math.max(...rows.map(([label]) => label.length));
   const lines = rows.map(([label, value]) => `${label.padEnd(labelWidth)}  ${value}`);
   lines.push('', '`/F2 overlay · I sticks · V camera · P pause · . step · − = speed · ⌫ restart');

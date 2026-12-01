@@ -114,6 +114,7 @@ body {
 
 /* The flight stick label opens the setup when clicked, the place label the list of places. */
 #stick-label,
+#rc-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;

@@ -32,6 +32,8 @@ export interface DebugActions {
   openJoystickSetup(): void;
   /** Open the list of places to fly. */
   openWorldMenu(): void;
+  /** Connect a DJI remote controller that is plugged in by cable. */
+  connectDjiRc(): void;
   isPaused(): boolean;
 }
 
@@ -96,6 +98,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyE':
         if (!event.repeat) {
           actions.openWorldMenu();
+        }
+        break;
+      case 'KeyN':
+        if (!event.repeat) {
+          actions.connectDjiRc();
         }
         break;
       case 'KeyP':
