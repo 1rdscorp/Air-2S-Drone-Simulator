@@ -156,8 +156,8 @@ Notes for headless and cloud sessions:
   between two pictures, so it runs at a few answers a second there; never judge its speed
   in a headless session.
 - Nobody can plug a controller into a headless session. The owner has flown with a real
-  RC-N1 this way (2026-12-02): it works. Which way the dial counts and how many answers a
-  second arrive were not reported; such things are only known from the owner's reports.
+  RC-N1 this way (2026-12-02): it works, at 50 answers a second, and the dial tilts the
+  camera the right way round. Such things are only known from the owner's reports.
 
 ## World
 
