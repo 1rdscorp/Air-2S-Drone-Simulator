@@ -104,6 +104,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | V | Next camera view: chase, drone camera, free |
 | M | Sound off / on |
 | J | Set up a flight stick |
+| N | Connect a DJI controller that is plugged in by USB cable |
 | E | The list of places to fly |
 | W / S | Left stick up / down: climb / descend |
 | A / D | Left stick left / right: turn left / right |
@@ -138,6 +139,37 @@ it once so the browser can see it.
 
 To change which stick does what, add the stick mode to the address:
 `?stickmode=1`, `?stickmode=2` or `?stickmode=3`.
+
+### DJI RC-N1 by USB cable
+
+The grey controller that comes with the Air 2S (RC-N1, and relatives such as the Mavic 3's
+RC231) can fly the simulator over a USB cable. **Switch the aircraft off first and leave
+it off:** the controller commands a switched-on aircraft whatever is plugged into it.
+
+1. On Windows, install DJI Assistant 2 (Consumer Drones Series) once, then close it. It
+   brings the driver that makes the controller appear as a serial port. Do not leave it
+   running: it keeps the port for itself.
+2. Switch the controller on and connect the USB-C port on its **bottom edge**, between the
+   stick holders, to the PC. Not the port on top, which is for the phone.
+3. Open the simulator in Chrome or Edge and press **N** (or click "DJI controller by
+   cable" in the top-right corner). The browser shows a list of ports; choose the one
+   named like "DJI USB VCOM For Protocol" and press Connect.
+4. The label changes to "DJI controller connected" with the number of answers per second.
+   Both sticks now fly, and the dial under the left index finger tilts the camera.
+
+The controller's buttons are not sent over the cable, so take off and land with **T** on
+the keyboard, or start the motors as on the real aircraft with both sticks down and
+inward. Flight modes stay on 1 / 2 / 3. The next time you open the simulator the
+controller is connected again without asking.
+
+Before you fly the real aircraft again, switch the controller off and on once.
+
+If it does not connect, press **F2**: the line "DJI cable" in the overlay says what the
+port sends back. That line is what to report.
+
+This works by asking the controller the way open community tools do; DJI does not
+document it. It was built without the hardware at hand, so the first try on a real
+RC-N1 may need a correction or two.
 
 ### Flight sticks
 

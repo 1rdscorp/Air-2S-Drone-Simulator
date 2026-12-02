@@ -128,6 +128,35 @@ class VerdictTest {
     }
 
     @Test
+    fun `bluetooth - says nothing about a faster link before it was asked for`() {
+        val listening = ble(advertising = AdvertisingState.STARTED, subscribers = 1, rate = 17.0, sent = 50)
+
+        assertEquals(null, fasterLinkText(listening))
+        assertTrue(bleVerdict(listening).details.none { it.startsWith("Faster link") })
+    }
+
+    @Test
+    fun `bluetooth - shows the rate before and after asking for a faster link`() {
+        val asked = ble(advertising = AdvertisingState.STARTED, subscribers = 1, rate = 48.0, sent = 900)
+            .copy(fasterLink = FasterLink.SENT, rateBeforeAsking = 17.4)
+
+        assertEquals("Faster link: asked for. Before: 17 per second, now: 48.", fasterLinkText(asked))
+        assertTrue(bleVerdict(asked).details.contains(fasterLinkText(asked)))
+        assertEquals(Verdict.PASS, bleVerdict(asked).verdict)
+    }
+
+    @Test
+    fun `bluetooth - says so when a faster link could not be asked for`() {
+        val base = ble(advertising = AdvertisingState.STARTED, subscribers = 1, rate = 17.0, sent = 50)
+
+        assertTrue(fasterLinkText(base.copy(fasterLink = FasterLink.ASKED))!!.contains("asking"))
+        assertTrue(fasterLinkText(base.copy(fasterLink = FasterLink.REFUSED))!!.contains("would not ask"))
+        assertTrue(fasterLinkText(base.copy(fasterLink = FasterLink.FAILED))!!.contains("could not be asked"))
+        // Not getting a faster link is no reason to fail: the link itself works.
+        assertEquals(Verdict.PASS, bleVerdict(base.copy(fasterLink = FasterLink.FAILED)).verdict)
+    }
+
+    @Test
     fun `bluetooth - says when the name had to be left out`() {
         val result = bleVerdict(ble(advertising = AdvertisingState.STARTED, nameIncluded = false))
 

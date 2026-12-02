@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattServer
@@ -63,6 +64,12 @@ class BleProbe(
     private var counter = 0L
     private var awaitingSent = 0
     private var awaitingSince = 0L
+    /** A packet was due while the previous one was still going out: send as soon as it is out. */
+    private var sendWhenFree = false
+    private var fasterLink = FasterLink.NOT_ASKED
+    private var rateBeforeAsking: Double? = null
+    /** A second connection to the same computer, only there to ask for a quicker rhythm. */
+    private var askingConnection: BluetoothGatt? = null
     private var lastPacket = ByteArray(TestPacket.SIZE)
     private val rate = RateMeter()
 
@@ -89,6 +96,9 @@ class BleProbe(
             packetsSkipped = 0
             counter = 0
             awaitingSent = 0
+            sendWhenFree = false
+            fasterLink = FasterLink.NOT_ASKED
+            rateBeforeAsking = null
             rate.clear()
         }
         try {
@@ -160,6 +170,12 @@ class BleProbe(
             // Bluetooth was switched off meanwhile; there is nothing left to stop.
         }
         try {
+            askingConnection?.close()
+        } catch (_: RuntimeException) {
+            // As above.
+        }
+        askingConnection = null
+        try {
             gattServer?.close()
         } catch (_: RuntimeException) {
             // As above.
@@ -193,6 +209,8 @@ class BleProbe(
                 packetsSent = packetsSent,
                 packetsPerSecond = rate.perSecond(nowMs),
                 packetsSkipped = packetsSkipped,
+                fasterLink = fasterLink,
+                rateBeforeAsking = rateBeforeAsking,
             )
         }
     }
@@ -303,8 +321,14 @@ class BleProbe(
         ) {
             if (descriptor.uuid == CLIENT_CONFIG_UUID) {
                 val wantsPackets = value != null && value.isNotEmpty() && value[0].toInt() and 0x01 != 0
-                synchronized(lock) {
+                val firstListener = synchronized(lock) {
+                    val first = wantsPackets && subscribers.isEmpty()
                     if (wantsPackets) subscribers += device else subscribers -= device
+                    first
+                }
+                if (firstListener) {
+                    // Let the link settle and its speed be measured, then ask for a quicker one.
+                    sendHandler?.postDelayed({ askForFasterLink(device) }, ASK_FASTER_AFTER_MS)
                 }
             }
             if (responseNeeded) {
@@ -313,8 +337,61 @@ class BleProbe(
         }
 
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
-            synchronized(lock) {
+            val sendNow = synchronized(lock) {
                 if (awaitingSent > 0) awaitingSent--
+                val free = awaitingSent == 0 && sendWhenFree
+                if (free) sendWhenFree = false
+                free
+            }
+            if (sendNow) {
+                // A packet was held back while this one went out. Do not make it wait for the
+                // next tick of the clock as well: that alone can cost a third of the speed.
+                sendHandler?.post { sendPacket() }
+            }
+        }
+    }
+
+    /**
+     * Asks the computer for a quicker rhythm. Only the side that opened a connection may ask
+     * through Android, so this device opens one of its own to the same computer; it rides on
+     * the link that is already there. Whether the computer agrees shows in the packet rate.
+     */
+    private fun askForFasterLink(device: BluetoothDevice) {
+        synchronized(lock) {
+            if (device !in subscribers || fasterLink != FasterLink.NOT_ASKED) {
+                return
+            }
+            fasterLink = FasterLink.ASKED
+            rateBeforeAsking = rate.perSecond(SystemClock.uptimeMillis())
+        }
+        try {
+            askingConnection = device.connectGatt(context, false, askingCallback, BluetoothDevice.TRANSPORT_LE)
+            if (askingConnection == null) {
+                synchronized(lock) { fasterLink = FasterLink.FAILED }
+            }
+        } catch (_: RuntimeException) {
+            synchronized(lock) { fasterLink = FasterLink.FAILED }
+        }
+    }
+
+    private val askingCallback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            val result = if (newState == BluetoothProfile.STATE_CONNECTED) {
+                val passedOn = try {
+                    gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                } catch (_: RuntimeException) {
+                    false
+                }
+                if (passedOn) FasterLink.SENT else FasterLink.REFUSED
+            } else {
+                null
+            }
+            synchronized(lock) {
+                if (result != null) {
+                    fasterLink = result
+                } else if (fasterLink == FasterLink.ASKED) {
+                    fasterLink = FasterLink.FAILED
+                }
             }
         }
     }
@@ -358,6 +435,7 @@ class BleProbe(
             }
             if (awaitingSent > 0) {
                 packetsSkipped++
+                sendWhenFree = true
                 return
             }
             packet = TestPacket.encode(counter, now - startedAt, sticks(), aircraftConnected())
@@ -412,6 +490,9 @@ class BleProbe(
 
         /** 20 ms between packets is 50 packets per second. */
         const val SEND_INTERVAL_MS = 20L
+
+        /** How long a computer listens before it is asked for a quicker rhythm. */
+        const val ASK_FASTER_AFTER_MS = 3000L
 
         /** How long to wait for Android to confirm a packet before sending the next anyway. */
         const val SENT_TIMEOUT_MS = 250L

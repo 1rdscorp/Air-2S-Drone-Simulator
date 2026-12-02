@@ -19,6 +19,9 @@ import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
 import { GamepadSource } from './input/gamepadSource';
 import { InputManager } from './input/inputManager';
+import { djiRcDebugText, djiRcLabelText, DjiRcLink } from './input/djiRcLink';
+import { browserSerial, DjiRcSerial } from './input/djiRcSerial';
+import { DjiRcSource } from './input/djiRcSource';
 import { joystickLabelText, JoystickSource, type JoystickStatus } from './input/joystickSource';
 import { browserStorage, loadJoystickMapping, saveJoystickMapping } from './input/joystickStorage';
 import { KeyboardSource } from './input/keyboardSource';
@@ -58,6 +61,7 @@ function start(): void {
   const cameraLabel = requireElement('#camera-label');
   const soundLabel = requireElement('#sound-label');
   const stickLabel = requireElement('#stick-label');
+  const rcLabel = requireElement('#rc-label');
   requireElement('#build-label').textContent = `Air 2S Drone Simulator · v${__APP_VERSION__}`;
 
   const { params, warnings } = parseParams(window.location.search);
@@ -116,7 +120,11 @@ function start(): void {
   // Flight sticks, throttles and pedals, read through the setup the pilot made.
   const storage = browserStorage();
   const joystick = new JoystickSource(() => navigator.getGamepads(), loadJoystickMapping(storage));
-  const input = new InputManager([keyboard, gamepad, joystick], {
+  // A DJI remote controller on a USB cable, asked for its sticks over its serial port.
+  const rcLink = new DjiRcLink();
+  const rcSerial = new DjiRcSerial(rcLink, browserSerial());
+  const djiRc = new DjiRcSource(rcLink);
+  const input = new InputManager([keyboard, gamepad, joystick, djiRc], {
     stickMode: params.stickMode,
     expo: params.expo,
   });
@@ -205,6 +213,8 @@ function start(): void {
   const overlay = new DebugOverlay(requireElement('#debug-overlay'));
   overlay.visible = params.debug;
 
+  /** The cable link is shown in the overlay once the pilot has tried to use it. */
+  const rcLinkInUse = (): boolean => rcLink.status(performance.now()).state !== 'off';
   const debugInfo = (): DebugInfo => {
     const state = sim.snapshot();
     return {
@@ -220,6 +230,7 @@ function start(): void {
       inputSource: scripted ? 'Test script' : input.activeSource.label,
       camera: CAMERA_MODE_NAMES[cameraRig.mode],
       world: { name: worlds.current?.name ?? null, stats: worlds.current?.stats?.() ?? {} },
+      djiRc: rcLinkInUse() ? djiRcDebugText(rcLink.status(performance.now())) : null,
       drone: {
         phase: state.phase,
         height: heightAboveHome(state),
@@ -406,6 +417,35 @@ function start(): void {
     stickLabel.classList.toggle('needs-setup', status === 'needsSetup');
   };
 
+  /** Says how the cable link to a DJI controller is doing, and how to start it. */
+  let shownRcLabel = '';
+  const refreshRcLabel = (): void => {
+    const text = djiRcLabelText(rcLink.status(performance.now()), rcSerial.supported);
+    if (text !== shownRcLabel) {
+      shownRcLabel = text;
+      rcLabel.textContent = text;
+    }
+  };
+  const connectDjiRc = (): void => {
+    if (!rcSerial.supported) {
+      toasts.push(
+        {
+          key: 'dji-rc',
+          text: 'This browser cannot use a cable to the controller · try Chrome or Edge',
+          kind: 'warning',
+        },
+        loop.simTime,
+      );
+      return;
+    }
+    void rcSerial.connect();
+  };
+  // Only offered where it can work; elsewhere the N key explains why not.
+  rcLabel.hidden = !rcSerial.supported;
+  rcLabel.addEventListener('click', connectDjiRc);
+  // A controller the pilot connected on an earlier visit is taken up again without asking.
+  void rcSerial.reconnect();
+
   /** Tells the pilot what the aircraft is doing and which button comes next. */
   let shownFlightStatus = '';
   const refreshFlightStatus = (): void => {
@@ -415,7 +455,11 @@ function start(): void {
       state.phase,
       state.onGround,
       currentControls().mode,
-      takeoffButtonName(source.id, source !== joystick || joystick.hasButton('takeoffLand')),
+      // A DJI controller on a cable reports no buttons: T on the keyboard takes off.
+      takeoffButtonName(
+        source.id,
+        source === joystick ? joystick.hasButton('takeoffLand') : source !== djiRc,
+      ),
     );
     if (text !== shownFlightStatus) {
       shownFlightStatus = text;
@@ -456,6 +500,7 @@ function start(): void {
     },
     openJoystickSetup,
     openWorldMenu,
+    connectDjiRc,
     isPaused: () => loop.paused,
   });
 
@@ -529,6 +574,7 @@ function start(): void {
       shaped: { ...input.shaped },
     }),
     getAudio: () => audio.snapshot(),
+    getDjiRc: () => ({ ...rcLink.status(performance.now()), supported: rcSerial.supported }),
     getWorld: () => ({
       id: worlds.current?.id ?? null,
       name: worlds.current?.name ?? null,
@@ -578,6 +624,7 @@ function start(): void {
     refreshFlightStatus();
     refreshSoundLabel();
     refreshStickLabel();
+    refreshRcLabel();
     joystickSetup.update(timeMs);
     overlay.update(elapsed, debugInfo);
 

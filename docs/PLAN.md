@@ -271,6 +271,13 @@ and add a line to the decision log (section 9) if something changed.
     the DJI Mobile SDK 4.18; the checklist `docs/CONTROLLER_CHECK.md`.
   - Done when: the three unknowns in section 3 are answered and the chosen link is
     written in the decision log.
+  - Results so far (owner, real Smart Controller, 2026-12-01): probe 1, sticks as an
+    Android input device, **FAIL**. Probe 2, the controller as a Bluetooth device,
+    **PASS** on the controller; measured from the PC the link first
+    carried 17 packets per second; after the app was changed to send without waiting and
+    to ask the PC for a faster link it carries **50 packets per second, PASS**. Still
+    open: probe 3 (DJI software; needs the RC Probe DJI build) and part A (what the PC
+    sees).
 - [x] **05 — Flight model v1**
   - Build: drone state (position, velocity, attitude, rates); flight controller that
     turns sticks into target velocity, climb rate and yaw rate; tilt response, drag,
@@ -305,6 +312,16 @@ and add a line to the decision log (section 9) if something changed.
     at once; a setup screen that asks for each control and is answered by moving it; the
     setup saved in the browser; keyboard and stick usable together.
   - Done when: a made-up flight stick is set up and flown in a browser test (done), and
+    the owner has flown with the real one.
+
+- [ ] **09b — DJI RC-N1 by USB cable** — added on 2026-12-01 at the owner's request, who
+  has the RC-N1 that came with the aircraft. Built and tested with a made-up controller;
+  **waiting for the owner to try the real one.**
+  - Build: the simulator asks the controller for its sticks over its USB serial port
+    (Web Serial, Chrome and Edge), the way open community tools do; a control source with
+    both sticks and the camera dial; connect with N or the corner label; reconnect
+    without asking on the next visit; lost link when the answers stop.
+  - Done when: a made-up controller is connected and flown in a browser test (done), and
     the owner has flown with the real one.
 
 ### Milestone 2 — World system
@@ -594,6 +611,17 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-11-29 — step 12 — Trees are solid: a tree counts as a cone, and flying into one is a crash by the rules of Step 10. A gentle touchdown on a tree is still counted as a landing, which looks odd; left as it is.
 - 2026-11-29 — step 12 — The frame budget was not measured on a real graphics card. Counted instead: about 275,000 triangles and 190 draw calls at the start, with trees drawn by the thousand in one call per square of forest. In the build session's software drawing that is about one and a half pictures a second.
 - 2026-11-29 — step 12 — Not done: trees casting shadows and the mountains shading themselves (Step 17), obstacle sensing that sees trees (Step 27), anything else on the land such as huts or boulders, and a second kind of tree.
+- 2026-12-01 — step 04 — First result from the real Smart Controller: probe 1 of the RC Probe app says FAIL — the sticks do not arrive as an ordinary Android game controller. So a bridge app cannot read them without DJI's software; the route "no DJI software, no DJI account" is closed. This was the expected answer and does not change the plan: the bridge app uses the DJI Mobile SDK. Whether that works with the aircraft off (probe 3) and whether the controller can be a Bluetooth device for the PC (probe 2) are still to be tested.
+- 2026-12-01 — step 04 — Probe 2 says PASS on the real Smart Controller: it can announce itself as a Bluetooth LE device and run the test service. The planned link, Bluetooth LE from the controller to the browser, is therefore possible on this hardware. How fast it is (packets per second, measured on the PC's check page) is still to be read off. Probe 3 showed "not in this build", as it should in the small app; it needs the build with DJI's software.
+- 2026-12-01 — step 04 — Measured from the PC, the Bluetooth link carried 17 packets per second: it works, but slowly. Two causes are on the app's side and were changed: a packet that was due while the last one was still going out waited for the next tick of a 20 ms clock (17 per second is exactly one packet every 60 ms, three ticks), and the app never asked for a quicker rhythm. Now the next packet goes out the moment the last one is out, and three seconds after a computer starts listening the app asks it for a quicker rhythm, through a second connection of its own to the same computer (the only way Android lets the receiving side ask). The computer may refuse; the report shows the rate before and after. Not tried on the real controller yet.
+- 2026-12-01 — step 04 — If the link stays near 20 packets per second it is still usable: each packet carries the latest stick positions, so the cost is delay (about 50 ms), not lost control. The page's mark of 40 was chosen for "feels direct", not as a hard limit. If it stays below about 15, the next link on the list is tried: Bluetooth serial, then Wi-Fi.
+- 2026-12-01 — step 04 — With the changed app the real Smart Controller sends 50 packets per second to the PC over Bluetooth LE: every packet the app makes arrives. Question 2 of section 3 is answered with yes — the controller can be a Bluetooth LE device for the browser, fast enough to fly with. The bridge app (Step 23) must do the same two things: send the next packet as soon as the last one is out, and ask the computer for a quicker rhythm once it listens. Which of the two brought the gain was not separated. Only question 1 is still open: whether DJI's software reads the sticks with the aircraft off (probe 3).
+- 2026-12-01 — step 03 — The owner flew the simulator in Firefox with a plain USB gamepad (PlayStation-style, two sticks, with an ANALOG button), without any change to the code. First flight with a real game controller; until now game controllers had only been tested with made-up devices.
+- 2026-12-01 — step 09b — The RC-N1 on a USB cable was added as an extra step, at the owner's request — it has the same sticks as the controller the owner flies with, and it needs no app and no DJI account, unlike the Smart Controller route.
+- 2026-12-01 — step 09b — The browser talks to the controller directly, over Web Serial; no helper program on the PC. The community tools this follows need Python and a virtual gamepad driver; the simulator needs neither. The price: Chrome or Edge, and on Windows DJI's driver (it comes with DJI Assistant 2).
+- 2026-12-01 — step 09b — What is sent is what the community tools send: once "a simulator is listening" (command 0x24), then "send me your sticks" (command 0x01) again and again, at most about 66 times a second. The answer holds both sticks and the camera dial as numbers from 364 to 1684. DJI publishes none of this. The checksums are checked against a request frame from those tools, byte for byte.
+- 2026-12-01 — step 09b — The controller's buttons are not in that answer, so take-off, landing and the flight modes stay on the keyboard. The stick command (both sticks down and inward) works with the sticks themselves, as on the real aircraft.
+- 2026-12-01 — step 09b — Not known until the owner tries it: whether the port opens on the owner's PC, how many answers a second the real controller gives, which way the camera dial counts, and whether "simulator mode" leaves anything behind in the controller. As a caution the instructions say: aircraft off, and switch the controller off and on again before flying for real.
 
 ---
 
