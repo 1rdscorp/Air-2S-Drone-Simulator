@@ -81,8 +81,8 @@ Notes for headless and cloud sessions:
   number; generated land is different for every seed), plus `time` and `quality`, which
   are read now and used from Steps 17 and 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused, `-` and `=` speed, Backspace
-  puts the aircraft back at the start.
+  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused,
+  `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height? })`, `setControls({...} | null)`,
   `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
@@ -155,9 +155,9 @@ Notes for headless and cloud sessions:
   loads; see `sim/e2e/djiRc.spec.ts`. In the software renderer the link gets its turn only
   between two pictures, so it runs at a few answers a second there; never judge its speed
   in a headless session.
-- Nobody can plug a controller into a headless session. Which way the dial counts, how
-  many answers a second arrive, and whether the port opens at all on the owner's PC are
-  only known from the owner's reports.
+- Nobody can plug a controller into a headless session. The owner has flown with a real
+  RC-N1 this way (2026-12-02): it works. Which way the dial counts and how many answers a
+  second arrive were not reported; such things are only known from the owner's reports.
 
 ## World
 
