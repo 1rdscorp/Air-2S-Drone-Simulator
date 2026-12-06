@@ -57,6 +57,132 @@ export interface Mound {
   height: number;
 }
 
+/** One point of the cut across a coast: how high the land is there, and how hilly. */
+export interface CoastPoint {
+  /** Distance inland from the waterline, in metres; negative is out to sea. */
+  at: number;
+  /** Height of the land or of the sea bed there, in metres. */
+  height: number;
+  /** How much of the landscape's hills and hollows stays there, 0 (smooth) to 1. */
+  relief: number;
+}
+
+/**
+ * A coast: land on one side of a line, sea bed on the other. The land takes its height
+ * from a cut across the shore (`profile`: sea bed, beach, dunes, the land behind), and
+ * the hills of the landscape are laid on top of it, as strongly as the cut says. The
+ * waterline wanders in and out to make bays, except close to its given spot and far
+ * away from it, where the coast runs dead straight.
+ */
+export interface Coast {
+  /** A spot on the waterline, and the compass direction out to sea, in degrees. */
+  x: number;
+  z: number;
+  seawardDeg: number;
+  /** The cut across the shore, from the sea to the land: `at` rising. */
+  profile: readonly CoastPoint[];
+  /** How far the waterline wanders in and out, and the length of a bay, in metres. */
+  wander: number;
+  wanderLength: number;
+  /** Within this distance along the shore from the spot the waterline is straight, in metres. */
+  straightWithin: number;
+  /** From this distance along the shore it is straight again, in metres. */
+  straightBeyond: number;
+}
+
+/**
+ * A curve through the points of a cut: smooth, and never higher or lower between two
+ * points than the points themselves. Outside the cut it stays at the first or last height.
+ */
+export function profileCurve(profile: readonly CoastPoint[]): (at: number) => number {
+  const count = profile.length;
+  const point = (i: number): CoastPoint => {
+    const found = profile[i];
+    if (!found) {
+      throw new Error('A coast needs a cut across the shore of two points or more');
+    }
+    return found;
+  };
+  point(1);
+  // The slope of each stretch, and at each point a slope that both its stretches can keep.
+  const slopes: number[] = [];
+  for (let i = 0; i < count - 1; i++) {
+    slopes.push((point(i + 1).height - point(i).height) / (point(i + 1).at - point(i).at));
+  }
+  const tangents: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const before = slopes[i - 1];
+    const after = slopes[i];
+    if (before === undefined || after === undefined || before * after <= 0) {
+      tangents.push(0);
+    } else {
+      tangents.push((2 * before * after) / (before + after));
+    }
+  }
+  return (at: number): number => {
+    if (at <= point(0).at) {
+      return point(0).height;
+    }
+    if (at >= point(count - 1).at) {
+      return point(count - 1).height;
+    }
+    let i = 0;
+    while (point(i + 1).at < at) {
+      i++;
+    }
+    const from = point(i);
+    const to = point(i + 1);
+    const width = to.at - from.at;
+    const t = (at - from.at) / width;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * from.height +
+      (t3 - 2 * t2 + t) * width * (tangents[i] ?? 0) +
+      (-2 * t3 + 3 * t2) * to.height +
+      (t3 - t2) * width * (tangents[i + 1] ?? 0)
+    );
+  };
+}
+
+/** How hilly the land is at a distance from the waterline: straight lines between the points of the cut. */
+function reliefAt(profile: readonly CoastPoint[], at: number): number {
+  let before = profile[0];
+  for (const point of profile) {
+    if (point.at >= at) {
+      if (!before || point === before) {
+        return point.relief;
+      }
+      const t = (at - before.at) / (point.at - before.at);
+      return before.relief + (point.relief - before.relief) * Math.min(Math.max(t, 0), 1);
+    }
+    before = point;
+  }
+  return before?.relief ?? 1;
+}
+
+/** How far inland of a coast's still waterline a spot lies, in metres; negative out at sea. */
+export function coastDistance(coast: Coast, noise: (x: number, y: number) => number) {
+  const seaward = (coast.seawardDeg * Math.PI) / 180;
+  // Heading 0 is north, -z. Along the shore is to the right of the way out to sea.
+  const seaX = Math.sin(seaward);
+  const seaZ = -Math.cos(seaward);
+  return (x: number, z: number): number => {
+    const dx = x - coast.x;
+    const dz = z - coast.z;
+    const inland = -(dx * seaX + dz * seaZ);
+    const along = Math.abs(dx * -seaZ + dz * seaX);
+    const bays =
+      smoothstep(coast.straightWithin, coast.straightWithin * 3, along) *
+      (1 - smoothstep(coast.straightBeyond * 0.7, coast.straightBeyond, along));
+    if (bays === 0) {
+      return inland;
+    }
+    const signed = dx * -seaZ + dz * seaX;
+    return inland + noise(signed / coast.wanderLength + 57.3, -91.7) * coast.wander * bays;
+  };
+}
+
 /** Everything that decides the shape of a landscape. Plain data: it is sent to the worker as it is. */
 export interface TerrainShape {
   seed: number;
@@ -86,6 +212,11 @@ export interface TerrainShape {
    * hills are high.
    */
   valley?: { floor: number; softness: number };
+  /**
+   * A coast: the land takes its height from a cut across a shoreline, and keeps only as
+   * much of its hills as the cut says. `baseHeight` then no longer matters.
+   */
+  coast?: Coast;
   /** Raised domes of land, such as islands. */
   mounds?: readonly Mound[];
   /** Hollows for lakes. */
@@ -130,12 +261,25 @@ export function createHeightField(shape: TerrainShape): HeightField {
       }
     : raw;
 
+  const coast = shape.coast;
+  let shore = hills;
+  if (coast) {
+    const inlandOf = coastDistance(coast, noise);
+    const cut = profileCurve(coast.profile);
+    shore = (x: number, z: number): number => {
+      const inland = inlandOf(x, z);
+      const relief = reliefAt(coast.profile, inland);
+      const height = cut(inland);
+      return relief === 0 ? height : height + (hills(x, z) - shape.baseHeight) * relief;
+    };
+  }
+
   const mounds = shape.mounds ?? [];
   const raised =
     mounds.length === 0
-      ? hills
+      ? shore
       : (x: number, z: number): number => {
-          let height = hills(x, z);
+          let height = shore(x, z);
           for (const mound of mounds) {
             const dx = x - mound.x;
             const dz = z - mound.z;

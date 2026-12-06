@@ -1,3 +1,4 @@
+import { Beach } from './beach';
 import type { EnvId, EnvironmentInfo } from './environment';
 import { Hills } from './hills';
 import { Mountains } from './mountains';
@@ -33,12 +34,11 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
     summary: 'Open sea with islands, a lighthouse, a ship at anchor and buoys.',
     create: () => new Ocean(),
   },
-  // TODO(step-15)
   {
     id: 'beach',
     name: 'Beach',
-    summary: 'A shoreline with dunes, palms and a pier.',
-    create: null,
+    summary: 'A long shore of sand with surf, dunes, palms, a pier and a lifeguard tower.',
+    create: () => new Beach(),
   },
   // TODO(step-16)
   { id: 'city', name: 'City', summary: 'Streets, towers, a park and a river.', create: null },

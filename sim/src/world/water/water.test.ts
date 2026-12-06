@@ -212,3 +212,66 @@ describe('the depth of a sea', () => {
     expect(uniforms.uCaps?.value).toMatchObject({ x: 0 });
   });
 });
+
+describe('the sea off a straight coast', () => {
+  // Land to the north, falling evenly into the sea: 1 m deeper for every 20 m south.
+  const shore = (_x: number, z: number): number => -z / 20;
+  const make = (look: WaterLook = LOOK) => {
+    const root = new Group();
+    const water = new Water({
+      root,
+      level: 0,
+      waves,
+      look,
+      lighting: LIGHTING,
+      seed: 3,
+      bed: shore,
+      depthArea: { x: 0, z: 400, side: 1024, beyond: 'edge' },
+      depthMapPx: 512,
+    });
+    const uniforms = ((root.getObjectByName('water') as Mesh).material as ShaderMaterial).uniforms;
+    return { water, uniforms };
+  };
+
+  it('is measured as finely as asked, and carries on beyond its square as at the edge', () => {
+    const { water, uniforms } = make();
+    const map = uniforms.uDepthMap?.value as { image: { width: number } };
+
+    expect(map.image.width).toBe(512);
+    expect(uniforms.uDepthArea?.value).toMatchObject({ x: -512, y: -112, z: 1 / 1024, w: 2 });
+    water.dispose();
+  });
+
+  it('does not measure land that stands high and dry, pixel by pixel', () => {
+    let asked = 0;
+    const depths = measureDepths(
+      { x0: -512, z0: -1000, side: 1024 },
+      256,
+      0,
+      (x, z) => {
+        asked++;
+        return shore(x, z);
+      },
+      true,
+    );
+
+    // Everything north of z = -120 is more than 6 m above the sea: most of this square.
+    expect(asked).toBeLessThan((256 * 256) / 4);
+    expect(Math.min(...depths)).toBe(-6);
+    expect(depths.at(-1)).toBeCloseTo(-shore(0, -1000 + 1024 - 2), 6); // the last pixel: in the sea
+  });
+
+  it('has lines of surf only when its look asks for them, timed in simulated seconds', () => {
+    const plain = make();
+    const surfed = make({ ...LOOK, surf: { depth: 2, lines: 3, period: 8 } });
+
+    expect(plain.uniforms.uSurf?.value).toMatchObject({ x: 0 });
+    expect(surfed.uniforms.uSurf?.value).toMatchObject({ x: 2, y: 3 });
+    surfed.water.update(2, { x: 0, y: 10, z: 0 });
+    expect(surfed.uniforms.uSurfTurn?.value).toBeCloseTo(0.25, 9);
+    surfed.water.update(10, { x: 0, y: 10, z: 0 });
+    expect(surfed.uniforms.uSurfTurn?.value).toBeCloseTo(0.25, 9);
+    plain.water.dispose();
+    surfed.water.dispose();
+  });
+});

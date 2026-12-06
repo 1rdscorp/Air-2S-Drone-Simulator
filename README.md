@@ -42,8 +42,8 @@ the bottom of the screen always says what the aircraft is doing and which key co
 
 The place you fly in is named in the top-right corner. Press **E** (or click the name) for
 the list of places; choose one with the arrow keys and Enter, with its number, or with a
-click. Three places are built so far; ocean, beach and city are in the list and are
-marked "Not built yet".
+click. Five places are built so far; the city is in the list and is marked "Not built
+yet".
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -67,6 +67,16 @@ marked "Not built yet".
   ship's hatch cover, which has a landing mark and rises and falls under you, and flying
   into the lighthouse, the ship's side or a buoy is a crash. The sea is different for
   every seed.
+- **Beach:** a long shore of pale sand. You start on a landing pad on the dry sand and
+  look south, out over the sea. The water is turquoise over the shallows and blue
+  further out; lines of surf run in to the shore, and a gentle swell carries the edge
+  of the water up the sand and back, leaving it dark and wet. Behind the sand are dunes
+  and then low land with palms. To your left a wooden pier runs 150 m out to sea, with a
+  landing mark on the platform at its end; to your right stands a lifeguard tower, and
+  along the sand are rows of umbrellas with loungers. All of it is solid: you can land
+  on the pier, and flying into a palm, the tower, a railing or an umbrella is a crash.
+  Nothing can be flown under, the pier included. Further along, the shore swings in and
+  out in bays; they, the dunes and the palms are different for every seed.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -216,8 +226,9 @@ then says "Flight stick found".
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
-there too: `?env=test`, `?env=hills`, `?env=mountains` or `?env=ocean` (later also
-`beach`, `city`). In the hills, the mountains and the ocean the debug overlay also says
+there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean` or `?env=beach`
+(later also `city`). In the hills, the mountains, the ocean and on the beach the debug
+overlay also says
 how many tiles of land are drawn and whether more are on their way.
 
 ## Controller check

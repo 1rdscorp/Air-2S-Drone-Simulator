@@ -43,6 +43,12 @@ export interface WaterLook {
    * white horses, 0.8 only a few. Left out: none.
    */
   whitecaps?: number;
+  /**
+   * Surf: lines of foam that run in to the shore over shallow water, one behind the
+   * other. They begin where the water is `depth` metres deep; `lines` of them are on
+   * their way at a time, and a new one sets out every `period` seconds. Left out: none.
+   */
+  surf?: { depth: number; lines: number; period: number };
 }
 
 /** Side of the texture that breaks up ripples and foam, in pixels. */
@@ -137,6 +143,8 @@ uniform sampler2D uNoise;
 uniform vec4 uDrift;
 uniform float uLap;
 uniform vec2 uCaps;
+uniform vec2 uSurf;
+uniform float uSurfTurn;
 varying vec3 vWorld;
 
 void main() {
@@ -144,10 +152,13 @@ void main() {
   // A lake ends at its rim; the sea (radius 0) does not end.
   if (uBody.z > 0.0 && distance(place, uBody.xy) > uBody.z) discard;
 
-  // The depth is measured over a square; beyond it the water is simply deep.
+  // The depth is measured over a square. Beyond it the water is simply deep, or (for a
+  // coast that runs on straight) as deep as at the nearest edge of the square.
   float depth = uOpenDepth;
   vec2 mapped = (place - uDepthArea.xy) * uDepthArea.z;
-  if (uDepthArea.w > 0.5 && mapped.x > 0.0 && mapped.x < 1.0 && mapped.y > 0.0 && mapped.y < 1.0) {
+  if (uDepthArea.w > 1.5) {
+    depth = texture2D(uDepthMap, clamp(mapped, 0.0, 1.0)).r;
+  } else if (uDepthArea.w > 0.5 && mapped.x > 0.0 && mapped.x < 1.0 && mapped.y > 0.0 && mapped.y < 1.0) {
     depth = texture2D(uDepthMap, mapped).r;
   }
 
@@ -229,6 +240,25 @@ void main() {
     alpha = max(alpha, foam * 0.92);
   }
 
+  // Surf: lines of foam that follow the bed and run in to the shore, each with a sharp
+  // front and a lacy trail behind it.
+  if (uSurf.x > 0.0) {
+    float offshore = clamp(depth / uSurf.x, 0.0, 1.0);
+    // The lines are not ruled: each stretch of shore is a little ahead or behind.
+    float ragged = texture2D(uNoise, place * 0.0031).r * 1.6
+      + texture2D(uNoise, place * 0.017).g * 0.3;
+    float run = fract(offshore * uSurf.y + uSurfTurn + ragged);
+    float front = pow(1.0 - run, 3.0);
+    float lace = texture2D(uNoise, place * 0.21 + uDrift.zw).b * 0.55
+      + texture2D(uNoise, place * 0.057 - uDrift.zw).r * 0.45;
+    float surf = smoothstep(0.52, 0.72, lace * 0.55 + front * 0.62);
+    // None in deep water, most where the waves break, and the last of it dies on the sand.
+    surf *= (1.0 - smoothstep(0.75, 1.0, offshore)) * smoothstep(-0.25, 0.1, depth + lift);
+    surf = mix(surf, front * 0.5 * (1.0 - smoothstep(0.75, 1.0, offshore)), smoothstep(2.0, 8.0, footprint));
+    colour = mix(colour, uFoam * uBodyLight, surf * 0.92);
+    alpha = max(alpha, surf * 0.9);
+  }
+
   // Whitecaps: the highest crests break into streaks of foam that the wind draws out.
   if (uCaps.x > 0.0) {
     // A crest breaks where a short wave rides on top of a high swell.
@@ -262,7 +292,14 @@ export interface WaterMaterialOptions {
   /** A lake: its centre and radius. Left out for water without an end. */
   bounds?: { x: number; z: number; radius: number };
   /** Depth of the water over its bed, as a texture over a square. Left out: `openDepth` everywhere. */
-  depthMap?: { texture: Texture; x0: number; z0: number; side: number };
+  depthMap?: {
+    texture: Texture;
+    x0: number;
+    z0: number;
+    side: number;
+    /** Outside the square: `'open'` (the default) is `openDepth`, `'edge'` as at its nearest edge. */
+    beyond?: 'open' | 'edge';
+  };
   /** Depth where there is no depth map, in metres. */
   openDepth: number;
   /** Unit vector towards the sun. */
@@ -283,6 +320,8 @@ export interface WaterUniforms extends WaveUniforms {
   uCentre: { value: Vector2 };
   uDrift: { value: Vector4 };
   uLap: { value: number };
+  /** Where the lines of surf are on their way in, in turns: 0 to 1 while one line takes the place of the next. */
+  uSurfTurn: { value: number };
 }
 
 /**
@@ -318,7 +357,12 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uDepthMap: { value: depthMap?.texture ?? options.noise },
       uDepthArea: {
         value: depthMap
-          ? new Vector4(depthMap.x0, depthMap.z0, 1 / depthMap.side, 1)
+          ? new Vector4(
+              depthMap.x0,
+              depthMap.z0,
+              1 / depthMap.side,
+              depthMap.beyond === 'edge' ? 2 : 1,
+            )
           : new Vector4(0, 0, 1, 0),
       },
       uOpenDepth: { value: options.openDepth },
@@ -354,6 +398,8 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uDrift: { value: new Vector4() },
       uLap: { value: 0 },
       uCaps: { value: new Vector2(look.whitecaps ?? 0, Math.max(options.crest, 0.001)) },
+      uSurf: { value: new Vector2(look.surf?.depth ?? 0, look.surf?.lines ?? 0) },
+      uSurfTurn: { value: 0 },
     },
   });
   return material;

@@ -59,9 +59,13 @@ export interface WaterOptions {
   /**
    * For water without an end: the square in which the depth is measured from `bed`,
    * given by its centre and the length of its side in metres. It must hold every shore;
-   * outside it the water is `depth` deep.
+   * outside it the water is `depth` deep. With `beyond: 'edge'` the water outside is
+   * instead as deep as at the nearest edge of the square: for a straight coast that
+   * runs on and on, measured only where it has bays.
    */
-  depthArea?: { x: number; z: number; side: number };
+  depthArea?: { x: number; z: number; side: number; beyond?: 'open' | 'edge' };
+  /** The measured square is this many pixels wide at the most. Left out: fine enough for islands. */
+  depthMapPx?: number;
   /** Depth where it is not measured, in metres. */
   depth?: number;
   /** How far the surface is drawn from the viewer, in metres. */
@@ -87,6 +91,8 @@ const INNER_RADIUS_M = 0.6;
 const DRIFT = { x: 0.011, z: 0.007, foamX: 0.017, foamZ: -0.012 };
 /** How fast the foam laps at the shore, in radians per second. */
 const LAP_SPEED = 1.3;
+/** Seconds between two lines of surf where the look does not say. */
+const SURF_PERIOD_S = 8;
 
 /** A sea is measured in blocks of this many pixels; see `measureDepths`. */
 const DEPTH_BLOCK_PX = 16;
@@ -98,8 +104,9 @@ const DEPTH_BLOCK_DEEP_M = 24;
  * where the graphics card reads it.
  *
  * With `skipDeep`, the square is gone through in blocks. Where a block is deep at its
- * corners and its middle, its pixels are filled in from the corners instead of being
- * measured: a sea is mostly deep water, where the exact depth cannot be seen, and
+ * corners and its middle, or stands high and dry at all of them, its pixels are filled
+ * in from the corners instead of being measured: a sea is mostly deep water, where the
+ * exact depth cannot be seen, land well above the water does not count at all, and
  * measuring millions of spots would hold up the loading.
  */
 export function measureDepths(
@@ -132,7 +139,10 @@ export function measureDepths(
           depthAt(east, south),
         ];
         const middle = depthAt((west + east) / 2, (north + south) / 2);
-        if (Math.min(middle, ...found) > DEPTH_BLOCK_DEEP_M) {
+        if (
+          Math.min(middle, ...found) > DEPTH_BLOCK_DEEP_M ||
+          Math.max(middle, ...found) <= DEPTH_MIN_M
+        ) {
           corners = found;
         }
       }
@@ -163,7 +173,7 @@ function bakeDepthMap(
   level: number,
   bed: (x: number, z: number) => number,
   skipDeep: boolean,
-): { texture: DataTexture; x0: number; z0: number; side: number } {
+): { texture: DataTexture; x0: number; z0: number; side: number; beyond?: 'open' | 'edge' } {
   const { x0, z0, side } = area;
   const depths = measureDepths(area, px, level, bed, skipDeep);
   const data = new Uint16Array(px * px);
@@ -195,9 +205,18 @@ function bakeDepths(
   }
   if (depthArea) {
     const { side } = depthArea;
-    const px = Math.min(SEA_DEPTH_MAP_MAX_PX, Math.max(16, Math.ceil(side / DEPTH_TEXEL_M)));
+    const px = options.depthMapPx ?? Math.ceil(side / DEPTH_TEXEL_M);
     const area = { x0: depthArea.x - side / 2, z0: depthArea.z - side / 2, side };
-    return bakeDepthMap(area, px, options.level, bed, true);
+    return {
+      ...bakeDepthMap(
+        area,
+        Math.min(SEA_DEPTH_MAP_MAX_PX, Math.max(16, px)),
+        options.level,
+        bed,
+        true,
+      ),
+      beyond: depthArea.beyond ?? 'open',
+    };
   }
   return null;
 }
@@ -291,8 +310,10 @@ export class Water {
   private readonly depthMap: DataTexture | null;
   private probeTool: WaveProbe | null = null;
   private readonly root: Object3D;
+  private readonly surfPeriod: number;
 
   constructor(options: WaterOptions) {
+    this.surfPeriod = options.look.surf?.period ?? SURF_PERIOD_S;
     this.level = options.level;
     this.waves = options.waves;
     this.crest = crestHeight(options.waves.shape);
@@ -376,6 +397,7 @@ export class Water {
       turns(DRIFT.foamZ),
     );
     this.uniforms.uLap.value = (time * LAP_SPEED) % (2 * Math.PI);
+    this.uniforms.uSurfTurn.value = turns(1 / this.surfPeriod);
 
     const { bounds } = this;
     this.mesh.visible =
