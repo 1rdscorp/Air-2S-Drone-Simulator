@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 // The hills: land made by the terrain engine. Without a graphics card it is drawn slowly,
 // so these tests step the simulation themselves and are given plenty of time.
-test.describe.configure({ timeout: 150_000 });
+test.describe.configure({ timeout: 240_000 });
 
 /** Opens the hills and waits until the land round the start is all there and drawn. */
 async function openHills(page: Page, query = ''): Promise<void> {

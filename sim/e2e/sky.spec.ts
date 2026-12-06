@@ -30,7 +30,7 @@ async function settled(page: Page): Promise<void> {
         const stats = (await page.evaluate(() => window.__sim?.getWorld()))?.stats;
         return stats?.settled === undefined || stats.settled === true;
       },
-      { timeout: 120_000 },
+      { timeout: 240_000 },
     )
     .toBe(true);
   await page.evaluate(() => window.__sim?.step(0));

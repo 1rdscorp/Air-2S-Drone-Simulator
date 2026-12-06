@@ -8,6 +8,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  // On the machines that test every push, one test at a time: two that draw in software
+  // side by side take the processor from each other, and a test in real time next to a
+  // heavy place then gets a picture every few seconds. The tests are split over more
+  // machines instead (`.github/workflows/ci.yml`).
+  workers: isCI ? 1 : undefined,
   // Twice the usual limit. Without a graphics card the sun's shadows make every picture
   // slower, and the machines that test every push are about four times slower than a
   // developer's: a test that runs in real time and takes 8 s here takes over 30 s there.

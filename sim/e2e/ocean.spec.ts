@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 // graphics card a picture of it takes up to a second to draw, so these tests put the
 // aircraft where they need it, step the simulation in long steps, and are given plenty of
 // time.
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 360_000 });
 
 const world = (page: Page) => page.evaluate(() => window.__sim?.getWorld());
 const state = (page: Page) => page.evaluate(() => window.__sim?.getState());
@@ -12,7 +12,7 @@ const state = (page: Page) => page.evaluate(() => window.__sim?.getState());
 /** Waits until nothing more is on its way, then draws once more so the picture has it all. */
 async function settled(page: Page): Promise<void> {
   await expect
-    .poll(async () => (await world(page))?.stats.settled, { timeout: 120_000 })
+    .poll(async () => (await world(page))?.stats.settled, { timeout: 240_000 })
     .toBe(true);
   await page.evaluate(() => window.__sim?.step(0));
 }
@@ -20,7 +20,7 @@ async function settled(page: Page): Promise<void> {
 async function openOcean(page: Page, query = ''): Promise<void> {
   await page.goto(`/?env=ocean&paused=1${query}`);
   await expect(page.locator('html')).toHaveAttribute('data-sim-ready', 'true', {
-    timeout: 120_000,
+    timeout: 240_000,
   });
   await settled(page);
 }

@@ -29,8 +29,8 @@ in its decision log (section 9).
   test tool, not the start of the bridge app.
 - `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
 - `docs/` — plan, prompts, protocol, setup guides.
-- `.github/workflows/` — `ci.yml` (every push; the browser tests run in three parts side by
-  side, because drawing in software is slow), `rc-probe.yml` (pushes that touch
+- `.github/workflows/` — `ci.yml` (every push; the browser tests run in six parts side by
+  side, one test at a time in each, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
   The published site is https://1rdscorp.github.io/Air-2S-Drone-Simulator/ and shows what
   is merged into `main`. `deploy.yml` runs on the push and again after GitHub's own
@@ -463,9 +463,15 @@ Notes for headless and cloud sessions:
   `setTime`, a place that has just loaded, and `__sim.step(0)`. That last one is the way
   a test asks for a picture with every shadow where it belongs; take a reference picture
   only after it. `__sim.step(n)` with ticks draws as the flight would (`refreshDue()`:
-  the near maps, and a wide one only if it no longer fits), which is far less work.
-  Drawing all four maps for every step made the browser tests too slow for GitHub's
-  machines.
+  the near maps, and a wide one only if it no longer fits), which is far less to draw.
+- Without a graphics card a picture by day takes about 40 % longer than one at night
+  (test field 107 ms against 76 ms, mountains 367 ms against 258 ms). That is the
+  shadow looked up for every pixel, not the drawing of the maps: drawing fewer maps
+  made nothing measurably faster there. It is why browser tests have long time limits.
+- GitHub's test machines run a heavy browser test about six times slower than a cloud
+  session does (its report, kept when a run fails, lists the times). Two tests side by
+  side on one machine also take the processor from each other. So each machine there
+  runs one test at a time, and a test of a heavy place has 360 s.
 - Into the widest map only what is marked with `castsFarShadow(object)` is drawn: the
   land, buildings, the landmark, lighthouse and ship. A tree or an umbrella is smaller
   than a pixel of it. Mark a new thing that is big enough to shade land a kilometre off.
