@@ -32,6 +32,8 @@ export interface DebugActions {
   openJoystickSetup(): void;
   /** Open the list of places to fly. */
   openWorldMenu(): void;
+  /** Open the time of day panel. */
+  openTimeMenu(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
   isPaused(): boolean;
@@ -48,6 +50,7 @@ export interface DebugActions {
  *   M         sound on / off
  *   J         flight stick setup
  *   E         places to fly
+ *   L         time of day
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -98,6 +101,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyE':
         if (!event.repeat) {
           actions.openWorldMenu();
+        }
+        break;
+      case 'KeyL':
+        if (!event.repeat) {
+          actions.openTimeMenu();
         }
         break;
       case 'KeyN':

@@ -51,7 +51,7 @@ function paint(color: number, roughness = 0.85): MeshStandardMaterial {
 function part(geometry: BufferGeometry, material: MeshStandardMaterial, name: string): Mesh {
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
-  mesh.castShadow = false; // TODO(step-17): cast shadows once they cover the whole view
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -417,6 +417,7 @@ export function buildUmbrellas(
   for (const mesh of [canopies, poles, loungers]) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }

@@ -4,6 +4,7 @@ import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
 import type { ButtonId, ControlFrame, StickMode, StickPositions } from '../input/types';
+import type { TimePresetId } from '../sky/timeOfDay';
 import type { EnvId, WorldStats } from '../world/environment';
 import type { WorldStatus } from '../world/worldManager';
 import type { SimParams } from './params';
@@ -73,6 +74,32 @@ export interface WorldSnapshot {
    * that is built while flying reports `settled: true` once nothing more is on its way.
    */
   stats: WorldStats;
+}
+
+/** The time of day and the light it gives. */
+export interface SkySnapshot {
+  /** Hour of the day, 0 to 24, and the same as the clock shows it ("09:30"). */
+  hour: number;
+  clock: string;
+  /** Day of the year, 1 to 365, and degrees north of the equator. */
+  day: number;
+  latitudeDeg: number;
+  /** Seconds of the day that pass in one second of flight. */
+  timeSpeed: number;
+  /** The moment the clock stands at, when it is one of the six that are offered. */
+  preset: TimePresetId | null;
+  /** Where the sun stands: degrees above the horizon, and its compass bearing. */
+  sunElevationDeg: number;
+  sunBearingDeg: number;
+  /** Strength of the sunlight (0 once the sun is down) and of the light from the sky. */
+  sunStrength: number;
+  skyLightStrength: number;
+  /** How bright the picture is made. */
+  exposure: number;
+  /** The sky at the horizon as [red, green, blue], linear. */
+  horizon: readonly [number, number, number];
+  /** True while the time of day panel is open. */
+  menuOpen: boolean;
 }
 
 /** The water's surface at one spot; see `SimHook.getWater`. */
@@ -154,6 +181,12 @@ export interface SimHook {
   getWater(points: { x: number; z: number }[]): WaterSample[];
   /** Loads another place and resolves once it is ready and drawn, with whether it worked. */
   setEnvironment(id: EnvId): Promise<boolean>;
+  /** The time of day and the light it gives. */
+  getSky(): SkySnapshot;
+  /** Sets the time of day, as an hour (0 to 24) or as one of the six moments, and draws a frame. */
+  setTime(time: number | TimePresetId): void;
+  /** Sets how many seconds of the day pass in one second of flight (0 stands still). */
+  setTimeSpeed(speed: number): void;
 }
 
 declare global {

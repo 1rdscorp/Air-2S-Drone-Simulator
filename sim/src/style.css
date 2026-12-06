@@ -115,6 +115,7 @@ body {
 /* The flight stick label opens the setup when clicked, the place label the list of places. */
 #stick-label,
 #rc-label,
+#time-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -862,6 +863,130 @@ body {
   margin: 12px 0 0;
   color: rgb(230 237 243 / 60%);
   font-size: 12px;
+}
+
+/* The time of day panel: along the bottom, so that the view above it stays in sight. */
+#time-menu {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+#time-menu[hidden] {
+  display: none;
+}
+
+.tm-panel {
+  width: min(680px, 100%);
+  padding: 14px 20px 12px;
+  border-radius: 14px;
+  background: rgb(22 27 34 / 92%);
+  color: #e6edf3;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+  pointer-events: auto;
+}
+
+.tm-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.tm-heading {
+  margin: 0;
+  font-size: 17px;
+}
+
+.tm-clock {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-slider {
+  width: 100%;
+  margin: 8px 0 10px;
+  accent-color: #ffd166;
+}
+
+.tm-presets {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.tm-preset {
+  display: grid;
+  gap: 1px;
+  padding: 7px 4px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tm-preset.is-current,
+.tm-speed.is-current {
+  border-color: #ffd166;
+}
+
+.tm-number,
+.tm-at {
+  color: rgb(230 237 243 / 60%);
+  font-size: 11px;
+}
+
+.tm-at {
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tm-speeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tm-label {
+  margin-right: 4px;
+  color: rgb(230 237 243 / 70%);
+  font-size: 12px;
+}
+
+.tm-speed {
+  padding: 4px 10px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tm-hint {
+  margin: 10px 0 0;
+  color: rgb(230 237 243 / 60%);
+  font-size: 12px;
+}
+
+@media (width <= 560px) {
+  .tm-presets {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 #loading-screen {

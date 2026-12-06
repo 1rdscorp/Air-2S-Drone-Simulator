@@ -401,13 +401,26 @@ describe('the city as it is drawn', () => {
     ]);
   });
 
-  it('casts no shadows yet, and takes the shadow of the aircraft', () => {
+  it('has everything that stands cast a shadow, and paint on the ground only take them', () => {
+    const casting: string[] = [];
+    const flat: string[] = [];
     root.traverse((object) => {
       if (object instanceof Mesh) {
-        expect(object.castShadow, object.name).toBe(false);
         expect(object.receiveShadow, object.name).toBe(true);
+        (object.castShadow ? casting : flat).push(object.name);
       }
     });
+    expect(casting).toContain('city-buildings-glass');
+    expect(casting).toContain('city-house-roofs');
+    expect(casting).toContain('city-tree-crowns');
+    expect(casting).toContain('landmark-shaft');
+    // Streets, crossings, paving and the landing marks lie flat: nothing to cast.
+    expect([...new Set(flat)].sort()).toEqual([
+      '',
+      'city-crossings',
+      'city-paving',
+      'city-streets',
+    ]);
   });
 
   it('gives everything back when it is disposed of', () => {

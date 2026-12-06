@@ -338,6 +338,8 @@ export class Terrain {
     mesh.position.set(node.ix * size, 0, node.iz * size);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
+    // Hills shade the land behind them.
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.visible = false;
     this.root.add(mesh);

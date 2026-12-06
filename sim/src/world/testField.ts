@@ -80,7 +80,7 @@ export const TEST_FIELD_OBSTACLES: readonly Obstacle[] = [
   { name: 'pole-4', box: boxAt(24, 34, 0.6, 0.6, 6), color: 0xe76f51 },
 ];
 
-const LIGHTING: LightingProfile = {
+export const TEST_FIELD_LIGHTING: LightingProfile = {
   sky: [156, 196, 232],
   hazeStart: 300,
   hazeEnd: 1800,
@@ -132,7 +132,7 @@ export class TestField implements Environment {
   readonly id = 'test';
   readonly name = 'Test Field';
   readonly spawn = { position: { x: 0, y: 0, z: 0 }, headingDeg: 0 };
-  readonly lighting = LIGHTING;
+  readonly lighting = TEST_FIELD_LIGHTING;
 
   private readonly solid = new BoxWorld(
     TEST_FIELD_OBSTACLES.map((obstacle) => obstacle.box),
@@ -172,11 +172,7 @@ export class TestField implements Environment {
       mesh.name = `obstacle-${obstacle.name}`;
       mesh.scale.set(box.maxX - box.minX, box.top, box.maxZ - box.minZ);
       mesh.position.set((box.minX + box.maxX) / 2, box.top / 2, (box.minZ + box.maxZ) / 2);
-      // An obstacle takes the aircraft's shadow but casts none itself: the sun's shadow area
-      // is a few metres wide and follows the aircraft, so all an obstacle could cast is a
-      // cut-off piece of shadow that travels along with the aircraft.
-      // TODO(step-17): cast shadows once they cover the whole view.
-      mesh.castShadow = false;
+      mesh.castShadow = true;
       mesh.receiveShadow = true;
       ctx.root.add(mesh);
 

@@ -15,6 +15,8 @@ import {
   Vector3,
   Vector4,
 } from 'three';
+import type { SceneLight } from '../../sky/skyModel';
+import { defaultLight } from '../../sky/timeOfDay';
 import type { LightingProfile } from '../environment';
 import { createRandom } from '../terrain/noise';
 import { WAVE_HEIGHT_GLSL, WAVE_SLOTS, type WaveUniforms } from './waveShader';
@@ -302,8 +304,6 @@ export interface WaterMaterialOptions {
   };
   /** Depth where there is no depth map, in metres. */
   openDepth: number;
-  /** Unit vector towards the sun. */
-  sunDirection: { x: number; y: number; z: number };
   /** Width of a square of the grid divided by its distance from the viewer. */
   cellPerDistance: number;
   /** The highest the waves lift the surface, in metres; whitecaps are judged against it. */
@@ -322,6 +322,11 @@ export interface WaterUniforms extends WaveUniforms {
   uLap: { value: number };
   /** Where the lines of surf are on their way in, in turns: 0 to 1 while one line takes the place of the next. */
   uSurfTurn: { value: number };
+  uSky: { value: Vector3 };
+  uZenith: { value: Vector3 };
+  uSunDirection: { value: Vector3 };
+  uSunLight: { value: Vector3 };
+  uBodyLight: { value: Vector3 };
 }
 
 /**
@@ -329,14 +334,7 @@ export interface WaterUniforms extends WaveUniforms {
  * and clearness by depth, foam at the shore, and the haze of the place.
  */
 export function createWaterMaterial(options: WaterMaterialOptions): ShaderMaterial {
-  const { look, lighting, bounds, depthMap, sunDirection } = options;
-  const [red, green, blue] = lighting.sky;
-  const sky = new Color().setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace);
-  const sun = new Color().setHex(lighting.sunColor, SRGBColorSpace);
-  const skyLight = new Color().setHex(lighting.skyLightColor, SRGBColorSpace);
-  // Light that falls on a level surface: the sun by its height, and the sky.
-  const sunShare = (lighting.sunStrength * Math.max(sunDirection.y, 0)) / Math.PI;
-  const skyShare = lighting.skyLightStrength / Math.PI;
+  const { look, lighting, bounds, depthMap } = options;
   const mirror = look.mirror;
 
   const material = new ShaderMaterial({
@@ -372,9 +370,9 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uDepthFade: { value: look.depthFade },
       uClarity: { value: look.clarity },
       uFoamDepth: { value: look.foamDepth },
-      // TODO(step-17): the sky and the time of day decide these.
-      uSky: { value: new Vector3(sky.r, sky.g, sky.b) },
-      uZenith: { value: new Vector3(sky.r * 0.5, sky.g * 0.66, sky.b * 0.92) },
+      // The sky, the sun and the light on the water: `setWaterLight` fills these in.
+      uSky: { value: new Vector3() },
+      uZenith: { value: new Vector3() },
       uMirror: {
         value: mirror
           ? new Vector4(
@@ -383,17 +381,9 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
             )
           : new Vector4(0, 0, 0, 0),
       },
-      uSunDirection: { value: new Vector3(sunDirection.x, sunDirection.y, sunDirection.z) },
-      uSunLight: {
-        value: new Vector3(sun.r, sun.g, sun.b).multiplyScalar(lighting.sunStrength),
-      },
-      uBodyLight: {
-        value: new Vector3(
-          sun.r * sunShare + skyLight.r * skyShare,
-          sun.g * sunShare + skyLight.g * skyShare,
-          sun.b * sunShare + skyLight.b * skyShare,
-        ),
-      },
+      uSunDirection: { value: new Vector3(0, 1, 0) },
+      uSunLight: { value: new Vector3() },
+      uBodyLight: { value: new Vector3() },
       uNoise: { value: options.noise },
       uDrift: { value: new Vector4() },
       uLap: { value: 0 },
@@ -402,5 +392,27 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uSurfTurn: { value: 0 },
     },
   });
+  // Until the place is told the time of day: a clear morning.
+  setWaterLight(material.uniforms as unknown as WaterUniforms, defaultLight(lighting));
   return material;
+}
+
+/**
+ * Gives the water the light of a moment: the sky it mirrors, the sun that glitters on it,
+ * and the light that falls on it.
+ */
+export function setWaterLight(uniforms: WaterUniforms, light: SceneLight): void {
+  const { sunDirection, sunColor, sunStrength, skyLightColor } = light;
+  uniforms.uSky.value.set(...light.horizon);
+  uniforms.uZenith.value.set(...light.zenith);
+  uniforms.uSunDirection.value.set(sunDirection.x, sunDirection.y, sunDirection.z);
+  uniforms.uSunLight.value.set(...sunColor).multiplyScalar(sunStrength);
+  // Light that falls on a level surface: the sun by its height, and the sky.
+  const sunShare = (sunStrength * Math.max(sunDirection.y, 0)) / Math.PI;
+  const skyShare = light.skyLightStrength / Math.PI;
+  uniforms.uBodyLight.value.set(
+    sunColor[0] * sunShare + skyLightColor[0] * skyShare,
+    sunColor[1] * sunShare + skyLightColor[1] * skyShare,
+    sunColor[2] * sunShare + skyLightColor[2] * skyShare,
+  );
 }

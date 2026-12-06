@@ -306,7 +306,7 @@ function finish<T extends InstancedMesh>(mesh: T, name: string): T {
     mesh.instanceColor.needsUpdate = true;
   }
   mesh.computeBoundingSphere();
-  mesh.castShadow = false; // TODO(step-17): cast shadows once they cover the whole view
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
@@ -333,7 +333,7 @@ function boxes(
 function part(shape: BufferGeometry, color: number, name: string, roughness = 0.85): Mesh {
   const mesh = new Mesh(shape, new MeshStandardMaterial({ color, roughness }));
   mesh.name = name;
-  mesh.castShadow = false; // TODO(step-17)
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }

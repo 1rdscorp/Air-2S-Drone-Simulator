@@ -18,13 +18,14 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { SUN_OFFSET } from '../../core/baseScene';
+import type { SceneLight } from '../../sky/skyModel';
 import type { Vec3 } from '../collision';
 import type { LightingProfile } from '../environment';
 import { buildSurfaceGrid } from './surfaceGrid';
 import {
   createWaterMaterial,
   createWaterNoise,
+  setWaterLight,
   type WaterLook,
   type WaterUniforms,
 } from './waterMaterial';
@@ -309,6 +310,7 @@ export class Water {
   private readonly noise: DataTexture;
   private readonly depthMap: DataTexture | null;
   private probeTool: WaveProbe | null = null;
+  private light: SceneLight | null = null;
   private readonly root: Object3D;
   private readonly surfPeriod: number;
 
@@ -340,7 +342,6 @@ export class Water {
     this.depthMap = baked?.texture ?? null;
     this.noise = createWaterNoise(options.seed);
 
-    const length = Math.hypot(SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z);
     const material = createWaterMaterial({
       look: options.look,
       lighting: options.lighting,
@@ -351,12 +352,6 @@ export class Water {
       ...(baked ? { depthMap: baked } : {}),
       crest: this.crest,
       openDepth: options.depth ?? DEPTH_MAX_M,
-      // TODO(step-17): the sun moves with the time of day.
-      sunDirection: {
-        x: SUN_OFFSET.x / length,
-        y: SUN_OFFSET.y / length,
-        z: SUN_OFFSET.z / length,
-      },
       cellPerDistance: grid.cellPerDistance,
     });
     this.uniforms = material.uniforms as unknown as WaterUniforms;
@@ -385,8 +380,15 @@ export class Water {
     return this.covers(x, z) ? this.level + waveHeight(this.waves.shape, x, z, time) : null;
   }
 
-  /** Moves the waves to `time` (simulated seconds) and the grid to the viewer. */
-  update(time: number, camera: Vec3): void {
+  /**
+   * Moves the waves to `time` (simulated seconds) and the grid to the viewer, and gives
+   * the water the light of the moment when it is told it.
+   */
+  update(time: number, camera: Vec3, light?: SceneLight): void {
+    if (light && light !== this.light) {
+      this.light = light;
+      setWaterLight(this.uniforms, light);
+    }
     setWaveTime(this.uniforms, this.waves, time);
     this.uniforms.uCentre.value.set(camera.x, camera.z);
     const turns = (speed: number): number => (time * speed) % 1;
