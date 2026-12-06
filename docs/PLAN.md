@@ -367,7 +367,10 @@ and add a line to the decision log (section 9) if something changed.
   - Build: shoreline from sea to wet sand, dry sand, dunes and vegetation; shore foam
     and wave run-up; palms, umbrellas, a pier, a lifeguard tower; turquoise shallows.
   - Done when: screenshots and frame budget pass.
-- [ ] **16 — City**
+- [x] **16 — City** — the frame budget could not be measured on a real graphics card in
+  the build session; the place draws about 350,000 triangles in 165 draw calls at the
+  start and 270,000 in 95 from 330 m up, with some 6,000 buildings in five of those
+  calls. A browser test keeps it under 450,000 and 250.
   - Build: seeded road grid, blocks and lots; building generator (downtown towers to
     low suburbs) with instancing; procedural window texture; park, river, bridge,
     landmark tower; box collisions through a spatial grid; landing on roofs works.
@@ -692,6 +695,17 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-06 — step 15 — Pier, tower, umbrellas and loungers are built in code from simple shapes, every size one number used by both the picture and the collisions (`beachMarks.ts`), as with the ship. The pier is 150 m long with a landing mark on its head; like everything in this world it cannot be flown under. An umbrella is solid as its canopy, which covers its two loungers.
 - 2026-12-06 — step 15 — Palms are the existing forest with a second kind of tree: a bowed trunk and nine drooping fronds close by, five flat ones far off, solid as a shallow dome. They stand upright; a leaning palm would not be where its solid shape is.
 - 2026-12-06 — step 15 — Not done: people, boats, beach huts, a road behind the dunes; waves that break; footprints and a splash; lamps on the pier that light up (Step 18); sounds of the surf (the plan gives surroundings their sounds with the places, but none has any yet).
+- 2026-12-06 — step 16 — The town is worked out from the seed as plain numbers before anything is drawn (`cityPlan.ts`): road lines, blocks, plots, every building, tree and paving stone. Drawing and collisions both read that one plan. — The same pattern as ship, pier and tower: one set of numbers, so what is seen is what is solid, and the plan can be tested without a browser.
+- 2026-12-06 — step 16 — The town stands on dead level ground in a broad valley, 5 m above a straight river, with hills and woods beyond. The start is a landing pad in the middle of a park, facing north up an avenue to the centre; the river is behind the pilot. — Level ground lets streets, pavements and buildings sit exactly on the land; the park gives a clear place to take off with the skyline in view.
+- 2026-12-06 — step 16 — Streets are a grid with blocks of 72 to 116 m; every third street is an avenue of 20 m with a double yellow line, the others are 12 m. How built-up a block is falls off from a centre north of the park (and a smaller one over the river): glass towers up to 200 m, then office blocks and flats, then houses with pitched roofs and gardens. About 1,400 larger buildings and 4,700 houses. — Enough variety to look like a town from above and from the street, and towers the pilot must fly round.
+- 2026-12-06 — step 16 — Every building is a stretched copy of one box, drawn with all others of its kind of wall in one call; house roofs and trees likewise. Windows come from a small picture made from numbers and repeated by the shader, which counts bays and storeys from each box's size. Three kinds of wall: all glass, single windows, bands of windows. — That is how six thousand buildings stay within a few dozen draw calls.
+- 2026-12-06 — step 16 — Collisions use a grid of 32 m squares that lists what stands in each (`solidGrid.ts`): boxes with a level or a pitched roof, and round things (the landmark's parts, tree crowns as domes). The height below the aircraft looks at one square, about twenty things at the most. — Asking six thousand boxes one by one, 120 times a second, would be far too slow.
+- 2026-12-06 — step 16 — Every level roof can be landed on; the highest one with room has a landing mark. The landmark is a slim tower of 262 m with a pod at 168 m whose roof has a landing mark too. Towers stop at 200 m so that the landmark is the tallest thing in town for every seed.
+- 2026-12-06 — step 16 — Two road bridges cross the river. They are solid down to the water: nothing can be flown under them. — The flight knows the world as one height per spot; flying under things needs more than that and is not in the plan before obstacle sensing (Step 27).
+- 2026-12-06 — step 16 — The river is the existing water with small waves and no foam; coming down into it ends the flight, as in the other places.
+- 2026-12-06 — step 16 — Streets, crossings and paving are flat paint 4 mm above the land, cut into pieces of 200 m at the most, each layer pulled a little further towards the viewer. — The rule found on the test field: paint on huge triangles flickers, and thin slabs show hairlines.
+- 2026-12-06 — step 16 — The browser tests in CI now run in three parts side by side instead of two. — One of the two halves already took 23 of its 30 minutes; the city adds six slow tests.
+- 2026-12-06 — step 16 — Not done: cars and people, street lamps and traffic lights, shop fronts, roofs with more than a machinery box and a mast; windows and lanterns that light up (Step 18); shadows of buildings (Step 17); obstacle sensing that sees the landmark, trees and roof pitches (Step 27); flying under bridges; sounds of the town. The frame rate was not measured on a real graphics card.
 
 ---
 

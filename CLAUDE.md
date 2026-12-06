@@ -27,7 +27,7 @@ in its decision log (section 9).
   test tool, not the start of the bridge app.
 - `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
 - `docs/` — plan, prompts, protocol, setup guides.
-- `.github/workflows/` — `ci.yml` (every push; the browser tests run in two halves side by
+- `.github/workflows/` — `ci.yml` (every push; the browser tests run in three parts side by
   side, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
   The published site is https://1rdscorp.github.io/Air-2S-Drone-Simulator/ and shows what
@@ -79,7 +79,7 @@ Notes for headless and cloud sessions:
   `?stickmode=1|2|3`, `?expo=0..1`, `?sticks=0` (hide the stick monitor),
   `?camera=chase|fpv|free`, `?gimbalup=1` (camera may tilt up to +24°), `?sound=0`
   (start muted), `?volume=0..1`, `?env=test|hills|mountains|ocean|beach|city` (the place to
-  start in; one that is not built yet gives the test field and a note), `?seed=` (a whole
+  start in), `?seed=` (a whole
   number; generated land is different for every seed), plus `time` and `quality`, which
   are read now and used from Steps 17 and 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
@@ -172,9 +172,9 @@ Notes for headless and cloud sessions:
   how the place is lit (`lighting`), and answers `heightAt(x, z)` and `raycast`. It frees
   every geometry, material and texture in `dispose()`; `disposeTree` does that for a
   whole tree of objects. Nothing of a place is added to the scene outside its root.
-- `catalogue.ts` lists the places. One with `create: null` is not built yet: it is shown
-  in the list, cannot be chosen, and `?env=` falls back to the test field. To add a
-  place, write its file and give its catalogue entry a `create`.
+- `catalogue.ts` lists the places; all six are built. One with `create: null` would be
+  "not built yet": shown in the list, not to be chosen, and `?env=` would give the test
+  field and a note. To add a place, write its file and give its catalogue entry a `create`.
 - `WorldManager` loads one place at a time: it frees the old one first, shows the loading
   screen, and tells `main.ts` when the new one is ready. `main.ts` then lights the scene
   (`applyLighting`) and starts a new flight there (`Simulation.setWorld`). The simulation
@@ -334,6 +334,47 @@ Notes for headless and cloud sessions:
   The wet sand is the land's look (`TerrainLook.wet`): darker and shinier below a height.
 - Palms are the `Forest` with `kind: 'palm'`: a bare trunk and a shallow dome of fronds,
   solid as that dome (`PALM_DROOP`). They grow by the cover rule like any wood.
+
+## City
+
+- `cityPlan.ts` is the town as plain numbers, made from the seed in a few milliseconds:
+  road lines (every third an avenue), the blocks between them and what each is (`core`,
+  `mid`, `low`, `houses`, `park`, `plaza`), the plots, every building as a box
+  (`boxes`) or a house with a pitched roof (`gables`), the trees of the park, the
+  gardens and the river banks, the paving, the two bridges, the landmark's spot and the
+  highest roof with room for a landing mark (`roofPad`). It also gives the land's
+  `TerrainShape`. Its tests go through several seeds.
+- The start is at 0, 0 in the middle of the park, facing north up an avenue to the
+  centre. The river runs east–west south of the park; bridges run north–south. The town
+  stands on dead level ground (`GROUND_M`, 5 m above the river): the land is a `Coast`
+  used as a cut across a valley, with `relief` 0 under the town and hills beyond.
+- `cityMarks.ts` is the landmark tower and a bridge as plain numbers (`LANDMARK`,
+  `BRIDGE`) and what of them is solid; change a size there only.
+- `solidGrid.ts` is the spatial grid for collisions: boxes (level, or with a gable) and
+  rounds (discs, or domes for tree crowns) sorted into 32 m squares, so `topAt` looks at
+  a handful of things, not at six thousand. It is made wider by the aircraft's margin.
+  Its `raycast` sees the boxes only (`TODO(step-27)`).
+- `city.ts` is the place: terrain, river (`Water` with `depthArea.beyond: 'edge'`, right
+  because the river is straight), the grid, the view, woods on the hills. `citySolids`
+  turns a plan into what is solid. `stats` gives `ground`, `riverZ`, `roofX` / `roofZ` /
+  `roofTop`, `bridgeX` / `bridgeZ` / `bridgeDeck`, `landmarkX` / `Z`, `landmarkPadX` / `Z`
+  and `landmarkDeck` for tests, and the counts of what is drawn.
+- `cityView.ts` draws the plan: every building of one kind of wall is one instance of
+  the same unit box (`InstancedMesh`), house roofs and trees likewise, and streets,
+  crossings and paving are each one merged mesh. That is what keeps thousands of
+  buildings to a few dozen draw calls; do not give a building a mesh of its own.
+- `buildingMaterial.ts` makes the windows: a small picture of windows from numbers
+  (`windowPixels`: glass, single windows, bands) repeated over the walls by the shader,
+  which works out bays and storeys from each box's size so that no window is cut off.
+  It hooks into the renderer's shader text like the land's material and throws if a
+  marker is gone. Lit windows are Step 18.
+- Streets and paving are paint: flat shapes 4 mm above the land with a polygon offset
+  that grows by layer (street, crossing, paving), cut into pieces of 200 m at most.
+- A bridge is solid down to the water, like the pier: nothing can be flown under.
+- Without a graphics card the city is drawn at two to three pictures a second.
+- For pictures of work in progress on a place this heavy, serve a build
+  (`npx vite build --outDir <folder>` and `npx vite preview --outDir <folder> --port 4180`)
+  rather than `npm run dev`: the dev server reloads the page on every edit.
 
 ## Water
 

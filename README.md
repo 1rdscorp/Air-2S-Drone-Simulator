@@ -3,11 +3,11 @@
 A 3D drone flight simulator for the browser, flown with a real DJI Smart Controller over
 Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
 
-The project is built in small numbered steps. So far the aircraft can be flown over a
-test field with a landing pad and obstacles, over endless rolling hills, among high
-mountains and over an open sea with islands, with the keyboard, a gamepad or a flight
-stick, with three camera views, a flight display and sound. The other places to fly and
-the controller link come in later steps.
+The project is built in small numbered steps. So far the aircraft can be flown in six
+places — a test field with obstacles, endless rolling hills, high mountains, an open sea
+with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
+RC-N1 by cable, with three camera views, a flight display and sound. Day and night,
+weather and the link to the Smart Controller come in later steps.
 
 ## Try it online
 
@@ -42,8 +42,7 @@ the bottom of the screen always says what the aircraft is doing and which key co
 
 The place you fly in is named in the top-right corner. Press **E** (or click the name) for
 the list of places; choose one with the arrow keys and Enter, with its number, or with a
-click. Five places are built so far; the city is in the list and is marked "Not built
-yet".
+click. There are six places.
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -77,6 +76,17 @@ yet".
   on the pier, and flying into a palm, the tower, a railing or an umbrella is a crash.
   Nothing can be flown under, the pier included. Further along, the shore swings in and
   out in bays; they, the dunes and the palms are different for every seed.
+- **City:** a town of about two kilometres across on level ground in a valley. You start
+  on a landing pad in the middle of a park and look north, up an avenue to the glass
+  towers of the centre; the tallest are 200 m high. Round the centre are office blocks
+  and flats, and further out streets of houses with pitched roofs and gardens. Behind
+  you a river crosses the town, with tree-lined roads along both banks and two road
+  bridges. Above everything stands a slim landmark tower, 262 m to the tip of its mast,
+  with a round pod near the top. All of it is solid: you can land on any level roof (the
+  highest one has a landing mark), on the landmark's pod, which has one too, and on the
+  bridges; flying into a wall, a tree or a lamp post is a crash, and so is coming down
+  into the river. Nothing can be flown under, the bridges included. Streets, buildings
+  and park are different for every seed.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -226,10 +236,9 @@ then says "Flight stick found".
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
-there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean` or `?env=beach`
-(later also `city`). In the hills, the mountains, the ocean and on the beach the debug
-overlay also says
-how many tiles of land are drawn and whether more are on their way.
+there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean`, `?env=beach` or
+`?env=city`. Everywhere but on the test field the debug overlay also says how many tiles
+of land are drawn and whether more are on their way.
 
 ## Controller check
 
