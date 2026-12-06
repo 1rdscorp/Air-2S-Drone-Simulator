@@ -62,13 +62,11 @@ test.describe('the place to fly', () => {
     expect(await state(page)).toMatchObject({ phase: 'motorsOff', x: 0, y: 0, z: 0, groundY: 0 });
   });
 
-  test('a place that is not built yet is answered with the test field and a note', async ({
-    page,
-  }) => {
-    await open(page, '?env=city&paused=1');
+  test('a place that does not exist is answered with the test field', async ({ page }) => {
+    await open(page, '?env=moon&paused=1');
 
-    expect((await world(page))?.id).toBe('test');
-    await expect(toasts(page)).toHaveText(['City is not built yet · this is the Test Field']);
+    expect(await world(page)).toMatchObject({ id: 'test', status: 'ready' });
+    await expect(page.locator('#world-label')).toHaveText('Test Field · E to change');
   });
 
   test('loading the place again and again leaves nothing behind on the graphics card', async ({
@@ -139,9 +137,7 @@ test.describe('the place to fly', () => {
 });
 
 test.describe('the list of places', () => {
-  test('E opens it: every place is listed, the ones not built yet cannot be chosen', async ({
-    page,
-  }) => {
+  test('E opens it: every place is listed and can be chosen', async ({ page }) => {
     await open(page);
 
     await page.keyboard.press('KeyE');
@@ -159,13 +155,9 @@ test.describe('the list of places', () => {
     await expect(row(page, 'test')).toBeEnabled();
     await expect(row(page, 'test')).toHaveClass(/is-current/);
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
-    await expect(row(page, 'hills')).toBeEnabled();
-    await expect(row(page, 'mountains')).toBeEnabled();
-    await expect(row(page, 'ocean')).toBeEnabled();
-    await expect(row(page, 'beach')).toBeEnabled();
-    for (const id of ['city']) {
-      await expect(row(page, id)).toBeDisabled();
-      await expect(row(page, id)).toContainText('Not built yet');
+    for (const id of ['hills', 'mountains', 'ocean', 'beach', 'city']) {
+      await expect(row(page, id)).toBeEnabled();
+      await expect(row(page, id)).not.toContainText('Not built yet');
     }
   });
 
@@ -184,7 +176,7 @@ test.describe('the list of places', () => {
     expect((await world(page))?.menuOpen).toBe(false);
   });
 
-  test('the arrow keys pass over places that are not built yet', async ({ page }) => {
+  test('the arrow keys go down the list and round to the top again', async ({ page }) => {
     await open(page);
     await page.keyboard.press('KeyE');
 
@@ -196,11 +188,13 @@ test.describe('the list of places', () => {
     await expect(row(page, 'ocean')).toHaveClass(/is-highlighted/);
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'beach')).toHaveClass(/is-highlighted/);
-    // The one below is not built: down goes round to the top again.
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'city')).toHaveClass(/is-highlighted/);
+    // That was the last one: down goes round to the top again, and up from there back.
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
     await page.keyboard.press('ArrowUp');
-    await expect(row(page, 'beach')).toHaveClass(/is-highlighted/);
+    await expect(row(page, 'city')).toHaveClass(/is-highlighted/);
   });
 
   test('Enter, a number or a click chooses a place and loads it', async ({ page }) => {
@@ -232,11 +226,11 @@ test.describe('the list of places', () => {
     expect((await world(page))?.status).toBe('ready');
   });
 
-  test('the number of a place that is not built yet does nothing', async ({ page }) => {
+  test('a number that no place has does nothing', async ({ page }) => {
     await open(page);
     await page.keyboard.press('KeyE');
 
-    await page.keyboard.press('Digit6');
+    await page.keyboard.press('Digit7');
 
     await expect(menu(page)).toBeVisible();
     expect((await world(page))?.id).toBe('test');
@@ -300,6 +294,31 @@ test.describe('the list of places', () => {
       expect(beach?.stats.umbrellas).toBeGreaterThan(30);
       // Asking the graphics card for a wave makes one more thing that has to go again.
       const wave = await page.evaluate(() => window.__sim?.getWater([{ x: 0, z: 300 }]));
+      expect(wave?.[0]?.drawn).not.toBeNull();
+
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('test'))).toBe(true);
+      expect((await world(page))?.memory, `after trip ${trip}`).toEqual(before);
+    }
+  });
+
+  test('going to the city and back, twice, leaves nothing behind', async ({ page }) => {
+    test.setTimeout(300_000); // streets, thousands of buildings and a river, drawn without a graphics card
+    await open(page, '?paused=1');
+    await fly(page, 0.2, { buttons: { takeoffLand: true } });
+    const before = (await world(page))?.memory;
+
+    for (let trip = 1; trip <= 2; trip++) {
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('city'))).toBe(true);
+      const city = await world(page);
+      expect(city).toMatchObject({ id: 'city', status: 'ready' });
+      expect(city?.memory.geometries).toBeGreaterThan((before?.geometries ?? 0) + 40);
+      // The windows of three kinds of wall, the streets, the river's depth and grain.
+      expect(city?.memory.textures).toBeGreaterThan((before?.textures ?? 0) + 5);
+      expect(city?.stats.buildings).toBeGreaterThan(800);
+      expect(city?.stats.houses).toBeGreaterThan(2000);
+      // Asking the graphics card for a wave makes one more thing that has to go again.
+      const river = { x: 150, z: Number(city?.stats.riverZ) };
+      const wave = await page.evaluate((spot) => window.__sim?.getWater([spot]), river);
       expect(wave?.[0]?.drawn).not.toBeNull();
 
       expect(await page.evaluate(() => window.__sim?.setEnvironment('test'))).toBe(true);

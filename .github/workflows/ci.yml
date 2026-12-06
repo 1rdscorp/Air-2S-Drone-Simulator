@@ -42,15 +42,15 @@ jobs:
 
   browser:
     # The browser tests draw the 3D view in software, which is slow: the hills and the
-    # mountains take a second or so per picture. They are split over two machines that
+    # mountains take a second or so per picture. They are split over three machines that
     # run side by side, and have a generous time limit.
-    name: Build and browser tests (${{ matrix.part }} of 2)
+    name: Build and browser tests (${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: sim
@@ -70,7 +70,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Build and browser tests
-        run: npm run e2e -- --shard=${{ matrix.part }}/2
+        run: npm run e2e -- --shard=${{ matrix.part }}/3
 
       - name: Keep the test report when something failed
         if: failure()

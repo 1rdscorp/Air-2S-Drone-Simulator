@@ -247,10 +247,10 @@ describe('the list of places', () => {
     expect(ENVIRONMENTS[0]?.id).toBe('test');
   });
 
-  it('can build the test field; the city is still to come', () => {
+  it('can build every place, and says a line about each', () => {
     expect(environmentInfo('test').create?.()).toBeInstanceOf(TestField);
-    for (const id of ['city'] as const) {
-      expect(environmentInfo(id).create, id).toBeNull();
+    for (const id of ENV_IDS) {
+      expect(environmentInfo(id).create, id).not.toBeNull();
       expect(environmentInfo(id).summary.length).toBeGreaterThan(10);
     }
   });
