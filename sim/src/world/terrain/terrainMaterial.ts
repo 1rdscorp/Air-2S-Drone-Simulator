@@ -44,6 +44,11 @@ export interface TerrainLook {
    * with a cover rule (`TerrainShape.cover`). Left out, cover does not show on the land.
    */
   cover?: number;
+  /**
+   * Wet ground beside water, such as the sand a wave has just left: below the height
+   * `below` the ground takes this colour and shines, fading out over `blend` metres above.
+   */
+  wet?: { color: number; below: number; blend: number };
 }
 
 /** Side of the speckle texture in pixels, and the size of ground one copy covers, fine and broad, in metres. */
@@ -126,6 +131,9 @@ export interface TerrainUniforms {
   uTerrainWander: { value: number };
   uTerrainCover: { value: Color };
   uTerrainDetailMap: { value: DataTexture };
+  uTerrainWet: { value: Color };
+  /** Height below which the ground is wet, and the metres over which that fades out above it. */
+  uTerrainWetHeights: { value: Vector2 };
 }
 
 export function terrainUniforms(look: TerrainLook, detail: DataTexture): TerrainUniforms {
@@ -144,6 +152,8 @@ export function terrainUniforms(look: TerrainLook, detail: DataTexture): Terrain
     uTerrainWander: { value: look.borderWander },
     uTerrainCover: { value: new Color(look.cover ?? look.low) },
     uTerrainDetailMap: { value: detail },
+    uTerrainWet: { value: new Color(look.wet?.color ?? look.low) },
+    uTerrainWetHeights: { value: new Vector2(look.wet?.below ?? 0, look.wet?.blend ?? 1) },
   };
 }
 
@@ -180,6 +190,11 @@ varying vec3 vTerrainNormal;
 #ifdef TERRAIN_COVER
 varying float vTerrainCover;
 #endif
+#ifdef TERRAIN_WET
+uniform vec3 uTerrainWet;
+uniform vec2 uTerrainWetHeights;
+float terrainWetness = 0.0;
+#endif
 `;
 
 const FRAGMENT_BODY = /* glsl */ `
@@ -205,8 +220,26 @@ const FRAGMENT_BODY = /* glsl */ `
   ground = mix(ground, uTerrainSteep, steep);
 
   float speckle = (fine + broad) - 1.0;
-  diffuseColor.rgb = ground * (1.0 + speckle * uTerrainDetail.z);
+  ground *= 1.0 + speckle * uTerrainDetail.z;
+
+  #ifdef TERRAIN_WET
+  // Wet by the water: darker, and smooth enough to shine. Its upper edge is a little ragged.
+  float wetTop = uTerrainWetHeights.x + (fine - 0.5) * 0.12;
+  terrainWetness = 1.0 - smoothstep(wetTop, wetTop + uTerrainWetHeights.y, vTerrainPosition.y);
+  ground = mix(ground, uTerrainWet * (1.0 + speckle * uTerrainDetail.z * 0.4), terrainWetness);
+  #endif
+
+  diffuseColor.rgb = ground;
 }
+`;
+
+/** Roughness of ground that is thoroughly wet; dry ground is 1. */
+const WET_ROUGHNESS = 0.42;
+
+const FRAGMENT_WET_SHINE = /* glsl */ `
+#ifdef TERRAIN_WET
+roughnessFactor = mix(roughnessFactor, ${WET_ROUGHNESS}, terrainWetness);
+#endif
 `;
 
 function insertAfter(source: string, marker: string, addition: string): string {
@@ -232,6 +265,10 @@ export function createTerrainMaterial(
   if (look.cover !== undefined) {
     material.defines = { ...material.defines, TERRAIN_COVER: '' };
   }
+  const wet = look.wet !== undefined;
+  if (wet) {
+    material.defines = { ...material.defines, TERRAIN_WET: '' };
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = insertAfter(
@@ -244,8 +281,15 @@ export function createTerrainMaterial(
       '#include <map_fragment>',
       FRAGMENT_BODY,
     );
+    if (wet) {
+      shader.fragmentShader = insertAfter(
+        shader.fragmentShader,
+        '#include <roughnessmap_fragment>',
+        FRAGMENT_WET_SHINE,
+      );
+    }
   };
   material.customProgramCacheKey = () =>
-    look.cover === undefined ? 'terrain' : 'terrain-with-cover';
+    `terrain${look.cover === undefined ? '' : '-with-cover'}${wet ? '-wet' : ''}`;
   return material as MeshStandardMaterial & { userData: { uniforms: TerrainUniforms } };
 }

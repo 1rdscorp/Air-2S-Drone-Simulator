@@ -247,9 +247,9 @@ describe('the list of places', () => {
     expect(ENVIRONMENTS[0]?.id).toBe('test');
   });
 
-  it('can build the test field; beach and city are still to come', () => {
+  it('can build the test field; the city is still to come', () => {
     expect(environmentInfo('test').create?.()).toBeInstanceOf(TestField);
-    for (const id of ['beach', 'city'] as const) {
+    for (const id of ['city'] as const) {
       expect(environmentInfo(id).create, id).toBeNull();
       expect(environmentInfo(id).summary.length).toBeGreaterThan(10);
     }

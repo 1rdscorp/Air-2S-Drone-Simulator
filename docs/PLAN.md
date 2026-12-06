@@ -360,7 +360,10 @@ and add a line to the decision log (section 9) if something changed.
   - Build: open sea with islands, a lighthouse, an anchored ship and buoys as targets,
     long swell, horizon haze.
   - Done when: screenshots and frame budget pass.
-- [ ] **15 — Beach**
+- [x] **15 — Beach** — the frame budget could not be measured on a real graphics card in
+  the build session; the place draws about 315,000 triangles in 150 draw calls at the
+  start and 365,000 in 105 from 200 m up, much like the Ocean. A browser test keeps it
+  under 450,000 and 300.
   - Build: shoreline from sea to wet sand, dry sand, dunes and vegetation; shore foam
     and wave run-up; palms, umbrellas, a pier, a lifeguard tower; turquoise shallows.
   - Done when: screenshots and frame budget pass.
@@ -681,6 +684,14 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-06 — step 14 — The swell is six waves from 9 to 90 m long that lift the sea by a metre at the most, coming in from the open side. Whitecaps are foam where a short wave rides on a high crest, as a setting of the water's look. Waves do not change near a shore or behind an island. — A sum of a few sine waves is what the water system has, and it must stay the same sum for the aircraft and the picture. Waves that run up a beach are Step 15.
 - 2026-12-06 — step 14 — `__sim.reset` takes `x` and `z` besides `height`: a hover over any spot, that high above the land or the water there. — Browser tests are slow without a graphics card; flying to the ship or the lighthouse first would cost minutes on GitHub's machines.
 - 2026-12-06 — step 14 — Not done: the scenery mirrored in the sea, a wake or foam round the ship and the buoys, the anchor chain as a real chain, birds, sounds of the sea (the plan gives surroundings' sounds to the environments, but none was built here), and rays for obstacle sensing that see the ship or the lighthouse (Step 27). — Kept to what the step names.
+- 2026-12-06 — step 15 — The beach faces south for every seed, and near the start its waterline is dead straight; the bays begin 130 m along and end 1.4 km along, after which the shore is straight for good. — Pier, tower and umbrellas then always stand on the same sand, and a straight shore that runs east–west can be carried on for ever by repeating the edge of the sea's depth map (next line). What differs by seed: the bays, the dunes, the palms, where pier and tower stand, and which umbrellas are taken.
+- 2026-12-06 — step 15 — The land of a shore is a new, optional `coast` in the terrain shape: a cut across the shoreline (distance inland → height, and how much of the landscape's hills stays) laid along a line that swings in and out. — Noise alone gives hills, not a beach: a shore needs a known slope where the water meets it, smooth sand where things stand, and dunes only behind.
+- 2026-12-06 — step 15 — The sea's depth is measured over a 3 km square at 1.5 m a pixel, and beyond the square it is taken from the square's nearest edge. — Twice as fine as the Ocean's, because here the pilot looks at the water's edge from close by; and a beach has no end, so no square could hold it. Measuring takes about half a second; blocks of land well above the sea are now skipped like blocks of deep water.
+- 2026-12-06 — step 15 — The wave run-up is the swell itself: six waves that lift the sea by half a metre at the most, meeting sand that rises one metre in twenty, so the edge of the water travels several metres up and back. Nothing was added to the wave sum. — What the aircraft meets stays exactly what is drawn (checked on the graphics card at the waterline too), and it already looks like a wash. Real waves turn towards a shore, steepen and break; these do not.
+- 2026-12-06 — step 15 — The surf is foam only: lines that follow the depth of the bed from 1.9 m in to the shore, three on their way at a time, a new one every 9 s, with ragged fronts and lacy trails. They do not move the surface. The sand is darker and shinier below half a metre, as far up as the swell reaches.
+- 2026-12-06 — step 15 — Pier, tower, umbrellas and loungers are built in code from simple shapes, every size one number used by both the picture and the collisions (`beachMarks.ts`), as with the ship. The pier is 150 m long with a landing mark on its head; like everything in this world it cannot be flown under. An umbrella is solid as its canopy, which covers its two loungers.
+- 2026-12-06 — step 15 — Palms are the existing forest with a second kind of tree: a bowed trunk and nine drooping fronds close by, five flat ones far off, solid as a shallow dome. They stand upright; a leaning palm would not be where its solid shape is.
+- 2026-12-06 — step 15 — Not done: people, boats, beach huts, a road behind the dunes; waves that break; footprints and a splash; lamps on the pier that light up (Step 18); sounds of the surf (the plan gives surroundings their sounds with the places, but none has any yet).
 
 ---
 

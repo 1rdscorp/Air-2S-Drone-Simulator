@@ -1,9 +1,10 @@
 import {
   BufferAttribute,
-  type BufferGeometry,
+  BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
@@ -13,7 +14,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec3 } from './collision';
-import { CROWN_STARTS_AT, type Forest, type Tree } from './forest';
+import { CROWN_STARTS_AT, type Forest, PALM_DROOP, type Tree } from './forest';
 
 /**
  * Draws the forest round the viewer. The trees of each square of land are one object
@@ -83,6 +84,93 @@ export function createFarTreeGeometry(): BufferGeometry {
   return cone;
 }
 
+const PALM_TRUNK = 0x8a7558;
+const FROND = 0x4f8f3e;
+const FROND_DARK = 0x3a7434;
+
+/**
+ * One frond of a palm: a blade that rises a little from the top of the trunk, bends
+ * over and hangs down to its tip one unit out. Folded along its middle like a roof, so
+ * it is seen from every side. `turn` is the way it points, in radians.
+ */
+function frond(turn: number, lift: number, folded: boolean, hex: number): BufferGeometry {
+  // Along the blade: how far out, how high (above the top of the trunk), how wide.
+  const ribs: [number, number, number][] = [
+    [0.04, 0, 0.05],
+    [0.42, lift, 0.2],
+    [0.8, lift - PALM_DROOP * 0.45, 0.15],
+    [1, -PALM_DROOP, 0],
+  ];
+  const fold = folded ? 0.035 : 0;
+  const points: number[] = [];
+  const corners: number[] = [];
+  ribs.forEach(([out, up, width]) => {
+    // Left edge, spine, right edge; the spine stands a little proud of the edges.
+    points.push(out, 1 + up - fold, -width, out, 1 + up, 0, out, 1 + up - fold, width);
+  });
+  for (let rib = 0; rib < ribs.length - 1; rib++) {
+    const a = rib * 3;
+    const b = a + 3;
+    if (folded) {
+      corners.push(a, a + 1, b + 1, a, b + 1, b, a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
+    } else {
+      corners.push(a, a + 2, b + 2, a, b + 2, b);
+    }
+  }
+  const blade = new BufferGeometry();
+  blade.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  blade.setIndex(corners);
+  blade.computeVertexNormals();
+  blade.rotateY(turn);
+  return painted(blade, hex);
+}
+
+/**
+ * A palm one unit high whose fronds reach one unit out; each tree stretches it to its
+ * own size. A slightly bowed trunk and a crown of drooping fronds.
+ */
+export function createPalmGeometry(): BufferGeometry {
+  const trunk = painted(new CylinderGeometry(0.035, 0.06, 1, 5, 4), PALM_TRUNK);
+  trunk.translate(0, 0.5, 0);
+  // A palm never grows dead straight: the trunk bows out and comes back under its crown.
+  const at = trunk.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    at.setX(i, at.getX(i) + Math.sin(at.getY(i) * Math.PI) * 0.09);
+  }
+  trunk.computeVertexNormals();
+  const parts = [trunk];
+  const fronds = 9;
+  for (let i = 0; i < fronds; i++) {
+    // Every other one stands a little higher and is a little darker.
+    const high = i % 2 === 0;
+    parts.push(
+      frond((i / fronds) * Math.PI * 2, high ? 0.05 : 0.015, true, high ? FROND : FROND_DARK),
+    );
+  }
+  const palm = mergeGeometries(parts.map((part) => part.toNonIndexed()));
+  parts.forEach((part) => {
+    part.dispose();
+  });
+  palm.name = 'palm';
+  return palm;
+}
+
+/** The same palm with a three-sided trunk and five flat fronds, for the ones far away. */
+export function createFarPalmGeometry(): BufferGeometry {
+  const trunk = painted(new CylinderGeometry(0.04, 0.06, 1, 3, 1, true), PALM_TRUNK);
+  trunk.translate(0, 0.5, 0);
+  const parts = [trunk];
+  for (let i = 0; i < 5; i++) {
+    parts.push(frond((i / 5) * Math.PI * 2, 0.04, false, FROND));
+  }
+  const palm = mergeGeometries(parts.map((part) => part.toNonIndexed()));
+  parts.forEach((part) => {
+    part.dispose();
+  });
+  palm.name = 'far-palm';
+  return palm;
+}
+
 interface ForestTile {
   ix: number;
   iz: number;
@@ -112,8 +200,8 @@ export class ForestView {
   private readonly tile: number;
   private readonly reach: number;
   private readonly nearReach: number;
-  private readonly nearShape = createTreeGeometry();
-  private readonly farShape = createFarTreeGeometry();
+  private readonly nearShape: BufferGeometry;
+  private readonly farShape: BufferGeometry;
   private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly tiles = new Map<string, ForestTile>();
   private waiting = 0;
@@ -122,6 +210,12 @@ export class ForestView {
   constructor(options: ForestViewOptions) {
     this.forest = options.forest;
     this.root = options.root;
+    const palms = this.forest.rules.kind === 'palm';
+    this.nearShape = palms ? createPalmGeometry() : createTreeGeometry();
+    this.farShape = palms ? createFarPalmGeometry() : createFarTreeGeometry();
+    if (palms) {
+      this.material.side = DoubleSide; // a frond is a single sheet, seen from above and below
+    }
     const spacing = this.forest.rules.spacing;
     this.tile = options.tile ?? spacing * 16;
     if (!Number.isInteger(this.tile / spacing)) {

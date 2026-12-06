@@ -249,7 +249,8 @@ Notes for headless and cloud sessions:
   when it is replaced), land casting shadows (Step 17), and a choice of detail by quality
   setting (Step 20, `DEFAULT_DETAIL`).
 - A shape can also have broad valley floors (`valley`), detail that keeps to the high
-  ground (`ridgeDetail`), raised domes of land (`mounds`, the islands of the Ocean),
+  ground (`ridgeDetail`), a coast (`coast`, the shore of the Beach), raised domes of land
+  (`mounds`, the islands of the Ocean),
   hollows for lakes (`basins`) and a cover rule (`cover`). All are optional; land without
   them is exactly as it was.
 - Ground cover (`terrain/cover.ts`) says where something grows: below a line, off steep
@@ -297,8 +298,42 @@ Notes for headless and cloud sessions:
   `buoyX` / `buoyZ` (the first buoy) for tests.
 - The sea is `Water` without `bounds`, with `depthArea` and `bed`: its depth map covers
   the 6 km square that holds every island. An island outside that square would have no
-  shallows and no foam. Waves do not change near a shore (`TODO(step-15)`).
+  shallows and no foam. Waves do not change near a shore; see "Beach" for what a
+  shore gets instead.
 - The lighthouse's lamp and beam and the buoys' lights are Step 18.
+
+## Beach
+
+- `beachLand.ts` is the place as plain numbers. The sea lies to the south for every
+  seed; the start is at 0, 0 on the dry sand, 42 m from the still waterline, facing it.
+  The land is a `Coast` (see below) with the cut `SHORE_PROFILE`: sea bed, wet and dry
+  sand, the foot of the dunes at 62 m inland (where the pier begins), dunes, the land
+  behind. It also places the pier (east, the pilot's left), the lifeguard tower (west)
+  and the umbrellas. Its tests go through several seeds.
+- A `Coast` (`TerrainShape.coast`, in `heightField.ts`) gives the land its height from a
+  cut across a shoreline (`profile`: distance inland, height, and `relief`, how much of
+  the landscape's hills stays there). The waterline swings in and out in bays, except
+  within `straightWithin` of its spot and beyond `straightBeyond`, where it is dead
+  straight. Keep `relief` at 0 where things stand and where the water's edge is.
+- `beachMarks.ts` is the pier, the tower and the umbrellas as plain numbers (`PIER`,
+  `TOWER`, `UMBRELLA`) and what is solid over a spot (`topAt`); `beachMarksView.ts` draws
+  them from the same numbers, the umbrellas and their loungers as three instanced
+  objects. Change a size in `beachMarks.ts` only; `beach.test.ts` compares drawn and
+  solid. Pier and tower are measured in their own frame: `x` ahead, `z` to the right.
+- `beach.ts` is the place. `stats` gives `pierX` / `pierZ`, `pierHeadX` / `pierHeadZ` /
+  `pierDeck` (the landing mark on the pier's head), `towerX` / `Z` / `Ground`,
+  `umbrellas` and `umbrellaX` / `Z` (the first one) for tests.
+- The sea's depth is measured over a 3 km square at 1.5 m a pixel (`depthMapPx`), with
+  `depthArea.beyond: 'edge'`: outside the square the depth is that of its nearest edge.
+  That is only right because the shore is dead straight and runs east–west out there.
+  A coast that turned, or bays beyond the square, would need another answer.
+- The wave run-up is nothing new: it is the swell itself meeting sand that rises one
+  metre in twenty, so the edge of the water moves metres up and back, and it is the
+  same for the aircraft and the picture. The lines of surf (`WaterLook.surf`) are foam
+  only: they follow the depth of the bed towards the shore and do not move the surface.
+  The wet sand is the land's look (`TerrainLook.wet`): darker and shinier below a height.
+- Palms are the `Forest` with `kind: 'palm'`: a bare trunk and a shallow dome of fronds,
+  solid as that dome (`PALM_DROOP`). They grow by the cover rule like any wood.
 
 ## Water
 
@@ -333,7 +368,7 @@ Notes for headless and cloud sessions:
   `createFlyingState(height, { x })`): a state copied to another spot still holds its old
   position and flies back to it.
 - Not there yet: the real scenery mirrored in the water, a splash, the aircraft's shadow
-  on the water, waves running up a beach (Step 15).
+  on the water, waves that turn towards a shore, steepen and break as waves do.
 
 ## Sound
 
