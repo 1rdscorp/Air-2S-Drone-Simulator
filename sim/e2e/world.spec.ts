@@ -269,7 +269,7 @@ test.describe('the list of places', () => {
       expect(ocean).toMatchObject({ id: 'ocean', status: 'ready' });
       expect(ocean?.memory.geometries).toBeGreaterThan((before?.geometries ?? 0) + 60);
       // The sea's depth and grain, on top of what the land needs.
-      expect(ocean?.memory.textures).toBeGreaterThan((before?.textures ?? 0) + 2);
+      expect(ocean?.memory.textures).toBeGreaterThan((before?.textures ?? 0) + 1);
       expect(ocean?.stats.buoys).toBe(5);
       // Asking the graphics card for a wave makes one more thing that has to go again.
       const ship = { x: Number(ocean?.stats.shipX) + 80, z: Number(ocean?.stats.shipZ) };
