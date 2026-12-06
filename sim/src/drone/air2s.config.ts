@@ -287,6 +287,15 @@ export const CRASH_CHOSEN = {
   /** How a crashed aircraft lies: tipped over to the side and a little nose up, in radians. */
   restRoll: 32 * DEG,
   restPitch: -12 * DEG,
+  /**
+   * Water this deep or deeper ends the flight when the aircraft touches it, in metres.
+   * Thinner than that (the wet edge of a shore) it is ground like any other.
+   */
+  waterDepth: 0.05,
+  /** How fast an aircraft sinks once it is in the water, in m/s. */
+  sinkSpeed: 0.6,
+  /** How fast it tips over while it sinks, in radians per second. */
+  sinkTipRate: 20 * DEG,
 } as const;
 
 /**

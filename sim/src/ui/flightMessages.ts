@@ -42,6 +42,8 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('flight', 'The aircraft hit the ground');
     case 'crashed':
       return warning('flight', 'Crashed');
+    case 'inWater':
+      return warning('flight', 'In the water · flight over');
     case 'backAtStart':
       return info('flight', 'Back at the start');
     case 'modeChanged': {

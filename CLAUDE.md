@@ -19,6 +19,8 @@ in its decision log (section 9).
     the list of places (`catalogue.ts`) and one file per place.
   - `sim/src/world/terrain/` — the terrain engine: generated land, drawn as tiles that get
     finer towards the viewer and are built in background workers.
+  - `sim/src/world/water/` — the water: waves as plain numbers, and the surface that
+    draws them.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
@@ -81,16 +83,17 @@ Notes for headless and cloud sessions:
   number; generated land is different for every seed), plus `time` and `quality`, which
   are read now and used from Steps 17 and 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused, `-` and `=` speed, Backspace
-  puts the aircraft back at the start.
+  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused,
+  `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height? })`, `setControls({...} | null)`,
   `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
-  `settled` and `tiles` for generated land), `setEnvironment(id)` (loads a place; resolves
-  when it is ready), `params`.
+  `settled` and `tiles` for generated land), `getWater(points)` (the height of the water at
+  some spots, as the simulation works it out and as the graphics card draws it),
+  `setEnvironment(id)` (loads a place; resolves when it is ready), `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
   with `?paused=1`, call `__sim.reset({ height: 20 })` to start in a hover, then
   `__sim.setControls({ pitch: 1, mode: 'S', buttons: { takeoffLand: true } })`,
@@ -155,9 +158,9 @@ Notes for headless and cloud sessions:
   loads; see `sim/e2e/djiRc.spec.ts`. In the software renderer the link gets its turn only
   between two pictures, so it runs at a few answers a second there; never judge its speed
   in a headless session.
-- Nobody can plug a controller into a headless session. Which way the dial counts, how
-  many answers a second arrive, and whether the port opens at all on the owner's PC are
-  only known from the owner's reports.
+- Nobody can plug a controller into a headless session. The owner has flown with a real
+  RC-N1 this way (2026-12-02): it works, at 50 answers a second, and the dial tilts the
+  camera the right way round. Such things are only known from the owner's reports.
 
 ## World
 
@@ -180,6 +183,9 @@ Notes for headless and cloud sessions:
   below a spot, obstacles included (`sim/src/world/collision.ts`). So nothing can be flown
   under; a bridge or an arch needs more than this. `raycast` is for obstacle sensing
   (Step 27).
+- Water is the one other thing the flight knows: `FlightWorld.waterAt(x, z, time)` is the
+  height of its surface, or null where there is none. Under water, `heightAt` is the bed.
+  See "Water".
 - Crashes are decided in `flightModel.ts` from `CRASH_CHOSEN` in `air2s.config.ts`: coming
   down faster than 3 m/s, touching a surface at more than 2.5 m/s sideways, or flying into
   the side of something at more than 0.8 m/s. A crashed aircraft (phase `crashed`) falls,
@@ -257,10 +263,45 @@ Notes for headless and cloud sessions:
   each seed the search for a valley floor for the lake and a meadow above it for the
   start. The start is put at 0, 0 and the aircraft faces the lake. `mountains.ts` is the
   place: terrain, lake, forest, landing pad.
-- The lake is a plain sheet of water and holds the aircraft up (`TODO(step-13)`). Rays
-  (`raycast`) see land and lake but not trees yet (`TODO(step-27)`).
+- The lake is water (see "Water") in a basin of the land. `heightAt` there is the bed;
+  `landAt`, which the cameras stay above, is the water where the land lies under it. Rays
+  (`raycast`) see the land, not yet trees or water (`TODO(step-27)`).
 - Without a graphics card the mountains are drawn at about one and a half pictures a
   second. Their browser tests step in long steps and have time limits of minutes.
+
+## Water
+
+- `sim/src/world/water/waves.ts` is the water as plain numbers: a `WaveSet` is up to six
+  sine waves that move the surface (`shape`) and six small ones that only tilt the light
+  (`ripples`). `makeWaves(seed, rules)` makes them; `waveHeight` is the sum. A place tunes
+  its water with `WaveRules` and a `WaterLook`, never in the shader.
+- The same sum is worked out by the graphics card. Its text is `WAVE_HEIGHT_GLSL` in
+  `waveShader.ts`, used by the water's shader and by the probe that tests compare with.
+  Where each wave is in its swing is worked out in `setWaveTime`, in full precision, and
+  handed over ready-made. Change the sum in both places or in neither:
+  `sim/e2e/water.spec.ts` compares them on the real graphics card (`__sim.getWater`), and
+  that comparison is the step's own goal.
+- `Water` (`water.ts`) is a stretch of water: a lake with a rim (`bounds`) or water without
+  an end. It answers `heightAt(x, z, time)` and draws the same surface: rings of points
+  round the viewer (`surfaceGrid.ts`), lifted by the waves on the graphics card. Far from
+  the viewer short waves are left out of the shape and counted as roughness of the light.
+  It frees everything in `dispose()`, the probe included.
+- The look is in `waterMaterial.ts`: sky mirrored by angle, the sun's glitter, colour and
+  clearness by depth, foam in the shallows, the haze of the place. Depth comes from a
+  texture measured once from the bed (`bakeDepthMap`). It takes its sky colour and sun
+  from the place's `LightingProfile` and `SUN_OFFSET` (`TODO(step-17)`).
+- Everything on the water moves with simulated time (`FrameState.simTime`), never with real
+  time, so pictures of it are repeatable.
+- A place with water implements `waterAt` (and `probeWater` for the tests); `main.ts` hands
+  it to the flight. The flight model ends the flight when the aircraft is at or below the
+  surface where the water is deeper than `CRASH_CHOSEN.waterDepth`: phase `crashed` with
+  `inWater` set, it sinks to the bed, and is put back at the start after the usual delay.
+  The event is `inWater`.
+- A test that needs the aircraft over water must put it there for real (fly it, or use
+  `createFlyingState(height, { x })`): a state copied to another spot still holds its old
+  position and flies back to it.
+- Not there yet: the real scenery mirrored in the water, a splash, the aircraft's shadow
+  on the water, whitecaps (Step 14), waves running up a beach (Step 15).
 
 ## Sound
 

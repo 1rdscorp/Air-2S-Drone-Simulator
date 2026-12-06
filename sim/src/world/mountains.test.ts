@@ -83,18 +83,39 @@ describe('Mountains', () => {
       }
     });
 
-    it('has a lake: a sheet of water at its level, and the aircraft is held up by it', () => {
+    it('has a lake: water with waves over the bed, and no floor for the aircraft', () => {
       const { lake } = site;
-      const water = root.getObjectByName('lake') as Mesh | undefined;
+      const water = root.getObjectByName('water') as Mesh | undefined;
+      const bed = mountains.heightAt(lake.x, lake.z);
 
-      expect(water?.position.toArray()).toEqual([lake.x, lake.level, lake.z]);
+      expect(water).toBeInstanceOf(Mesh);
       expect(stats).toMatchObject({ lakeX: lake.x, lakeZ: lake.z, lakeLevel: lake.level });
-      expect(mountains.heightAt(lake.x, lake.z)).toBe(lake.level);
-      expect(mountains.landAt(lake.x + 30, lake.z - 40)).toBe(lake.level);
-      // On the shore it is the land again.
+      // What is solid there is the bed, well under the water.
+      expect(bed).toBeLessThan(lake.level - 10);
+      // The surface moves round its level, by less than a hand.
+      const now = mountains.waterAt(lake.x, lake.z, 0) ?? NaN;
+      const later = mountains.waterAt(lake.x, lake.z, 1.3) ?? NaN;
+      expect(Math.abs(now - lake.level)).toBeLessThan(0.08);
+      expect(Math.abs(later - lake.level)).toBeLessThan(0.08);
+      expect(later).not.toBe(now);
+      // A camera stays above the water, waves included.
+      expect(mountains.landAt(lake.x + 30, lake.z - 40)).toBeGreaterThanOrEqual(lake.level);
+      expect(mountains.landAt(lake.x + 30, lake.z - 40)).toBeLessThan(lake.level + 0.1);
+      // Away from the lake there is no water, and on the shore the land stands out of it.
+      expect(mountains.waterAt(0, 0, 0)).toBeNull();
       expect(mountains.heightAt(lake.x + lake.radius + lake.shore, lake.z)).toBeGreaterThan(
         lake.level,
       );
+    });
+
+    it('gives the water back when it is left', async () => {
+      const second = await loaded();
+      expect(second.root.getObjectByName('water')).toBeDefined();
+
+      second.mountains.dispose();
+
+      expect(second.root.children).toHaveLength(0);
+      expect(second.mountains.waterAt(site.lake.x, site.lake.z, 0)).toBeNull();
     });
 
     it('makes trees solid for the aircraft, but not a floor for the cameras', () => {
@@ -117,12 +138,13 @@ describe('Mountains', () => {
     it('follows the camera with land and forest', async () => {
       const far = { x: 2500, y: mountains.landAt(2500, 0) + 40, z: 0 };
 
-      mountains.update({ camera: far });
+      const frame = { simTime: 0, camera: far, aircraft: far };
+      mountains.update(frame);
       expect(mountains.stats().settled).toBe(false);
-      for (let frame = 0; frame < 600 && mountains.stats().settled !== true; frame++) {
+      for (let tries = 0; tries < 600 && mountains.stats().settled !== true; tries++) {
         await Promise.resolve();
         await Promise.resolve();
-        mountains.update({ camera: far });
+        mountains.update(frame);
       }
 
       expect(mountains.stats().settled).toBe(true);

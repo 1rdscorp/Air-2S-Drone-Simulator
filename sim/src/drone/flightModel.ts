@@ -38,7 +38,8 @@ function stick(value: number): number {
  *
  * First the flight phase is decided (see `updatePhase`): motors off, idle on the ground,
  * automatic take-off, flying, or automatic landing. Then the aircraft moves accordingly,
- * and last it is checked against the world: has it come down on something, or hit it?
+ * and last it is checked against the world: has it come down on something, hit it, or
+ * gone into the water?
  *
  * In powered flight it works the way a camera drone does. The pilot does not steer
  * motors; the sticks ask the flight controller for a speed, a climb rate and a turn rate:
@@ -55,6 +56,7 @@ function stick(value: number): number {
  * @param state changed in place
  * @param dt step length in seconds
  * @param world where the ground is and what stands on it; flat ground if left out
+ * @param time simulated time at the end of this step, in seconds; water moves with it
  */
 export function stepDrone(
   state: DroneState,
@@ -62,6 +64,7 @@ export function stepDrone(
   dt: number,
   options: Readonly<FlightOptions> = DEFAULT_FLIGHT_OPTIONS,
   world: FlightWorld = FLAT_WORLD,
+  time = 0,
 ): void {
   // TODO(step-24): proper signal-loss behaviour. For now a lost controller means centred
   // sticks and no buttons.
@@ -133,21 +136,63 @@ export function stepDrone(
     }
 
     case 'crashed':
-      if (!state.onGround) {
+      if (state.inWater) {
+        sink(state, dt, world);
+        waitForNewStart(state, dt, world);
+      } else if (!state.onGround) {
         fall(state, dt);
         if (touches(state, before, world) !== 'nothing') {
           comeToRest(state, before, world, 'crashed');
         }
       } else {
-        state.crashSeconds += dt;
-        if (state.crashSeconds >= CRASH_CHOSEN.resetDelay) {
-          backToStart(state, world);
-        }
+        waitForNewStart(state, dt, world);
       }
       break;
   }
 
-  state.groundY = world.heightAt(state.x, state.z);
+  const surface = world.heightAt(state.x, state.z);
+  if (!state.inWater && world.waterAt) {
+    const water = world.waterAt(state.x, state.z, time);
+    // Water ends the flight wherever it is deep enough to reach into the aircraft.
+    if (water !== null && water - surface >= CRASH_CHOSEN.waterDepth && state.y <= water) {
+      goUnder(state);
+    }
+  }
+  state.groundY = surface;
+}
+
+/** A wreck stays where it is for a moment; then the aircraft is put back at the start. */
+function waitForNewStart(state: DroneState, dt: number, world: FlightWorld): void {
+  state.crashSeconds += dt;
+  if (state.crashSeconds >= CRASH_CHOSEN.resetDelay) {
+    backToStart(state, world);
+  }
+}
+
+/** The aircraft has touched water: the motors stop and the flight is over. */
+function goUnder(state: DroneState): void {
+  state.phase = 'crashed';
+  state.inWater = true;
+  state.crashSeconds = 0;
+  state.onGround = false;
+  state.vx = 0;
+  state.vy = 0;
+  state.vz = 0;
+  state.pitchRate = 0;
+  state.rollRate = 0;
+  state.yawRate = 0;
+  state.holdActive = false;
+  state.altitudeHoldActive = false;
+}
+
+/** One step of sinking: slowly down to the bed, tipping over on the way. */
+function sink(state: DroneState, dt: number, world: FlightWorld): void {
+  const bed = world.heightAt(state.x, state.z);
+  state.y = Math.max(state.y - CRASH_CHOSEN.sinkSpeed * dt, bed);
+  state.vy = state.y > bed ? -CRASH_CHOSEN.sinkSpeed : 0;
+  const tip = CRASH_CHOSEN.sinkTipRate * dt;
+  state.roll += clamp(CRASH_CHOSEN.restRoll - state.roll, -tip, tip);
+  state.pitch += clamp(CRASH_CHOSEN.restPitch - state.pitch, -tip, tip);
 }
 
 /**

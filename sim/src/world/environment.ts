@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import type { Object3D, WebGLRenderer } from 'three';
 import type { CollisionWorld, Vec3 } from './collision';
 
 /** The places to fly. `test` is the plain test field, `hills` the terrain engine's own place. */
@@ -64,6 +64,17 @@ export interface Environment extends CollisionWorld {
    * cameras stay above it. Left out by a place whose land is level at height 0.
    */
   landAt?(x: number, z: number): number;
+  /**
+   * Height of the water's surface over a spot at a moment (simulated seconds), waves
+   * included, or null where there is none. Left out by a place without water. Where
+   * there is water, `heightAt` gives the bed under it.
+   */
+  waterAt?(x: number, z: number, time: number): number | null;
+  /**
+   * The same height as the graphics card works it out for the picture. For tests, which
+   * compare it with `waterAt`; it is slow.
+   */
+  probeWater?(renderer: WebGLRenderer, x: number, z: number, time: number): number | null;
   /**
    * What the place is doing right now. A place that builds itself bit by bit while it is
    * flown in reports `settled: true` once nothing more is on its way.

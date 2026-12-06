@@ -25,6 +25,9 @@ Must-haves:
 Not in version 1: multiplayer, VR, real-world map data, a phone build, a copy of the
 DJI Fly screen design.
 
+After version 1 (Milestone 7): more aircraft to fly in the same places — an FPV drone, an
+airplane and a helicopter.
+
 ---
 
 ## 2. Decisions already made
@@ -314,15 +317,15 @@ and add a line to the decision log (section 9) if something changed.
   - Done when: a made-up flight stick is set up and flown in a browser test (done), and
     the owner has flown with the real one.
 
-- [ ] **09b — DJI RC-N1 by USB cable** — added on 2026-12-01 at the owner's request, who
-  has the RC-N1 that came with the aircraft. Built and tested with a made-up controller;
-  **waiting for the owner to try the real one.**
+- [x] **09b — DJI RC-N1 by USB cable** — added on 2026-12-01 at the owner's request, who
+  has the RC-N1 that came with the aircraft. The owner flew with the real controller on
+  2026-12-02: it works.
   - Build: the simulator asks the controller for its sticks over its USB serial port
     (Web Serial, Chrome and Edge), the way open community tools do; a control source with
     both sticks and the camera dial; connect with N or the corner label; reconnect
     without asking on the next visit; lost link when the answers stop.
-  - Done when: a made-up controller is connected and flown in a browser test (done), and
-    the owner has flown with the real one.
+  - Done when: a made-up controller is connected and flown in a browser test, and the
+    owner has flown with the real one. Both done.
 
 ### Milestone 2 — World system
 
@@ -345,7 +348,7 @@ and add a line to the decision log (section 9) if something changed.
   - Build: high peaks and valleys, snow line, rock on steep slopes, alpine lake,
     instanced conifers below the tree line, a meadow helipad as spawn.
   - Done when: screenshots from three fixed viewpoints look right and the frame budget holds.
-- [ ] **13 — Water system**
+- [x] **13 — Water system**
   - Build: reusable water module with wave motion, sky reflection, sun glitter,
     depth-based colour and foam; `waterHeightAt` on the CPU matching the shader;
     touching water ends the flight with a clear message.
@@ -450,6 +453,42 @@ and add a line to the decision log (section 9) if something changed.
   tutorial, installable offline web app, loading screens.
 - [ ] **35 — Performance pass and release 1.0** — profiling per environment, lazy
   loading per environment, user guide, version 1.0.
+
+### Milestone 7 — More aircraft (after release 1.0)
+
+Added on 2026-12-02 at the owner's request: once everything above is done, three more
+aircraft to fly in the same places with the same controllers. Each gets its own small
+flight model (decision 5 holds). What belongs to the Air 2S only — Cine / Normal / Sport,
+the gimbal, Return-to-Home, obstacle sensing — stays with the Air 2S.
+
+- [ ] **36 — Aircraft framework**
+  - Build: one `Aircraft` interface (flight model and state, 3D model, sound, what the
+    flight display shows, what each stick does); the Air 2S moved behind it without
+    changing how it flies; a list of aircraft next to the list of places, and
+    `?aircraft=` in the address; a runway on the test field, for the airplane.
+  - Done when: every existing flight test of the Air 2S still passes unchanged, and a
+    second, trivial test aircraft can be chosen and flown.
+- [ ] **37 — FPV drone**
+  - Build: a small racing / freestyle quadcopter. Rate ("acro") mode: the sticks set how
+    fast it turns, nothing levels it by itself, and the throttle is thrust, not climb
+    rate; a self-levelling mode for beginners; a fixed camera tilted upward, as worn in
+    goggles; far more speed and agility than the Air 2S; its own motor sound.
+  - Note: its throttle stick does not spring back to the middle on a real FPV radio. The
+    RC-N1's does, so there is a setting for "thrust from the middle of the stick".
+  - Done when: a roll, a flip and a dive are flown in tests, and hovering in rate mode
+    needs the pilot's hand (a test shows it drifts when the sticks are let go).
+- [ ] **38 — Airplane**
+  - Build: a fixed-wing model. Lift and drag from speed and angle of attack, a stall,
+    throttle, ailerons, elevator and rudder; take-off run and landing on a runway; an
+    airspeed and a climb display; propeller sound. It cannot hover, and wind (Step 19)
+    matters to it more than to any drone.
+  - Done when: take-off, a circuit and a landing on the runway are flown in a test; a
+    test shows the stall and the recovery from it.
+- [ ] **39 — Helicopter**
+  - Build: main rotor with collective and cyclic, tail rotor on the pedals' stick;
+    extra lift close to the ground and in forward flight; an assisted mode that levels
+    it, and a full mode that does not; rotor sound.
+  - Done when: a hover, a circuit and a landing are flown in tests in both modes.
 
 ---
 
@@ -622,6 +661,15 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-01 — step 09b — What is sent is what the community tools send: once "a simulator is listening" (command 0x24), then "send me your sticks" (command 0x01) again and again, at most about 66 times a second. The answer holds both sticks and the camera dial as numbers from 364 to 1684. DJI publishes none of this. The checksums are checked against a request frame from those tools, byte for byte.
 - 2026-12-01 — step 09b — The controller's buttons are not in that answer, so take-off, landing and the flight modes stay on the keyboard. The stick command (both sticks down and inward) works with the sticks themselves, as on the real aircraft.
 - 2026-12-01 — step 09b — Not known until the owner tries it: whether the port opens on the owner's PC, how many answers a second the real controller gives, which way the camera dial counts, and whether "simulator mode" leaves anything behind in the controller. As a caution the instructions say: aircraft off, and switch the controller off and on again before flying for real.
+- 2026-12-02 — step 09b — The owner flew the simulator with the real RC-N1 on its USB cable: it works. The route through the controller's serial port, built from community tools without the hardware at hand, needed no correction. The real controller answers 50 times a second, and its camera dial tilts the camera the right way round (a higher number is up, as assumed).
+- 2026-12-02 — plan — Milestone 7 added at the owner's request: after release 1.0, an FPV drone, an airplane and a helicopter (Steps 36 to 39). They come last on purpose — the Air 2S and its world are finished first, and the first of these steps moves the Air 2S behind a common aircraft interface so the others can be added without disturbing it.
+- 2026-12-06 — step 13 — Water is its level plus up to six sine waves that run across it. The same sum is worked out in two places: by the simulation, for the aircraft, and by the graphics card, for the picture. Where each wave is in its swing is worked out once, in full precision, and handed to the graphics card ready-made, so the two agree however long the simulation has run.
+- 2026-12-06 — step 13 — The step asked for a unit test that compares the two. The graphics card's side only runs in a browser, so the comparison is a browser test: a probe draws one pixel off screen with the very text the water's shader uses, and its colour is the height. Measured on the lake: the two agree to within a tenth of a millimetre, on waves a few centimetres high. A unit test checks, in addition, that the numbers handed to the graphics card give the right height in its lower precision.
+- 2026-12-06 — step 13 — The water is drawn as rings of points round the viewer that grow apart with distance, not as a fixed sheet per lake — the open sea of Step 14 needs a surface without an end, and a lake is the same surface cut off at its rim. Far from the viewer the points are too far apart to show short waves; there the surface is drawn flatter and the missing waves are counted as roughness, which widens the sun's glitter. What the aircraft meets is always the full wave.
+- 2026-12-06 — step 13 — The look: the sky mirrored by angle (hardly at all straight down, almost fully at a flat angle), the sun's glitter, colour and clearness by depth (the bed shows through in the shallows), and a band of foam where the water is thinner than about 20 cm. The depth of a lake is measured once when the place loads, one value for every 3 m. Six further small ripples only tilt the light; they do not move the surface.
+- 2026-12-06 — step 13 — Touching water ends the flight: wherever it is deeper than 5 cm, however gently it is touched. The motors stop, the aircraft sinks at 0.6 m/s and tips over, the display says "In the water · flight over", and three seconds later it stands at the start again, as after a crash. Thinner water than that — the wet edge of a shore — is ground like any other. Under water the solid thing is the bed, so the lake no longer holds the aircraft up.
+- 2026-12-06 — step 13 — The mountain lake has a light breeze: waves 2 to 7 m long, 7 cm high at the most. Low on the water the dark slopes round the lake are mirrored as a plain tint. Mirroring the real scenery (peaks upside down in the lake) was not built: it means drawing everything twice.
+- 2026-12-06 — step 13 — Not done: a splash to see, the aircraft's shadow on the water, a view from under water, whitecaps (Step 14, with the sea), waves running up a beach (Step 15), and sky and sun that change (Step 17; the water takes its sky colour and sun from the place for now). The frame rate was not measured on a real graphics card.
 
 ---
 

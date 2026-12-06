@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SIM_DT, SIM_HZ } from '../core/gameLoop';
 import { Simulation } from '../core/simulation';
 import { type ButtonId, type ControlFrame, neutralFrame, noButtonsPressed } from '../input/types';
+import type { FlightWorld } from '../world/collision';
 import { CRASH_CHOSEN, FLIGHT_PROCEDURE } from './air2s.config';
 import { createDroneState, createFlyingState } from './droneState';
 import { type FlightEvent, phaseEvents } from './flightEvents';
@@ -200,6 +201,51 @@ describe('flight events', () => {
     }
 
     expect(collected.snapshot()).toEqual(ignored.snapshot());
+  });
+});
+
+describe('water', () => {
+  /**
+   * Water 2 m above a bed at 0, everywhere within 100 m of the origin; its surface rises
+   * by 1 m in 10 s. The start is on dry land, 500 m to the east.
+   */
+  const flood: FlightWorld = {
+    heightAt: () => 0,
+    waterAt: (x, _z, time) => (Math.abs(x) < 100 ? 2 + time / 10 : null),
+    spawn: { x: 500, z: 0, heading: 0 },
+  };
+
+  it('reports the aircraft going into the water, once, and then its new start', () => {
+    const sim = new Simulation();
+    sim.setWorld(flood);
+    sim.reset(4);
+    // Over the water, not over the start.
+    Object.assign(sim.state, { x: 0, holdX: 0, homeX: 0 });
+    const seen: string[] = [];
+    let touchedAt = -1;
+    for (let i = 0; i < 20 * SIM_HZ; i++) {
+      const time = (i + 1) * SIM_DT;
+      sim.step(SIM_DT, frame({ throttle: -0.1 }), time);
+      sim.drainEvents((event) => seen.push(event.type));
+      if (touchedAt < 0 && sim.state.inWater) {
+        touchedAt = time;
+      }
+    }
+
+    expect(seen).toEqual(['inWater', 'backAtStart']);
+    // It came down while the water came up: they met between 2 m and 4 m.
+    expect(touchedAt).toBeGreaterThan(1);
+    expect(touchedAt).toBeLessThan(10);
+  });
+
+  it('names the water, not a crash, when a wreck falls into it', () => {
+    const wreck = { ...createFlyingState(3), phase: 'crashed' as const };
+    const wet = { ...wreck, inWater: true };
+
+    expect(phaseEvents(createFlyingState(3), wet)).toEqual(['inWater']);
+    expect(phaseEvents(wreck, wet)).toEqual(['inWater']);
+    expect(phaseEvents(wet, wet)).toEqual([]);
+    expect(phaseEvents(wet, createDroneState())).toEqual(['backAtStart']);
   });
 });
 

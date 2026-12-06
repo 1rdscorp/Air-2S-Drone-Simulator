@@ -181,7 +181,8 @@ function start(): void {
   let frameSeconds = 0;
   const loop = new GameLoop({
     step: (dt, tick) => {
-      sim.step(dt, currentControls());
+      // The water is where it will be at the end of the step, which is what is drawn next.
+      sim.step(dt, currentControls(), (tick + 1) * dt);
       sim.drainEvents((event) => {
         toasts.push(flightMessage(event), (tick + 1) * dt);
         const tone = toneForEvent(event);
@@ -299,6 +300,9 @@ function start(): void {
       camera.updateProjectionMatrix();
       sim.setWorld({
         heightAt: (x, z) => environment.heightAt(x, z),
+        ...(environment.waterAt
+          ? { waterAt: (x, z, time) => environment.waterAt?.(x, z, time) ?? null }
+          : {}),
         spawn: {
           x: environment.spawn.position.x,
           z: environment.spawn.position.z,
@@ -460,6 +464,7 @@ function start(): void {
         source.id,
         source === joystick ? joystick.hasButton('takeoffLand') : source !== djiRc,
       ),
+      state.inWater,
     );
     if (text !== shownFlightStatus) {
       shownFlightStatus = text;
@@ -586,6 +591,16 @@ function start(): void {
       },
       stats: worlds.current?.stats?.() ?? {},
     }),
+    getWater: (points) => {
+      const place = worlds.current;
+      const time = loop.simTime;
+      return points.map(({ x, z }) => ({
+        x,
+        z,
+        level: place?.waterAt?.(x, z, time) ?? null,
+        drawn: place?.probeWater?.(renderer, x, z, time) ?? null,
+      }));
+    },
     setEnvironment: loadWorld,
     getJoystick: () => ({
       status: joystick.status,

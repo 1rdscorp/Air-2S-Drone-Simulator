@@ -368,3 +368,131 @@ describe('Simulation in a world', () => {
     expect(fly()).toEqual(fly());
   });
 });
+
+describe('water', () => {
+  /**
+   * A pond east of the start: its bed drops away from the shore at x = 10 m by one metre
+   * in every four, and its surface is at 0, the height of the land round it.
+   */
+  const shoreX = 10;
+  const pond: FlightWorld = {
+    heightAt: (x) => (x > shoreX ? -(x - shoreX) / 4 : 0),
+    waterAt: (x) => (x > shoreX ? 0 : null),
+    spawn: { x: 0, z: 0, heading: 0 },
+  };
+  const overThePond = (height: number): DroneState => createFlyingState(height, { x: 30 });
+
+  it('ends the flight the moment the aircraft touches it, however gently', () => {
+    const state = overThePond(3);
+
+    const seconds = runUntilIn(pond, state, { throttle: -0.2 }, (now) => now.inWater);
+
+    expect(seconds).toBeGreaterThan(1);
+    expect(state).toMatchObject({ phase: 'crashed', inWater: true, onGround: false });
+    expect(state.y).toBeLessThanOrEqual(0);
+    expect(state.y).toBeGreaterThan(-0.1);
+    expect(horizontalSpeed(state)).toBe(0);
+  });
+
+  it('lets the aircraft fly low over it without harm', () => {
+    const state = overThePond(0.5);
+
+    run(state, 5, { pitch: 0.3 }, pond);
+
+    expect(state).toMatchObject({ phase: 'flying', inWater: false });
+    expect(state.groundY).toBeLessThan(-4); // what is solid there is the bed
+  });
+
+  it('sinks the aircraft slowly, tipping over, and puts it back at the start', () => {
+    const state = overThePond(0.2);
+    runUntilIn(pond, state, { throttle: -1 }, (now) => now.inWater);
+
+    run(state, 1, {}, pond);
+    expect(state.y).toBeCloseTo(-CRASH_CHOSEN.sinkSpeed, 1);
+    expect(state.roll).toBeGreaterThan(0.2);
+    expect(state.phase).toBe('crashed');
+
+    run(state, CRASH_CHOSEN.resetDelay, {}, pond);
+    expect(state).toMatchObject({ phase: 'motorsOff', inWater: false, x: 0, z: 0, y: 0 });
+    expect(state.onGround).toBe(true);
+  });
+
+  it('comes to lie on the bed where the water is not deep', () => {
+    const state = createFlyingState(0.3, { x: 12 });
+    runUntilIn(pond, state, { throttle: -1 }, (now) => now.inWater);
+
+    run(state, 2, {}, pond);
+
+    expect(state.y).toBe(-0.5);
+    expect(state.vy).toBe(0);
+    expect(state.inWater).toBe(true);
+  });
+
+  it('takes an aircraft that falls into it with the motors cut', () => {
+    const state = overThePond(15);
+    state.phase = 'motorsOff';
+
+    runUntilIn(pond, state, {}, (now) => now.inWater);
+
+    expect(state).toMatchObject({ phase: 'crashed', inWater: true });
+    expect(state.vy).toBe(0); // the water stops the fall
+  });
+
+  it('is ground like any other where it is only a film on the shore', () => {
+    // 10 cm past the shore the water is 2.5 cm deep: too thin to reach the aircraft.
+    const state = createFlyingState(1, { x: shoreX + 0.1 });
+
+    run(state, 0.1, { press: ['takeoffLand'] }, pond);
+    runUntilIn(pond, state, {}, (now) => now.phase === 'motorsOff');
+
+    expect(state).toMatchObject({ phase: 'motorsOff', onGround: true, inWater: false });
+  });
+
+  it('rises and falls with the waves: a wave can reach an aircraft the still water would not', () => {
+    const swell: FlightWorld = {
+      heightAt: () => -5,
+      waterAt: (_x, _z, time) => 0.5 * Math.sin(time),
+      spawn: { x: 0, z: 0, heading: 0 },
+    };
+    const state = createFlyingState(0.3);
+    state.groundY = -5;
+    const controls = frame();
+    let touchedAt = -1;
+    for (let i = 0; i < 4 * SIM_HZ && touchedAt < 0; i++) {
+      const time = (i + 1) * SIM_DT;
+      stepDrone(state, controls, SIM_DT, undefined, swell, time);
+      if (state.inWater) {
+        touchedAt = time;
+      }
+    }
+
+    // Hovering 0.3 m over the still level: the wave is that high after asin(0.6) seconds.
+    expect(touchedAt).toBeCloseTo(Math.asin(0.6), 1);
+  });
+
+  it('does not exist in a world that has none', () => {
+    const state = createFlyingState(2);
+
+    run(state, 0.1, { press: ['takeoffLand'] });
+    runUntil(state, {}, (now) => now.phase === 'motorsOff');
+
+    expect(state.inWater).toBe(false);
+  });
+});
+
+/** Like `runUntil`, in a world of the test's choosing. */
+function runUntilIn(
+  in_: FlightWorld,
+  state: DroneState,
+  input: Input,
+  done: (state: DroneState) => boolean,
+): number {
+  const controls = frame(input);
+  for (let i = 0; i < 120 * SIM_HZ; i++) {
+    if (done(state)) {
+      return i * SIM_DT;
+    }
+    stepDrone(state, controls, SIM_DT, undefined, in_);
+  }
+  throw new Error('did not happen within two minutes');
+}
