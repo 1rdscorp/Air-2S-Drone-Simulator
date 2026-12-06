@@ -49,10 +49,14 @@ export class Simulation {
     this.options = { ...DEFAULT_FLIGHT_OPTIONS, ...options };
   }
 
-  /** Advance by one fixed step of `dt` seconds, flying with the given controls. */
-  step(dt: number, controls: ControlFrame): void {
+  /**
+   * Advance by one fixed step of `dt` seconds, flying with the given controls.
+   * @param time simulated time at the end of the step, in seconds. Water moves with it;
+   *   a world without water does not need it.
+   */
+  step(dt: number, controls: ControlFrame, time = 0): void {
     copyDroneState(this.previous, this.current);
-    stepDrone(this.current, controls, dt, this.options, this.flightWorld);
+    stepDrone(this.current, controls, dt, this.options, this.flightWorld, time);
     const backAtStart = this.previous.phase === 'crashed' && this.current.phase !== 'crashed';
     this.report(controls);
     if (backAtStart) {

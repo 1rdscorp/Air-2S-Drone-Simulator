@@ -34,6 +34,15 @@ describe('flightStatusText', () => {
     expect(flightStatusText('motorsOff', true, 'N', 'Start')).toContain('press Start to');
   });
 
+  it('says so when the aircraft is in the water', () => {
+    expect(flightStatusText('crashed', true, 'N', 'T')).toBe(
+      'Crashed · back at the start in a moment',
+    );
+    expect(flightStatusText('crashed', false, 'N', 'T', true)).toBe(
+      'In the water · back at the start in a moment',
+    );
+  });
+
   it('has a text for every phase', () => {
     for (const phase of FLIGHT_PHASES) {
       expect(flightStatusText(phase, phase !== 'flying', 'N', 'T').length).toBeGreaterThan(5);

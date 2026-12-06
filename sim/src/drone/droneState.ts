@@ -104,8 +104,10 @@ export interface DroneState {
   homeY: number;
   /** Flight time: seconds the motors have been running since they were last started. */
   flightSeconds: number;
-  /** Seconds a crashed aircraft has been lying on the ground. */
+  /** Seconds a crashed aircraft has been lying on the ground, or sinking in the water. */
   crashSeconds: number;
+  /** The aircraft went into the water: the flight is over and it sinks. Only with phase `crashed`. */
+  inWater: boolean;
 }
 
 /** The part of the state that is needed to draw the aircraft. */
@@ -171,6 +173,7 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     homeY: ground,
     flightSeconds: 0,
     crashSeconds: 0,
+    inWater: false,
   };
 }
 

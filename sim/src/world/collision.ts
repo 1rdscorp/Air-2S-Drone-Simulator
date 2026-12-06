@@ -46,6 +46,13 @@ export interface Spawn {
 /** What the flight model needs from the world. */
 export interface FlightWorld {
   heightAt(x: number, z: number): number;
+  /**
+   * Height of the water's surface over a spot at a moment, waves included, or null where
+   * there is no water. Left out by a world without water. The bed under the water is
+   * what `heightAt` gives there. An aircraft that touches water is lost.
+   * @param time simulated time in seconds
+   */
+  waterAt?(x: number, z: number, time: number): number | null;
   spawn: Spawn;
 }
 

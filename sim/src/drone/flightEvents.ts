@@ -19,6 +19,7 @@ import { type DroneState, motorsRunning } from './droneState';
  *   motorsCut         motors stopped in the air (emergency stop); the aircraft falls
  *   hitGround         a falling aircraft reached the ground gently enough to stay whole
  *   crashed           it hit the ground or an obstacle too hard
+ *   inWater           it touched water; the flight is over and it sinks
  *   backAtStart       after a crash, the aircraft was put back where the flight started
  *   modeChanged       the flight mode switch was moved; `mode` is the new mode
  *   controlLost       the controller is no longer connected
@@ -39,6 +40,7 @@ export const FLIGHT_EVENT_TYPES = [
   'motorsCut',
   'hitGround',
   'crashed',
+  'inWater',
   'backAtStart',
   'modeChanged',
   'controlLost',
@@ -63,6 +65,9 @@ export function phaseEvents(
   before: Readonly<DroneState>,
   after: Readonly<DroneState>,
 ): FlightEventType[] {
+  if (!before.inWater && after.inWater) {
+    return ['inWater'];
+  }
   if (before.phase === after.phase) {
     const fellToGround = after.phase === 'motorsOff' && !before.onGround && after.onGround;
     return fellToGround ? ['hitGround'] : [];

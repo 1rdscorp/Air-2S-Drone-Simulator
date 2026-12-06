@@ -102,36 +102,6 @@ test.describe('the mountains', () => {
     expect(back).toMatchObject({ phase: 'motorsOff', x: 0, z: 0 });
   });
 
-  test('the lake holds the aircraft up for now, at the level of the water', async ({ page }) => {
-    await openMountains(page);
-    const stats = (await world(page))?.stats;
-    const lake = {
-      x: Number(stats?.lakeX),
-      z: Number(stats?.lakeZ),
-      level: Number(stats?.lakeLevel),
-    };
-    await page.evaluate(() => window.__sim?.reset({ height: 60 }));
-
-    // Ahead lies the lake: fly until over its middle, then land.
-    let now = await state(page);
-    for (let t = 0; t < 120; t += 2) {
-      const left = Math.hypot(lake.x - (now?.x ?? 0), lake.z - (now?.z ?? 0));
-      if (left < 25) {
-        break;
-      }
-      now = await fly(page, 2, { pitch: Math.min(1, left / 80), mode: 'N' });
-    }
-    await fly(page, 4);
-    await fly(page, 0.1, { buttons: { takeoffLand: true } });
-    for (let t = 0; t < 120 && now?.phase !== 'motorsOff'; t += 4) {
-      now = await fly(page, 4);
-    }
-
-    expect(now).toMatchObject({ phase: 'motorsOff', onGround: true });
-    expect(Math.hypot(lake.x - (now?.x ?? 0), lake.z - (now?.z ?? 0))).toBeLessThan(60);
-    expect(now?.y).toBe(lake.level);
-  });
-
   test('another seed gives another valley', async ({ page }) => {
     await openMountains(page, '&seed=7');
     const seven = (await world(page))?.stats;

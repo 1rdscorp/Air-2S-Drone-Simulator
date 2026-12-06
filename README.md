@@ -56,8 +56,9 @@ marked "Not built yet".
 - **Mountains:** high ranges that rise some 800 m above their valleys, with snow on the
   heights, bare rock on the steep faces and conifer woods on the lower slopes. You start
   on a meadow with a landing pad, facing a lake. Trees are solid: fly into one and it is
-  a crash. The mountains too are different for every seed. The lake is plain, still water
-  for now and holds the aircraft up; real water comes with the next step.
+  a crash. The mountains too are different for every seed. The lake is real water: small
+  waves run across it, it mirrors the sky, glitters towards the sun, is clear at the shore
+  and dark blue where it is deep, with a line of foam along the edge.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -65,6 +66,10 @@ off. An ordinary landing is never a crash, because the last metres of a descent 
 down however far the stick is pushed; and a light bump or a slow slide along the ground
 only stops the aircraft. You can land on anything flat, and the height shown is always the
 height above the spot where the motors were started.
+
+**Water ends the flight.** You can fly as low over it as you dare, but the moment the
+aircraft touches it, however gently, the motors stop, it sinks, and the display says "In
+the water · flight over". Three seconds later it stands at the start again.
 
 There are three camera views; press **V** to change. The chase camera follows from behind,
 the drone camera shows what the aircraft's own camera sees, and the free camera can be

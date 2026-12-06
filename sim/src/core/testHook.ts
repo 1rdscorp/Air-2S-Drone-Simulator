@@ -75,6 +75,16 @@ export interface WorldSnapshot {
   stats: WorldStats;
 }
 
+/** The water's surface at one spot; see `SimHook.getWater`. */
+export interface WaterSample {
+  x: number;
+  z: number;
+  /** Height of the surface in metres, from the simulation's own numbers. */
+  level: number | null;
+  /** The same height from the graphics card. */
+  drawn: number | null;
+}
+
 /** Where the view is right now. */
 export interface CameraSnapshot {
   mode: CameraMode;
@@ -134,6 +144,12 @@ export interface SimHook {
   getDjiRc(): RcLinkStatus & { supported: boolean };
   /** The place being flown in. */
   getWorld(): WorldSnapshot;
+  /**
+   * The height of the water's surface at some spots right now, worked out twice: `level`
+   * as the aircraft meets it, `drawn` as the graphics card draws it. Null where there is
+   * no water. The two must agree.
+   */
+  getWater(points: { x: number; z: number }[]): WaterSample[];
   /** Loads another place and resolves once it is ready and drawn, with whether it worked. */
   setEnvironment(id: EnvId): Promise<boolean>;
 }

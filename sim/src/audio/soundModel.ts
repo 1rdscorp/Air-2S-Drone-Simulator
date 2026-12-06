@@ -279,6 +279,17 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
           { frequency: 311, start: 0.6, duration: 0.22, shape: 'square', level: 0.3 },
         ],
       };
+    case 'inWater':
+      // A splash as a tone: a quick rising plop, a dull sinking note, then the warning.
+      return {
+        name: 'inWater',
+        notes: [
+          { frequency: 240, slideTo: 720, start: 0, duration: 0.09, shape: 'sine', level: 0.7 },
+          { frequency: 160, slideTo: 55, start: 0.1, duration: 0.45, shape: 'sine', level: 0.6 },
+          { frequency: 440, start: 0.58, duration: 0.14, shape: 'square', level: 0.3 },
+          { frequency: 311, start: 0.75, duration: 0.2, shape: 'square', level: 0.3 },
+        ],
+      };
     case 'backAtStart':
       return melody('backAtStart', [523, 659], { level: 0.35 });
     case 'motorsCut':

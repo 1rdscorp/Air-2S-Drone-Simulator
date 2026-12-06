@@ -29,12 +29,14 @@ export function takeoffButtonName(sourceId: string, hasOwnButton = true): string
 /**
  * One line that tells the pilot what the aircraft is doing and what to do next.
  * @param button name of the take-off / landing button on the device in use
+ * @param inWater the aircraft went into the water
  */
 export function flightStatusText(
   phase: FlightPhase,
   onGround: boolean,
   mode: FlightMode,
   button: string,
+  inWater = false,
 ): string {
   switch (phase) {
     case 'motorsOff':
@@ -48,6 +50,8 @@ export function flightStatusText(
     case 'landing':
       return `Landing… · press ${button} to cancel`;
     case 'crashed':
-      return 'Crashed · back at the start in a moment';
+      return inWater
+        ? 'In the water · back at the start in a moment'
+        : 'Crashed · back at the start in a moment';
   }
 }

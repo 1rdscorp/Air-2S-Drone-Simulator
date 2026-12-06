@@ -33,7 +33,8 @@ describe('flightMessage', () => {
       (type) => flightMessage({ type }).kind === 'warning',
     );
 
-    expect(warnings).toEqual(['motorsCut', 'hitGround', 'crashed', 'controlLost']);
+    expect(warnings).toEqual(['motorsCut', 'hitGround', 'crashed', 'inWater', 'controlLost']);
+    expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
   });
 
   it('lets a later message about the flight replace the earlier one', () => {
