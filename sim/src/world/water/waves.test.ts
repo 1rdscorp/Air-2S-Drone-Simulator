@@ -8,6 +8,7 @@ import {
   type Wave,
   waveHeight,
   type WaveRules,
+  waveSlope,
 } from './waves';
 
 const BREEZE: WaveRules = {
@@ -133,5 +134,28 @@ describe('makeWaves', () => {
   it('is the same for the same seed and different for another', () => {
     expect(makeWaves(1, BREEZE)).toEqual(waves);
     expect(makeWaves(2, BREEZE)).not.toEqual(waves);
+  });
+});
+
+describe('waveSlope', () => {
+  const waves = makeWaves(1, BREEZE);
+
+  it('is how fast the surface rises towards the east and towards the south', () => {
+    const step = 0.001;
+    for (const [x, z, time] of [
+      [0, 0, 0],
+      [12.5, -40, 3.3],
+      [-300, 77, 120],
+    ] as const) {
+      const slope = waveSlope(waves.shape, x, z, time);
+      const here = waveHeight(waves.shape, x, z, time);
+
+      expect(slope.x).toBeCloseTo((waveHeight(waves.shape, x + step, z, time) - here) / step, 3);
+      expect(slope.z).toBeCloseTo((waveHeight(waves.shape, x, z + step, time) - here) / step, 3);
+    }
+  });
+
+  it('is level where there are no waves', () => {
+    expect(waveSlope([], 5, 5, 1)).toEqual({ x: 0, z: 0 });
   });
 });

@@ -1,6 +1,7 @@
 import type { EnvId, EnvironmentInfo } from './environment';
 import { Hills } from './hills';
 import { Mountains } from './mountains';
+import { Ocean } from './ocean';
 import { TestField } from './testField';
 
 /**
@@ -26,12 +27,11 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
     summary: 'High peaks with snow, conifer woods, a lake in the valley.',
     create: () => new Mountains(),
   },
-  // TODO(step-14)
   {
     id: 'ocean',
     name: 'Ocean',
-    summary: 'Open sea with islands, a lighthouse and a ship.',
-    create: null,
+    summary: 'Open sea with islands, a lighthouse, a ship at anchor and buoys.',
+    create: () => new Ocean(),
   },
   // TODO(step-15)
   {

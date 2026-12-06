@@ -117,15 +117,19 @@ export class Simulation {
   /**
    * Puts the aircraft back at the start of the world: on the ground with the motors off.
    * @param height if given, start hovering this many metres above the start instead
+   * @param spot if given, another spot than the start of the world; for tests that need
+   *   the aircraft somewhere far off
    */
-  reset(height?: number): void {
+  reset(height?: number, spot?: { x: number; z: number }): void {
     const { spawn } = this.flightWorld;
-    const place = {
-      x: spawn.x,
-      z: spawn.z,
-      heading: spawn.heading,
-      ground: this.flightWorld.heightAt(spawn.x, spawn.z),
-    };
+    const x = spot?.x ?? spawn.x;
+    const z = spot?.z ?? spawn.z;
+    let ground = this.flightWorld.heightAt(x, z);
+    if (height !== undefined) {
+      // Over water, "above the ground" is above the water: its bed may be far below.
+      ground = Math.max(ground, this.flightWorld.waterAt?.(x, z, 0) ?? -Infinity);
+    }
+    const place = { x, z, heading: spawn.heading, ground };
     const start = height === undefined ? createDroneState(place) : createFlyingState(height, place);
     copyDroneState(this.current, start);
     copyDroneState(this.previous, start);

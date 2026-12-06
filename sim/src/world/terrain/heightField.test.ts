@@ -299,3 +299,36 @@ describe('a basin for a lake', () => {
     }
   });
 });
+
+describe('a mound', () => {
+  const flatBed: TerrainShape = { ...SHAPE, amplitude: 0, baseHeight: -50, flats: [] };
+  const island = { x: 300, z: -200, radius: 400, height: 80 };
+  const field = createHeightField({ ...flatBed, mounds: [island] });
+
+  it('raises the land by its height at its middle and by nothing at its edge', () => {
+    expect(field.sample(300, -200)).toBeCloseTo(30, 9);
+    expect(field.sample(300 + 400, -200)).toBeCloseTo(-50, 9);
+    expect(field.sample(300, -200 - 399.9)).toBeCloseTo(-50, 3);
+    expect(field.sample(2000, 2000)).toBe(-50);
+  });
+
+  it('is a smooth dome: lower the further out, and level where it ends', () => {
+    let last = Infinity;
+    for (let distance = 0; distance <= 400; distance += 20) {
+      const height = field.sample(300 + distance, -200);
+      expect(height).toBeLessThanOrEqual(last);
+      last = height;
+    }
+    const nearEdge = field.sample(300 + 395, -200) - field.sample(300 + 400, -200);
+    expect(nearEdge).toBeLessThan(0.1);
+  });
+
+  it('keeps the humps of the land under it', () => {
+    const bumpy = createHeightField({ ...SHAPE, flats: [] });
+    const raised = createHeightField({ ...SHAPE, flats: [], mounds: [island] });
+
+    expect(raised.sample(300, -200) - bumpy.sample(300, -200)).toBeCloseTo(80, 9);
+    expect(raised.sample(500, -200) - bumpy.sample(500, -200)).toBeCloseTo(80 * 0.75 * 0.75, 9);
+    expect(raised.sample(900, 900)).toBe(bumpy.sample(900, 900));
+  });
+});

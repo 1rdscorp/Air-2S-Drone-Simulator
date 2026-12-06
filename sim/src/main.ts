@@ -267,8 +267,8 @@ function start(): void {
     loop.frame(0);
   };
 
-  const resetFlight = (height?: number): void => {
-    sim.reset(height);
+  const resetFlight = (height?: number, spot?: { x: number; z: number }): void => {
+    sim.reset(height, spot);
     toasts.clear();
     drawNow();
     overlay.refreshSoon();
@@ -299,7 +299,7 @@ function start(): void {
       camera.far = Math.max(MIN_VIEW_DISTANCE_M, environment.lighting.hazeEnd * 1.1);
       camera.updateProjectionMatrix();
       sim.setWorld({
-        heightAt: (x, z) => environment.heightAt(x, z),
+        heightAt: (x, z, time) => environment.heightAt(x, z, time),
         ...(environment.waterAt
           ? { waterAt: (x, z, time) => environment.waterAt?.(x, z, time) ?? null }
           : {}),
@@ -542,7 +542,12 @@ function start(): void {
       refreshStatus();
     },
     reset: (options) => {
-      resetFlight(options?.height);
+      resetFlight(
+        options?.height,
+        options?.x !== undefined && options.z !== undefined
+          ? { x: options.x, z: options.z }
+          : undefined,
+      );
     },
     setControls: (controls: ScriptedControls | null) => {
       scripted = controls

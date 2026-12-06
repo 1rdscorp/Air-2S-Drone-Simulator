@@ -133,6 +133,26 @@ describe('Simulation', () => {
     expect(sim.interpolate(0.5).y).toBe(120);
   });
 
+  it('can be put into a hover over another spot, above the land or the water there', () => {
+    const sim = new Simulation();
+    // A shore at x = 0: land 5 m high to the west, sea with its bed 30 m down to the east.
+    sim.setWorld({
+      heightAt: (x) => (x < 0 ? 5 : -30),
+      waterAt: (x) => (x < 0 ? null : 0.4),
+      spawn: { x: -50, z: 0, heading: 1 },
+    });
+
+    sim.reset(10, { x: 200, z: -70 });
+    expect(sim.snapshot()).toMatchObject({ x: 200, z: -70, y: 10.4, holdX: 200, holdZ: -70 });
+    expect(sim.snapshot().heading).toBe(1);
+
+    sim.reset(10, { x: -20, z: 3 });
+    expect(sim.snapshot()).toMatchObject({ x: -20, z: 3, y: 15 });
+
+    sim.reset();
+    expect(sim.snapshot()).toMatchObject({ x: -50, z: 0, y: 5, onGround: true });
+  });
+
   it('moves the camera gimbal with the dial, and blends it for drawing', () => {
     const sim = airborne();
     run(sim, 1, { ...HOVER, gimbal: -1 });

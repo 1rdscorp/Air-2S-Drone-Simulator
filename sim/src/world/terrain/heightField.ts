@@ -43,6 +43,20 @@ export function basinWaterRadius(basin: Basin): number {
   return basin.radius + basin.shore * 0.5;
 }
 
+/**
+ * Land raised in a smooth, round dome on top of whatever lies there: an island on a sea
+ * bed, or a hill of its own. The dome is highest at its centre and runs out level at
+ * `radius`; the humps and hollows of the landscape stay on it.
+ */
+export interface Mound {
+  x: number;
+  z: number;
+  /** Where the dome ends, in metres from its centre. */
+  radius: number;
+  /** How far the centre is raised, in metres. */
+  height: number;
+}
+
 /** Everything that decides the shape of a landscape. Plain data: it is sent to the worker as it is. */
 export interface TerrainShape {
   seed: number;
@@ -72,6 +86,8 @@ export interface TerrainShape {
    * hills are high.
    */
   valley?: { floor: number; softness: number };
+  /** Raised domes of land, such as islands. */
+  mounds?: readonly Mound[];
   /** Hollows for lakes. */
   basins?: readonly Basin[];
   /** Where something grows on the land; the tiles are tinted by it. See `cover.ts`. */
@@ -114,12 +130,29 @@ export function createHeightField(shape: TerrainShape): HeightField {
       }
     : raw;
 
-  const basins = shape.basins ?? [];
-  const natural =
-    basins.length === 0
+  const mounds = shape.mounds ?? [];
+  const raised =
+    mounds.length === 0
       ? hills
       : (x: number, z: number): number => {
           let height = hills(x, z);
+          for (const mound of mounds) {
+            const dx = x - mound.x;
+            const dz = z - mound.z;
+            const share = (dx * dx + dz * dz) / (mound.radius * mound.radius);
+            if (share < 1) {
+              height += mound.height * (1 - share) * (1 - share);
+            }
+          }
+          return height;
+        };
+
+  const basins = shape.basins ?? [];
+  const natural =
+    basins.length === 0
+      ? raised
+      : (x: number, z: number): number => {
+          let height = raised(x, z);
           for (const basin of basins) {
             const distance = Math.hypot(x - basin.x, z - basin.z);
             const reach = basin.radius + basin.shore;

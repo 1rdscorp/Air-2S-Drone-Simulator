@@ -86,7 +86,7 @@ Notes for headless and cloud sessions:
   setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
-  `pause()`, `resume()`, `step(n)`, `reset({ height? })`, `setControls({...} | null)`,
+  `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
   `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
@@ -100,6 +100,9 @@ Notes for headless and cloud sessions:
   `__sim.step(n)` and read `__sim.getState()`. See `sim/e2e/flight.spec.ts`.
 - `__sim.step(n)` redraws once per call, and a redraw is slow in the software renderer.
   Step many ticks in one call; never call `step(1)` in a long loop.
+- `reset({ height, x, z })` puts the aircraft into a hover over any spot of the place,
+  that high above the land or the water there; browser tests use it instead of flying
+  far (see `sim/e2e/ocean.spec.ts`).
 - `reset({ height })` puts the aircraft above the start of the place. The test field has
   obstacles: the cube is 14 m east and 26 m north, the platform 18 m east and 9 m north
   (`TEST_FIELD_OBSTACLES`). The four straight lines from the start (north, south, east,
@@ -183,6 +186,10 @@ Notes for headless and cloud sessions:
   below a spot, obstacles included (`sim/src/world/collision.ts`). So nothing can be flown
   under; a bridge or an arch needs more than this. `raycast` is for obstacle sensing
   (Step 27).
+- `heightAt(x, z, time)` takes the simulated time as an optional third number, for a
+  place in which something solid moves (the ship and the buoys of the Ocean). An aircraft
+  that stands on something is carried up and down with it. The cameras' ground
+  (`landAt`) has no time: they stay above land and waves, not above what floats.
 - Water is the one other thing the flight knows: `FlightWorld.waterAt(x, z, time)` is the
   height of its surface, or null where there is none. Under water, `heightAt` is the bed.
   See "Water".
@@ -242,8 +249,9 @@ Notes for headless and cloud sessions:
   when it is replaced), land casting shadows (Step 17), and a choice of detail by quality
   setting (Step 20, `DEFAULT_DETAIL`).
 - A shape can also have broad valley floors (`valley`), detail that keeps to the high
-  ground (`ridgeDetail`), hollows for lakes (`basins`) and a cover rule (`cover`). All are
-  optional; land without them is exactly as it was.
+  ground (`ridgeDetail`), raised domes of land (`mounds`, the islands of the Ocean),
+  hollows for lakes (`basins`) and a cover rule (`cover`). All are optional; land without
+  them is exactly as it was.
 - Ground cover (`terrain/cover.ts`) says where something grows: below a line, off steep
   ground, in patches, not in clearings or water. One rule serves two things that must
   agree: the tiles are tinted by it (a `cover` value per point, the look's `cover`
@@ -267,7 +275,30 @@ Notes for headless and cloud sessions:
   `landAt`, which the cameras stay above, is the water where the land lies under it. Rays
   (`raycast`) see the land, not yet trees or water (`TODO(step-27)`).
 - Without a graphics card the mountains are drawn at about one and a half pictures a
-  second. Their browser tests step in long steps and have time limits of minutes.
+  second. Their browser tests step in long steps and have time limits of minutes. The
+  ocean is drawn at two to four pictures a second there.
+
+## Ocean
+
+- `oceanLand.ts` is the place as plain numbers. The sea bed lies about 50 m down and never
+  surfaces by itself; every island is a `Mound` raised from it, so each seed has a home
+  island, a rock for the lighthouse and six more. It also places the start (at 0, 0,
+  facing out to sea), the ship, the five buoys, the direction of the swell, and the
+  square in which the sea's depth is measured. Its tests go through several seeds.
+- `seaMarks.ts` is the lighthouse, the ship and the buoys as plain numbers: their sizes
+  (`LIGHTHOUSE`, `SHIP`, `BUOY`), how ship and buoys ride the swell (`shipPose`,
+  `buoyPose`) and what is solid over a spot at a moment (`topAt`). `seaMarksView.ts`
+  draws them from the same numbers. Change a size in `seaMarks.ts` only; a test compares
+  the drawn ship with the solid one.
+- Ship and lighthouse are measured in their own frame: `x` ahead (towards the bow, or the
+  way the door faces), `z` to the right, heights above the waterline or the ground.
+- `ocean.ts` is the place: terrain, sea, sea marks, woods, landing pad. `stats` gives
+  `shipX` / `shipZ` (the ship's landing mark), `lighthouseX` / `Z` / `Ground` and
+  `buoyX` / `buoyZ` (the first buoy) for tests.
+- The sea is `Water` without `bounds`, with `depthArea` and `bed`: its depth map covers
+  the 6 km square that holds every island. An island outside that square would have no
+  shallows and no foam. Waves do not change near a shore (`TODO(step-15)`).
+- The lighthouse's lamp and beam and the buoys' lights are Step 18.
 
 ## Water
 
@@ -282,12 +313,13 @@ Notes for headless and cloud sessions:
   `sim/e2e/water.spec.ts` compares them on the real graphics card (`__sim.getWater`), and
   that comparison is the step's own goal.
 - `Water` (`water.ts`) is a stretch of water: a lake with a rim (`bounds`) or water without
-  an end. It answers `heightAt(x, z, time)` and draws the same surface: rings of points
+  an end (the sea, whose depth is measured over `depthArea`). It answers `heightAt(x, z, time)` and draws the same surface: rings of points
   round the viewer (`surfaceGrid.ts`), lifted by the waves on the graphics card. Far from
   the viewer short waves are left out of the shape and counted as roughness of the light.
   It frees everything in `dispose()`, the probe included.
 - The look is in `waterMaterial.ts`: sky mirrored by angle, the sun's glitter, colour and
-  clearness by depth, foam in the shallows, the haze of the place. Depth comes from a
+  clearness by depth, foam in the shallows, whitecaps on high crests where the look asks
+  for them (`whitecaps`), the haze of the place. Depth comes from a
   texture measured once from the bed (`bakeDepthMap`). It takes its sky colour and sun
   from the place's `LightingProfile` and `SUN_OFFSET` (`TODO(step-17)`).
 - Everything on the water moves with simulated time (`FrameState.simTime`), never with real
@@ -301,7 +333,7 @@ Notes for headless and cloud sessions:
   `createFlyingState(height, { x })`): a state copied to another spot still holds its old
   position and flies back to it.
 - Not there yet: the real scenery mirrored in the water, a splash, the aircraft's shadow
-  on the water, whitecaps (Step 14), waves running up a beach (Step 15).
+  on the water, waves running up a beach (Step 15).
 
 ## Sound
 

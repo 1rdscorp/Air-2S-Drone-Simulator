@@ -4,10 +4,10 @@ A 3D drone flight simulator for the browser, flown with a real DJI Smart Control
 Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
 
 The project is built in small numbered steps. So far the aircraft can be flown over a
-test field with a landing pad and obstacles, over endless rolling hills and among high
-mountains, with the keyboard, a gamepad or a flight stick, with three camera views, a
-flight display and sound. The other places to fly and the controller link come in later
-steps.
+test field with a landing pad and obstacles, over endless rolling hills, among high
+mountains and over an open sea with islands, with the keyboard, a gamepad or a flight
+stick, with three camera views, a flight display and sound. The other places to fly and
+the controller link come in later steps.
 
 ## Try it online
 
@@ -59,6 +59,14 @@ marked "Not built yet".
   a crash. The mountains too are different for every seed. The lake is real water: small
   waves run across it, it mirrors the sky, glitters towards the sun, is clear at the shore
   and dark blue where it is deep, with a line of foam along the edge.
+- **Ocean:** open sea with a long swell and white horses, and a handful of islands with
+  sandy beaches and woods. You start on a landing pad on the home island, looking out to
+  sea. In front of you a ship lies at anchor, buoys mark the way out, and a lighthouse
+  stands on a rock of its own; further off are more islands, and the horizon is lost in
+  haze. The ship and the buoys ride the swell. All of it is solid: you can land on the
+  ship's hatch cover, which has a landing mark and rises and falls under you, and flying
+  into the lighthouse, the ship's side or a buoy is a crash. The sea is different for
+  every seed.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -208,9 +216,9 @@ then says "Flight stick found".
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
-there too: `?env=test`, `?env=hills` or `?env=mountains` (later also `ocean`, `beach`,
-`city`). In the hills and the mountains the debug overlay also says how many tiles of
-land are drawn and whether more are on their way.
+there too: `?env=test`, `?env=hills`, `?env=mountains` or `?env=ocean` (later also
+`beach`, `city`). In the hills, the mountains and the ocean the debug overlay also says
+how many tiles of land are drawn and whether more are on their way.
 
 ## Controller check
 

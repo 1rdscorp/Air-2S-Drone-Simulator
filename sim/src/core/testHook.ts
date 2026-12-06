@@ -118,9 +118,11 @@ export interface SimHook {
   step(count?: number): void;
   /**
    * Puts the aircraft back at the start: on the ground with the motors off.
-   * With `height`, it starts hovering at that many metres instead.
+   * With `height`, it starts hovering at that many metres instead. With `x` and `z` as
+   * well, it hovers over that spot of the place, that high above the land or the water
+   * there, and the spot is where it holds its position.
    */
-  reset(options?: { height?: number }): void;
+  reset(options?: { height?: number; x?: number; z?: number }): void;
   /**
    * Flies with these stick positions instead of the pilot's, until called with `null`.
    * Values go straight to the flight controller: no stick mode, deadzone or expo.

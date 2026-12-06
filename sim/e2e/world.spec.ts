@@ -65,10 +65,10 @@ test.describe('the place to fly', () => {
   test('a place that is not built yet is answered with the test field and a note', async ({
     page,
   }) => {
-    await open(page, '?env=ocean&paused=1');
+    await open(page, '?env=beach&paused=1');
 
     expect((await world(page))?.id).toBe('test');
-    await expect(toasts(page)).toHaveText(['Ocean is not built yet · this is the Test Field']);
+    await expect(toasts(page)).toHaveText(['Beach is not built yet · this is the Test Field']);
   });
 
   test('loading the place again and again leaves nothing behind on the graphics card', async ({
@@ -161,7 +161,8 @@ test.describe('the list of places', () => {
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
     await expect(row(page, 'hills')).toBeEnabled();
     await expect(row(page, 'mountains')).toBeEnabled();
-    for (const id of ['ocean', 'beach', 'city']) {
+    await expect(row(page, 'ocean')).toBeEnabled();
+    for (const id of ['beach', 'city']) {
       await expect(row(page, id)).toBeDisabled();
       await expect(row(page, id)).toContainText('Not built yet');
     }
@@ -190,11 +191,13 @@ test.describe('the list of places', () => {
     await expect(row(page, 'hills')).toHaveClass(/is-highlighted/);
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'mountains')).toHaveClass(/is-highlighted/);
-    // The three below are not built: down goes round to the top again.
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'ocean')).toHaveClass(/is-highlighted/);
+    // The two below are not built: down goes round to the top again.
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'test')).toHaveClass(/is-highlighted/);
     await page.keyboard.press('ArrowUp');
-    await expect(row(page, 'mountains')).toHaveClass(/is-highlighted/);
+    await expect(row(page, 'ocean')).toHaveClass(/is-highlighted/);
   });
 
   test('Enter, a number or a click chooses a place and loads it', async ({ page }) => {
@@ -230,7 +233,7 @@ test.describe('the list of places', () => {
     await open(page);
     await page.keyboard.press('KeyE');
 
-    await page.keyboard.press('Digit4');
+    await page.keyboard.press('Digit5');
 
     await expect(menu(page)).toBeVisible();
     expect((await world(page))?.id).toBe('test');
@@ -248,6 +251,30 @@ test.describe('the list of places', () => {
       expect(mountains).toMatchObject({ id: 'mountains', status: 'ready' });
       expect(mountains?.memory.geometries).toBeGreaterThan((before?.geometries ?? 0) + 30);
       expect(mountains?.stats.trees).toBeGreaterThan(3000);
+
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('test'))).toBe(true);
+      expect((await world(page))?.memory, `after trip ${trip}`).toEqual(before);
+    }
+  });
+
+  test('going to the ocean and back, three times, leaves nothing behind', async ({ page }) => {
+    test.setTimeout(300_000); // islands, the sea, a ship and trees, drawn without a graphics card
+    await open(page, '?paused=1');
+    await fly(page, 0.2, { buttons: { takeoffLand: true } });
+    const before = (await world(page))?.memory;
+
+    for (let trip = 1; trip <= 3; trip++) {
+      expect(await page.evaluate(() => window.__sim?.setEnvironment('ocean'))).toBe(true);
+      const ocean = await world(page);
+      expect(ocean).toMatchObject({ id: 'ocean', status: 'ready' });
+      expect(ocean?.memory.geometries).toBeGreaterThan((before?.geometries ?? 0) + 60);
+      // The sea's depth and grain, on top of what the land needs.
+      expect(ocean?.memory.textures).toBeGreaterThan((before?.textures ?? 0) + 2);
+      expect(ocean?.stats.buoys).toBe(5);
+      // Asking the graphics card for a wave makes one more thing that has to go again.
+      const ship = { x: Number(ocean?.stats.shipX) + 80, z: Number(ocean?.stats.shipZ) };
+      const wave = await page.evaluate((spot) => window.__sim?.getWater([spot]), ship);
+      expect(wave?.[0]?.drawn).not.toBeNull();
 
       expect(await page.evaluate(() => window.__sim?.setEnvironment('test'))).toBe(true);
       expect((await world(page))?.memory, `after trip ${trip}`).toEqual(before);
