@@ -21,6 +21,7 @@ const INFO: DebugInfo = {
   inputSource: 'Keyboard',
   camera: 'Chase camera',
   world: { name: 'Test Field', stats: {} },
+  sky: { clock: '10:00', sunElevationDeg: 57.5, timeSpeed: 0 },
   djiRc: null,
   drone: {
     phase: 'flying',
@@ -79,16 +80,24 @@ describe('formatDebugText', () => {
 
   it('shows the address settings, with a dash for the ones not given', () => {
     const withDefaults = formatDebugText(INFO);
-    expect(withDefaults).toMatch(/Time of day\s+–/);
+    expect(withDefaults).toMatch(/Quality\s+–/);
     expect(withDefaults).toMatch(/Seed\s+1/);
 
     const withValues = formatDebugText({
       ...INFO,
-      params: { ...DEFAULT_PARAMS, env: 'city', timeOfDay: 21.5, seed: 7, quality: 'low' },
+      params: { ...DEFAULT_PARAMS, env: 'city', seed: 7, quality: 'low' },
     });
-    expect(withValues).toMatch(/Time of day\s+21\.5 h/);
     expect(withValues).toMatch(/Seed\s+7/);
     expect(withValues).toMatch(/Quality\s+low/);
+  });
+
+  it('shows the time of day, where the sun stands and how fast the time passes', () => {
+    expect(formatDebugText(INFO)).toMatch(/Time of day\s+10:00 · sun 58° up\n/);
+    const evening = formatDebugText({
+      ...INFO,
+      sky: { clock: '20:18', sunElevationDeg: -5, timeSpeed: 600 },
+    });
+    expect(evening).toMatch(/Time of day\s+20:18 · sun 5° down · passing 600×\n/);
   });
 
   it('lines the values up in one column', () => {

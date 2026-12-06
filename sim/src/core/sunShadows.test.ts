@@ -1,10 +1,12 @@
-import { DirectionalLight, Scene, ShaderChunk } from 'three';
+import { DirectionalLight, Mesh, PerspectiveCamera, Scene, ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../world/collision';
 import {
   aircraftShadowSpot,
   cascadeBox,
   CASCADES,
+  castsFarShadow,
+  FAR_SHADOW_LAYER,
   installSunCascades,
   LONGEST_BEAM_M,
   type ShadowAim,
@@ -62,6 +64,11 @@ describe('CASCADES', () => {
     expect(CASCADES[0]?.every).toBe(1);
     expect(CASCADES[1]?.every).toBe(1);
     expect(CASCADES[CASCADES.length - 1]?.every).toBeGreaterThan(1);
+  });
+
+  it('draw only big things into the widest map', () => {
+    expect(CASCADES[CASCADES.length - 1]?.bigOnly).toBe(true);
+    expect(CASCADES.slice(0, -1).some((cascade) => cascade.bigOnly)).toBe(false);
   });
 
   it('are sharp enough for the aircraft: a pixel of the first map is under a centimetre', () => {
@@ -307,6 +314,26 @@ describe('SunShadows', () => {
     });
   });
 
+  it('lets the widest map see only what is marked as big', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    const tree = new Mesh();
+    const hill = new Mesh();
+    castsFarShadow(hill);
+    // The renderer takes the layers of a shadow camera once it has one beyond the first.
+    const usesOwnLayers = (light: DirectionalLight): boolean =>
+      (light.shadow.camera.layers.mask & 0xfffffffe) !== 0;
+    const wide = sun.lights[sun.lights.length - 1] as DirectionalLight;
+    expect(usesOwnLayers(wide)).toBe(true);
+    expect(hill.layers.test(wide.shadow.camera.layers)).toBe(true);
+    expect(tree.layers.test(wide.shadow.camera.layers)).toBe(false);
+    for (const near of sun.lights.slice(0, -1)) {
+      expect(usesOwnLayers(near)).toBe(false);
+    }
+    // To the view itself, a hill is still what it was.
+    expect(hill.layers.test(new PerspectiveCamera().layers)).toBe(true);
+    expect(FAR_SHADOW_LAYER).toBeGreaterThan(0);
+  });
+
   it('gives all its lights the same colour and strength', () => {
     const sun = new SunShadows(new Scene(), 64);
     sun.setLight([1, 0.5, 0.25], 1.7);
@@ -316,22 +343,20 @@ describe('SunShadows', () => {
     }
   });
 
-  it('draws every map for the first picture, then the far ones only when it is their turn', () => {
-    const sun = new SunShadows(new Scene(), 64);
-    const drawn = (): boolean[] =>
-      sun.lights.map((light) => {
-        const was = light.shadow.needsUpdate;
-        light.shadow.needsUpdate = false; // as the renderer does once it has drawn the map
-        return was;
-      });
-    sun.aim(aimWith());
-    expect(drawn()).toEqual(CASCADES.map(() => true));
+  /** Which maps would be drawn for the next picture; clears the marks as the renderer does. */
+  const drawnBy = (sun: SunShadows): boolean[] =>
+    sun.lights.map((light) => {
+      const was = light.shadow.needsUpdate;
+      light.shadow.needsUpdate = false;
+      return was;
+    });
 
+  /** Aims for `pictures` pictures and counts how often each map is drawn. */
+  function count(sun: SunShadows, pictures: number, aimOf: (picture: number) => ShadowAim) {
     const counts = CASCADES.map(() => 0);
-    const pictures = 120;
     for (let picture = 0; picture < pictures; picture++) {
-      sun.aim(aimWith());
-      const now = drawn();
+      sun.aim(aimOf(picture));
+      const now = drawnBy(sun);
       now.forEach((yes, index) => {
         counts[index] = (counts[index] ?? 0) + (yes ? 1 : 0);
       });
@@ -340,8 +365,83 @@ describe('SunShadows', () => {
         now.filter((yes, index) => yes && (CASCADES[index]?.every ?? 1) > 1).length,
       ).toBeLessThan(2);
     }
+    return counts;
+  }
+
+  it('draws every map for the first picture', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    expect(drawnBy(sun)).toEqual(CASCADES.map(() => true));
+  });
+
+  it('draws the near maps for every picture, the far ones rarely while nothing moves', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    drawnBy(sun);
+    const pictures = 720;
+    const counts = count(sun, pictures, () => aimWith());
+    CASCADES.forEach((cascade, index) => {
+      if (cascade.every === 1) {
+        expect(counts[index]).toBe(pictures);
+      } else {
+        // Now and then all the same: land and trees may have arrived since.
+        const atLatest = cascade.atLatest ?? cascade.every;
+        expect(counts[index]).toBeGreaterThanOrEqual(
+          Math.floor(pictures / (atLatest + cascade.every)),
+        );
+        expect(counts[index]).toBeLessThanOrEqual(Math.ceil(pictures / atLatest));
+      }
+    });
+  });
+
+  it('draws a far map again once the view has moved a good way, but not for every picture', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    drawnBy(sun);
+    // Flying north at 20 m/s, 60 pictures a second, for a minute.
+    const pictures = 3600;
+    const counts = count(sun, pictures, (picture) =>
+      aimWith({
+        camera: { x: 0, y: 30, z: -picture / 3 },
+        aircraft: { x: 0, y: 28, z: -picture / 3 - 6 },
+      }),
+    );
+    CASCADES.forEach((cascade, index) => {
+      if (cascade.every > 1) {
+        // 1200 m flown: at least as often as the map's slack is used up ...
+        expect(counts[index]).toBeGreaterThanOrEqual(Math.floor(1200 / (cascade.half * 0.12)) - 1);
+        // ... and far less often than its turn comes.
+        expect(counts[index]).toBeLessThan(pictures / cascade.every / 2);
+      }
+    });
+  });
+
+  it('draws the far maps at every turn while the sun moves', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    drawnBy(sun);
+    const pictures = 120;
+    // An hour of the day for every second: a quarter of a degree a picture.
+    const counts = count(sun, pictures, (picture) =>
+      aimWith({ sunDirection: sunAt(40, 100 + picture * 0.25) }),
+    );
     CASCADES.forEach((cascade, index) => {
       expect(counts[index]).toBe(pictures / cascade.every);
+    });
+  });
+
+  it('keeps a far map through a sun that all but stands still', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith({ sunDirection: sunAt(40, 100) }));
+    drawnBy(sun);
+    // Real time: a degree in four minutes, 0.00007 degrees a picture.
+    const counts = count(sun, 60, (picture) =>
+      aimWith({ sunDirection: sunAt(40, 100 + picture * 0.00007) }),
+    );
+    CASCADES.forEach((cascade, index) => {
+      if (cascade.every > 1) {
+        expect(counts[index]).toBe(0);
+      }
     });
   });
 

@@ -287,6 +287,11 @@ function start(): void {
       inputSource: scripted ? 'Test script' : input.activeSource.label,
       camera: CAMERA_MODE_NAMES[cameraRig.mode],
       world: { name: worlds.current?.name ?? null, stats: worlds.current?.stats?.() ?? {} },
+      sky: {
+        clock: formatClock(clock.hour),
+        sunElevationDeg: light.sunElevationDeg,
+        timeSpeed: clock.speed,
+      },
       djiRc: rcLinkInUse() ? djiRcDebugText(rcLink.status(performance.now())) : null,
       drone: {
         phase: state.phase,

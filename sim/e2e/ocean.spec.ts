@@ -74,7 +74,7 @@ async function ahead(page: Page, metres: number): Promise<{ x: number; z: number
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -191,10 +191,23 @@ test.describe('ocean', () => {
     await fly(page, 0.5);
 
     await settled(page);
-    const stats = await page.evaluate(() => window.__sim?.getStats());
     // The frame budget, as far as it can be checked without a graphics card: what is drawn.
-    expect(stats?.triangles).toBeLessThan(450_000);
-    expect(stats?.drawCalls).toBeLessThan(300);
+    // First the view by itself: at night no shadow map is drawn.
+    const view = await page.evaluate(() => {
+      window.__sim?.setTime('night');
+      return window.__sim?.getStats();
+    });
+    expect(view?.triangles).toBeLessThan(450_000);
+    expect(view?.drawCalls).toBeLessThan(300);
+    // Then the costliest picture there is: the morning again, with all four shadow maps
+    // drawn for it. An ordinary picture draws the two small ones only.
+    const stats = await page.evaluate(() => {
+      window.__sim?.setTime(10);
+      return window.__sim?.getStats();
+    });
+    expect(stats?.triangles).toBeGreaterThan(view?.triangles ?? 0);
+    expect(stats?.triangles).toBeLessThan(2_200_000);
+    expect(stats?.drawCalls).toBeLessThan(1000);
     await hideOverlays(page);
     await expect(page).toHaveScreenshot('ocean-from-high-up.png', PICTURE);
   });

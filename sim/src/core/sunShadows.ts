@@ -1,4 +1,4 @@
-import { DirectionalLight, type Scene, ShaderChunk } from 'three';
+import { DirectionalLight, type Object3D, type Scene, ShaderChunk } from 'three';
 import type { Rgb } from '../sky/skyModel';
 import type { Vec3 } from '../world/collision';
 
@@ -20,22 +20,47 @@ export interface Cascade {
   half: number;
   /** What the square is centred on: the spot where the aircraft's shadow falls, or what is in view. */
   follows: 'aircraft' | 'view';
-  /** The map is drawn again every so many pictures; in between it is used as it is. */
+  /**
+   * The map is drawn again at most every so many pictures, and then only if there is a
+   * reason: the view or the sun has moved. In between it is used as it is.
+   */
   every: number;
+  /** Without a reason it is still drawn again after this many pictures, for land and trees that have arrived since. */
+  atLatest?: number;
+  /** Only what is marked as big (`castsFarShadow`) is drawn into the map. */
+  bigOnly?: boolean;
+}
+
+/**
+ * The layer of the things that are drawn into the widest shadow map: land, buildings,
+ * towers. A pixel of that map is metres wide, so a tree or an umbrella would be lost in
+ * it anyway, and drawing thousands of them into it costs a great deal.
+ */
+export const FAR_SHADOW_LAYER = 1;
+
+/** Marks something big enough to shade land kilometres away. It must cast shadows as well. */
+export function castsFarShadow(object: Object3D): void {
+  object.layers.enable(FAR_SHADOW_LAYER);
 }
 
 /**
  * The shadow maps, sharpest first. With maps of 2048 pixels a pixel of them is 8 mm,
  * 9 cm, 62 cm and 3.5 m wide: the aircraft's own shadow, trees and railings, buildings,
- * and mountains. The two widest are drawn again only now and then, turn and turn about.
+ * and mountains. The two widest hold a great deal of land and are costly to draw, so
+ * they are drawn again only when needed, and never both for the same picture.
  * TODO(step-20): fewer and smaller maps on a low quality setting.
  */
 export const CASCADES: readonly Cascade[] = [
   { half: 8, follows: 'aircraft', every: 1 },
   { half: 90, follows: 'view', every: 1 },
-  { half: 640, follows: 'view', every: 6 },
-  { half: 3600, follows: 'view', every: 12 },
+  { half: 640, follows: 'view', every: 6, atLatest: 90 },
+  { half: 3600, follows: 'view', every: 12, atLatest: 360, bigOnly: true },
 ];
+
+/** A wide map stays where it is until the view has moved this share of its half width. */
+const SLACK_SHARE = 0.12;
+/** ... or the sun by this much (one minus the cosine of a twentieth of a degree). */
+const SUN_MOVED = 4e-7;
 
 /** Width and height of every shadow map, in pixels. */
 export const SHADOW_MAP_PX = 2048;
@@ -263,6 +288,10 @@ export class SunShadows {
   private picture = 0;
   private everything = true;
   private strength = 1;
+  /** For every map: what it was last drawn for, and how many pictures ago. */
+  private readonly drawn: ({ target: Vec3; sun: Vec3; age: number } | null)[] = CASCADES.map(
+    () => null,
+  );
 
   constructor(scene: Scene, mapPx = SHADOW_MAP_PX) {
     installSunCascades();
@@ -280,6 +309,10 @@ export class SunShadows {
       // that it does not shade itself in stripes.
       shadow.normalBias = ((cascade.half * 2) / mapPx) * 1.5;
       shadow.bias = -0.00002;
+      if (cascade.bigOnly) {
+        // The renderer draws into a shadow map what is on the layers of the map's camera.
+        shadow.camera.layers.set(FAR_SHADOW_LAYER);
+      }
       // Drawn when `aim` says so, not by itself.
       shadow.autoUpdate = false;
       shadow.needsUpdate = false;
@@ -314,13 +347,32 @@ export class SunShadows {
       if (!light) {
         return;
       }
-      // The widest maps take turns, so that two are never drawn for the same picture.
-      const turn = (this.picture + index * 3) % cascade.every === 0;
-      if (!up || !(turn || this.everything)) {
+      if (!up) {
         return;
       }
-      // A map is only moved when it is drawn again: until then it shows where it was.
       const box = cascadeBox(cascade, aim, light.shadow.mapSize.x);
+      const last = this.drawn[index] ?? null;
+      if (last) {
+        last.age++;
+      }
+      if (!this.everything && last && cascade.every > 1) {
+        // The widest maps take turns, so that two are never drawn for the same picture.
+        const turn = (this.picture + index * 3) % cascade.every === 0;
+        const moved =
+          Math.hypot(
+            box.target.x - last.target.x,
+            box.target.y - last.target.y,
+            box.target.z - last.target.z,
+          ) >
+          cascade.half * SLACK_SHARE;
+        const sunMoved = 1 - dot(aim.sunDirection, last.sun) > SUN_MOVED;
+        const old = last.age >= (cascade.atLatest ?? cascade.every);
+        if (!turn || !(moved || sunMoved || old)) {
+          return;
+        }
+      }
+      this.drawn[index] = { target: box.target, sun: aim.sunDirection, age: 0 };
+      // A map is only moved when it is drawn again: until then it shows where it was.
       light.position.set(box.position.x, box.position.y, box.position.z);
       light.target.position.set(box.target.x, box.target.y, box.target.z);
       light.updateMatrixWorld();

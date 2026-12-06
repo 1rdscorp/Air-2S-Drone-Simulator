@@ -12,6 +12,7 @@ import {
   Shape,
   SphereGeometry,
 } from 'three';
+import { castsFarShadow } from '../core/sunShadows';
 import { landingMark } from './landingMark';
 import type { BuoyKind } from './oceanLand';
 import {
@@ -55,6 +56,8 @@ function part(geometry: BufferGeometry, material: MeshStandardMaterial, name: st
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
   mesh.castShadow = true;
+  // The lighthouse and the ship are seen from far off, and so are their shadows.
+  castsFarShadow(mesh);
   mesh.receiveShadow = true;
   return mesh;
 }
