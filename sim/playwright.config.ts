@@ -8,6 +8,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  // Twice the usual limit. Without a graphics card the sun's shadows make every picture
+  // slower, and the machines that test every push are about four times slower than a
+  // developer's: a test that runs in real time and takes 8 s here takes over 30 s there.
+  timeout: 60_000,
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'list',
   expect: {
     // Picture comparisons must be strict: the scene is mostly flat sky and ground, so even

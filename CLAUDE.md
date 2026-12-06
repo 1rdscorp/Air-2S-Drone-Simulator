@@ -116,9 +116,11 @@ Notes for headless and cloud sessions:
   west) are kept clear for 6 m to either side, so straight test flights hit nothing.
 - A test that flies low, comes down fast or cuts the motors now meets the crash rules:
   see "World" below.
-- Some browser tests run in real time (the flight stick setup). Everything more to draw
-  makes them slower in the software renderer, so they have a longer time limit; give a
-  new real-time test one too rather than a tight one.
+- Some browser tests run in real time (the flight stick setup, the keyboard tests of the
+  stick monitor). Everything more to draw makes them slower in the software renderer, and
+  GitHub's test machines are about four times slower than a cloud session. So every
+  browser test has 60 s (`playwright.config.ts`) and these have more; give a new
+  real-time test a long limit too rather than a tight one.
 - Flight keys and gamepad buttons are defined in `sim/src/input/keyboardSource.ts` and
   `gamepadSource.ts`. Keep the Controls tables in `README.md` in step with them, and keep
   new flight keys clear of the debug keys above.
