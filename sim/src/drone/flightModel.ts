@@ -79,7 +79,7 @@ export function stepDrone(
   const buttons = live ? controls.buttons : NO_BUTTONS;
 
   const before = { x: state.x, y: state.y, z: state.z };
-  const ground = world.heightAt(state.x, state.z);
+  const ground = world.heightAt(state.x, state.z, time);
 
   const phaseBefore = state.phase;
   updatePhase(state, sticks, buttons, dt, ground);
@@ -93,10 +93,10 @@ export function stepDrone(
     case 'motorsOff':
       if (!state.onGround) {
         fall(state, dt);
-        if (touches(state, before, world) !== 'nothing') {
+        if (touches(state, before, world, time) !== 'nothing') {
           // Whatever it meets on the way down ends the fall; a hard one is a crash.
           const hard = -state.vy > CRASH_CHOSEN.maxTouchdownSpeed;
-          comeToRest(state, before, world, hard ? 'crashed' : 'motorsOff');
+          comeToRest(state, before, world, time, hard ? 'crashed' : 'motorsOff');
         }
       }
       break;
@@ -116,14 +116,14 @@ export function stepDrone(
       );
       const centred = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
       flyPowered(state, centred, climb, dt, MODE_LIMITS.N, MODE_TUNING.N, ground);
-      landOrCrash(state, before, world, 'idle');
+      landOrCrash(state, before, world, time, 'idle');
       break;
     }
 
     case 'flying':
       flyPowered(state, sticks, null, dt, limits, tuning, ground);
       // Set down by hand: the motors keep running.
-      landOrCrash(state, before, world, 'idle');
+      landOrCrash(state, before, world, time, 'idle');
       break;
 
     case 'landing': {
@@ -131,26 +131,26 @@ export function stepDrone(
       const descent = gentleDescent(state.y - ground, FLIGHT_PROCEDURE.landingSpeed);
       flyPowered(state, sticks, -descent, dt, limits, tuning, ground);
       // An automatic landing ends with the motors stopped.
-      landOrCrash(state, before, world, 'motorsOff');
+      landOrCrash(state, before, world, time, 'motorsOff');
       break;
     }
 
     case 'crashed':
       if (state.inWater) {
-        sink(state, dt, world);
-        waitForNewStart(state, dt, world);
+        sink(state, dt, world, time);
+        waitForNewStart(state, dt, world, time);
       } else if (!state.onGround) {
         fall(state, dt);
-        if (touches(state, before, world) !== 'nothing') {
-          comeToRest(state, before, world, 'crashed');
+        if (touches(state, before, world, time) !== 'nothing') {
+          comeToRest(state, before, world, time, 'crashed');
         }
       } else {
-        waitForNewStart(state, dt, world);
+        waitForNewStart(state, dt, world, time);
       }
       break;
   }
 
-  const surface = world.heightAt(state.x, state.z);
+  const surface = world.heightAt(state.x, state.z, time);
   if (!state.inWater && world.waterAt) {
     const water = world.waterAt(state.x, state.z, time);
     // Water ends the flight wherever it is deep enough to reach into the aircraft.
@@ -158,14 +158,18 @@ export function stepDrone(
       goUnder(state);
     }
   }
+  if (state.onGround) {
+    // What it stands on may move: the deck of a ship rises and falls with the swell.
+    state.y = surface;
+  }
   state.groundY = surface;
 }
 
 /** A wreck stays where it is for a moment; then the aircraft is put back at the start. */
-function waitForNewStart(state: DroneState, dt: number, world: FlightWorld): void {
+function waitForNewStart(state: DroneState, dt: number, world: FlightWorld, time: number): void {
   state.crashSeconds += dt;
   if (state.crashSeconds >= CRASH_CHOSEN.resetDelay) {
-    backToStart(state, world);
+    backToStart(state, world, time);
   }
 }
 
@@ -186,8 +190,8 @@ function goUnder(state: DroneState): void {
 }
 
 /** One step of sinking: slowly down to the bed, tipping over on the way. */
-function sink(state: DroneState, dt: number, world: FlightWorld): void {
-  const bed = world.heightAt(state.x, state.z);
+function sink(state: DroneState, dt: number, world: FlightWorld, time: number): void {
+  const bed = world.heightAt(state.x, state.z, time);
   state.y = Math.max(state.y - CRASH_CHOSEN.sinkSpeed * dt, bed);
   state.vy = state.y > bed ? -CRASH_CHOSEN.sinkSpeed : 0;
   const tip = CRASH_CHOSEN.sinkTipRate * dt;
@@ -217,8 +221,9 @@ function touches(
   state: DroneState,
   before: { x: number; y: number; z: number },
   world: FlightWorld,
+  time: number,
 ): 'nothing' | 'surface' | 'wall' {
-  const surface = world.heightAt(state.x, state.z);
+  const surface = world.heightAt(state.x, state.z, time);
   if (state.y > surface) {
     return 'nothing';
   }
@@ -233,9 +238,10 @@ function landOrCrash(
   state: DroneState,
   before: { x: number; y: number; z: number },
   world: FlightWorld,
+  time: number,
   landedPhase: 'idle' | 'motorsOff',
 ): void {
-  const contact = touches(state, before, world);
+  const contact = touches(state, before, world, time);
   if (contact === 'nothing') {
     return;
   }
@@ -243,7 +249,7 @@ function landOrCrash(
 
   if (contact === 'wall') {
     if (sideways > CRASH_CHOSEN.maxBumpSpeed) {
-      comeToRest(state, before, world, 'crashed');
+      comeToRest(state, before, world, time, 'crashed');
       return;
     }
     // A slow nudge: it stops where it was and stays in the air.
@@ -252,17 +258,17 @@ function landOrCrash(
     state.vx = 0;
     state.vz = 0;
     state.holdActive = false;
-    if (state.y > world.heightAt(state.x, state.z)) {
+    if (state.y > world.heightAt(state.x, state.z, time)) {
       return;
     }
   } else if (state.vy > 0) {
     // Skimming a surface while climbing away from it is not a landing.
-    state.y = world.heightAt(state.x, state.z);
+    state.y = world.heightAt(state.x, state.z, time);
     return;
   }
 
   const hard = -state.vy > CRASH_CHOSEN.maxTouchdownSpeed || sideways > CRASH_CHOSEN.maxSlideSpeed;
-  comeToRest(state, before, world, hard ? 'crashed' : landedPhase);
+  comeToRest(state, before, world, time, hard ? 'crashed' : landedPhase);
 }
 
 /**
@@ -273,13 +279,14 @@ function comeToRest(
   state: DroneState,
   before: { x: number; y: number; z: number },
   world: FlightWorld,
+  time: number,
   phase: 'idle' | 'motorsOff' | 'crashed',
 ): void {
-  if (touches(state, before, world) === 'wall') {
+  if (touches(state, before, world, time) === 'wall') {
     state.x = before.x;
     state.z = before.z;
   }
-  const surface = world.heightAt(state.x, state.z);
+  const surface = world.heightAt(state.x, state.z, time);
   const crashed = phase === 'crashed';
   if (crashed && state.phase !== 'crashed') {
     state.crashSeconds = 0;
@@ -310,13 +317,13 @@ function comeToRest(
  * Puts a crashed aircraft back where the flight started, as if it had never flown. Buttons
  * and sticks that are still held do not count as newly pressed.
  */
-function backToStart(state: DroneState, world: FlightWorld): void {
+function backToStart(state: DroneState, world: FlightWorld, time: number): void {
   const { spawn } = world;
   const fresh = createDroneState({
     x: spawn.x,
     z: spawn.z,
     heading: spawn.heading,
-    ground: world.heightAt(spawn.x, spawn.z),
+    ground: world.heightAt(spawn.x, spawn.z, time),
   });
   fresh.takeoffButtonWasDown = state.takeoffButtonWasDown;
   fresh.pauseButtonWasDown = state.pauseButtonWasDown;

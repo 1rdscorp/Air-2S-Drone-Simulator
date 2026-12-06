@@ -480,6 +480,63 @@ describe('water', () => {
   });
 });
 
+describe('a surface that moves', () => {
+  /** The deck of a ship: 3 m up, rising and falling by half a metre every six seconds or so. */
+  const deckAt = (time: number): number => 3 + 0.5 * Math.sin(time);
+  const ship: FlightWorld = {
+    heightAt: (_x, _z, time = 0) => deckAt(time),
+    spawn: { x: 0, z: 0, heading: 0 },
+  };
+  /** Runs with the clock running, as the simulation does, and returns the time at the end. */
+  const sail = (state: DroneState, from: number, seconds: number, input: Input = {}): number => {
+    const controls = frame(input);
+    const steps = Math.round(seconds * SIM_HZ);
+    for (let i = 1; i <= steps; i++) {
+      stepDrone(state, controls, SIM_DT, undefined, ship, from + i * SIM_DT);
+    }
+    return from + steps * SIM_DT;
+  };
+
+  it('carries an aircraft that stands on it up and down', () => {
+    const state = createDroneState({ ground: deckAt(0) });
+    const heights: number[] = [];
+    let time = 0;
+    for (let i = 0; i < 12; i++) {
+      time = sail(state, time, 0.5);
+      heights.push(state.y);
+      expect(state.y).toBeCloseTo(deckAt(time), 9);
+    }
+
+    expect(state).toMatchObject({ onGround: true, phase: 'motorsOff' });
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.8);
+  });
+
+  it('is landed on where it is at that moment, and is not a crash', () => {
+    const state = createFlyingState(2, { ground: deckAt(0) });
+    let time = 0;
+    for (let i = 0; i < 4000 && !state.onGround; i++) {
+      time = sail(state, time, SIM_DT, { throttle: -1 });
+    }
+
+    expect(state).toMatchObject({ onGround: true, phase: 'idle' });
+    expect(state.y).toBeCloseTo(deckAt(time), 6);
+
+    time = sail(state, time, 2);
+    expect(state.y).toBeCloseTo(deckAt(time), 9);
+  });
+
+  it('is taken off from: the hover is 1.2 m above where it is then', () => {
+    const state = createDroneState({ ground: deckAt(0) });
+    let time = sail(state, 0, 0.1, { press: ['takeoffLand'] });
+    time = sail(state, time, 6);
+
+    expect(state.phase).toBe('flying');
+    expect(state.onGround).toBe(false);
+    expect(state.y).toBeGreaterThan(3.5);
+    expect(state.groundY).toBeCloseTo(deckAt(time), 9);
+  });
+});
+
 /** Like `runUntil`, in a world of the test's choosing. */
 function runUntilIn(
   in_: FlightWorld,

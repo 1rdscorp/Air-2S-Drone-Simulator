@@ -1,7 +1,7 @@
 import { Group, type Mesh, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { LightingProfile } from '../environment';
-import { Water } from './water';
+import { measureDepths, Water } from './water';
 import type { WaterLook } from './waterMaterial';
 import { makeWaves, waveHeight } from './waves';
 
@@ -132,5 +132,83 @@ describe('Water', () => {
     water.dispose();
 
     expect(root.children).toHaveLength(0);
+  });
+});
+
+describe('the depth of a sea', () => {
+  /** A cone of an island at (0, 0): its top 20 m above the sea, falling by one metre in five. */
+  const island = (x: number, z: number): number => 20 - Math.hypot(x, z) / 5;
+  const area = { x0: -1000, z0: -1000, side: 2000 };
+
+  it('is measured pixel by pixel where it is shallow, and is as good as that where it is deep', () => {
+    const exact = measureDepths(area, 512, 0, island, false);
+    const quick = measureDepths(area, 512, 0, island, true);
+
+    let shallow = 0;
+    for (let i = 0; i < exact.length; i++) {
+      const depth = exact[i] ?? 0;
+      if (depth < 20) {
+        shallow++;
+        expect(quick[i]).toBe(depth);
+      } else {
+        // Filled in from the corners of its block: right to within a few metres.
+        expect(Math.abs((quick[i] ?? 0) - depth)).toBeLessThan(4);
+      }
+    }
+    expect(shallow).toBeGreaterThan(500);
+  });
+
+  it('asks for far fewer depths than there are pixels', () => {
+    let asked = 0;
+    measureDepths(
+      area,
+      256,
+      0,
+      (x, z) => {
+        asked++;
+        return island(x, z);
+      },
+      true,
+    );
+
+    expect(asked).toBeLessThan((256 * 256) / 4);
+  });
+
+  it('is kept between a little above the water and 80 m', () => {
+    const depths = measureDepths(area, 64, 0, (x) => (x < 0 ? -500 : 100), false);
+
+    expect(Math.min(...depths)).toBe(-6);
+    expect(Math.max(...depths)).toBe(80);
+  });
+
+  it('is handed to the picture for the square it was asked for; beyond it the sea is simply deep', () => {
+    const root = new Group();
+    const water = new Water({
+      root,
+      level: 0,
+      waves,
+      look: { ...LOOK, whitecaps: 0.6 },
+      lighting: LIGHTING,
+      seed: 3,
+      bed: island,
+      depthArea: { x: 0, z: 0, side: 2000 },
+      depth: 60,
+    });
+    const uniforms = ((root.getObjectByName('water') as Mesh).material as ShaderMaterial).uniforms;
+    const map = uniforms.uDepthMap?.value as { image: { width: number } };
+
+    expect(uniforms.uDepthArea?.value).toMatchObject({ x: -1000, y: -1000, z: 1 / 2000, w: 1 });
+    expect(map.image.width).toBe(667); // one depth to every 3 m
+    expect(uniforms.uOpenDepth?.value).toBe(60);
+    expect(uniforms.uBody?.value).toMatchObject({ z: 0 }); // no rim
+    expect(uniforms.uCaps?.value).toMatchObject({ x: 0.6, y: water.crest });
+    expect(water.heightAt(5000, 5000, 0)).not.toBeNull();
+    water.dispose();
+  });
+
+  it('has no whitecaps unless its look asks for them', () => {
+    const { uniforms } = makePond();
+
+    expect(uniforms.uCaps?.value).toMatchObject({ x: 0 });
   });
 });

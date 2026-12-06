@@ -26,8 +26,10 @@ export interface CollisionWorld {
    * Height of the highest surface at (x, z), in metres: the ground, or the top of whatever
    * stands there. The aircraft can stand on it. The world is described from above only,
    * so there is nothing to fly under.
+   * @param time simulated time in seconds, for a world in which something solid moves
+   *   (a ship on the swell). Left out, it is 0.
    */
-  heightAt(x: number, z: number): number;
+  heightAt(x: number, z: number, time?: number): number;
   /**
    * The first solid thing along a ray, or null when the way is free for `maxDistance`.
    * @param direction unit vector
@@ -45,7 +47,8 @@ export interface Spawn {
 
 /** What the flight model needs from the world. */
 export interface FlightWorld {
-  heightAt(x: number, z: number): number;
+  /** The surface below a spot; `time` (simulated seconds) matters where something solid moves. */
+  heightAt(x: number, z: number, time?: number): number;
   /**
    * Height of the water's surface over a spot at a moment, waves included, or null where
    * there is no water. Left out by a world without water. The bed under the water is

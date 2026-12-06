@@ -37,6 +37,12 @@ export interface WaterLook {
    * `upToDeg` is how far above the horizon that land reaches. Left out for open water.
    */
   mirror?: { color: number; upToDeg: number };
+  /**
+   * Whitecaps: foam on the crests of open water. The number is how high a crest must
+   * be to break, as a share of the highest the waves ever get: 0.5 is a sea full of
+   * white horses, 0.8 only a few. Left out: none.
+   */
+  whitecaps?: number;
 }
 
 /** Side of the texture that breaks up ripples and foam, in pixels. */
@@ -130,6 +136,7 @@ uniform vec3 uBodyLight;
 uniform sampler2D uNoise;
 uniform vec4 uDrift;
 uniform float uLap;
+uniform vec2 uCaps;
 varying vec3 vWorld;
 
 void main() {
@@ -137,9 +144,11 @@ void main() {
   // A lake ends at its rim; the sea (radius 0) does not end.
   if (uBody.z > 0.0 && distance(place, uBody.xy) > uBody.z) discard;
 
+  // The depth is measured over a square; beyond it the water is simply deep.
   float depth = uOpenDepth;
-  if (uDepthArea.w > 0.5) {
-    depth = texture2D(uDepthMap, (place - uDepthArea.xy) * uDepthArea.z).r;
+  vec2 mapped = (place - uDepthArea.xy) * uDepthArea.z;
+  if (uDepthArea.w > 0.5 && mapped.x > 0.0 && mapped.x < 1.0 && mapped.y > 0.0 && mapped.y < 1.0) {
+    depth = texture2D(uDepthMap, mapped).r;
   }
 
   // How much water one pixel covers. A wave much shorter than that cannot be drawn as a
@@ -148,6 +157,9 @@ void main() {
   vec2 slope = vec2(0.0);
   float lost = 0.0;
   float lift = 0.0;
+  // The shorter half of the waves by themselves: whitecaps sit on their crests.
+  float chop = 0.0;
+  float chopMost = 0.0001;
   for (int i = 0; i < ${WAVE_SLOTS}; i++) {
     vec4 wave = uWaves[i];
     float len = uWaveLengths[i];
@@ -158,6 +170,10 @@ void main() {
     lost += (1.0 - keep) * 0.5 * steep * steep;
     if (i < ${MAX_SHAPE_WAVES}) {
       lift += wave.z * sin(swing);
+      if (i >= ${MAX_SHAPE_WAVES / 2}) {
+        chop += wave.z * sin(swing);
+        chopMost += wave.z;
+      }
     }
   }
   // A soft wobble on top, so that the ripples never line up into a visible pattern.
@@ -213,6 +229,22 @@ void main() {
     alpha = max(alpha, foam * 0.92);
   }
 
+  // Whitecaps: the highest crests break into streaks of foam that the wind draws out.
+  if (uCaps.x > 0.0) {
+    // A crest breaks where a short wave rides on top of a high swell.
+    float crest = 0.55 * lift / uCaps.y + 0.45 * chop / chopMost;
+    float drifts = texture2D(uNoise, place * 0.013 + uDrift.zw * 0.3).r;
+    float streaks = texture2D(uNoise, place * vec2(0.19, 0.08) - uDrift.zw).g * 0.5
+      + texture2D(uNoise, place * 0.53 + uDrift.zw * 2.0).b * 0.5;
+    float breaking = smoothstep(uCaps.x, uCaps.x + 0.16, crest + (drifts - 0.5) * 0.5);
+    float cap = breaking * smoothstep(0.5, 0.66, streaks + breaking * 0.1);
+    // Far away single streaks are too small to see; what is left is a paler sea.
+    float far = smoothstep(1.5, 9.0, footprint);
+    cap = mix(cap, breaking * 0.3, far) * (1.0 - smoothstep(-0.5, 1.5, -depth));
+    colour = mix(colour, uFoam * uBodyLight, cap * 0.9);
+    alpha = max(alpha, cap * 0.9);
+  }
+
   gl_FragColor = vec4(colour, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -237,6 +269,8 @@ export interface WaterMaterialOptions {
   sunDirection: { x: number; y: number; z: number };
   /** Width of a square of the grid divided by its distance from the viewer. */
   cellPerDistance: number;
+  /** The highest the waves lift the surface, in metres; whitecaps are judged against it. */
+  crest: number;
 }
 
 function linear(color: number): Vector3 {
@@ -319,6 +353,7 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uNoise: { value: options.noise },
       uDrift: { value: new Vector4() },
       uLap: { value: 0 },
+      uCaps: { value: new Vector2(look.whitecaps ?? 0, Math.max(options.crest, 0.001)) },
     },
   });
   return material;

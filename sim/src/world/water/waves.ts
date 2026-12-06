@@ -141,6 +141,26 @@ export function waveHeight(waves: readonly Wave[], x: number, z: number, time: n
   return height;
 }
 
+/**
+ * How steeply the surface rises at a spot and a moment: metres of height per metre towards
+ * the east (`x`) and towards the south (`z`). Something that floats leans by it.
+ */
+export function waveSlope(
+  waves: readonly Wave[],
+  x: number,
+  z: number,
+  time: number,
+): { x: number; z: number } {
+  let slopeX = 0;
+  let slopeZ = 0;
+  for (const wave of waves) {
+    const swing = wave.amplitude * Math.cos(wave.kx * x + wave.kz * z + phaseAt(wave, time));
+    slopeX += swing * wave.kx;
+    slopeZ += swing * wave.kz;
+  }
+  return { x: slopeX, z: slopeZ };
+}
+
 /** The highest the waves can lift the surface: all crests at one spot. */
 export function crestHeight(waves: readonly Wave[]): number {
   return waves.reduce((sum, wave) => sum + wave.amplitude, 0);

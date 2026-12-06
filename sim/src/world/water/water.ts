@@ -51,11 +51,18 @@ export interface WaterOptions {
   /** Where the water ends. Left out: it has no end. */
   bounds?: WaterBounds;
   /**
-   * Height of the bed under the water. With `bounds`, the depth is measured from it
-   * once, when the water is made. Left out: the water is `depth` deep everywhere.
+   * Height of the bed under the water. The depth is measured from it once, when the
+   * water is made: over a lake (`bounds`), or over `depthArea` of water without an end.
+   * Left out: the water is `depth` deep everywhere.
    */
   bed?: (x: number, z: number) => number;
-  /** Depth where no bed is given, in metres. */
+  /**
+   * For water without an end: the square in which the depth is measured from `bed`,
+   * given by its centre and the length of its side in metres. It must hold every shore;
+   * outside it the water is `depth` deep.
+   */
+  depthArea?: { x: number; z: number; side: number };
+  /** Depth where it is not measured, in metres. */
   depth?: number;
   /** How far the surface is drawn from the viewer, in metres. */
   reach?: number;
@@ -66,6 +73,8 @@ export interface WaterOptions {
 /** One measured depth for about every so many metres of a lake. */
 const DEPTH_TEXEL_M = 3;
 const DEPTH_MAP_MAX_PX = 256;
+/** A sea with islands is far bigger than a lake; its depth map may be this many pixels wide. */
+const SEA_DEPTH_MAP_MAX_PX = 2048;
 /** Depths are kept between these, in metres; below zero the bed stands out of the water. */
 const DEPTH_MIN_M = -6;
 const DEPTH_MAX_M = 80;
@@ -79,25 +88,87 @@ const DRIFT = { x: 0.011, z: 0.007, foamX: 0.017, foamZ: -0.012 };
 /** How fast the foam laps at the shore, in radians per second. */
 const LAP_SPEED = 1.3;
 
-/** Measures the depth of the water over its bed, over the square round a lake. */
-function bakeDepthMap(
-  bounds: WaterBounds,
+/** A sea is measured in blocks of this many pixels; see `measureDepths`. */
+const DEPTH_BLOCK_PX = 16;
+/** A block whose corners and middle are all deeper than this is not measured pixel by pixel, in metres. */
+const DEPTH_BLOCK_DEEP_M = 24;
+
+/**
+ * The depth of the water over its bed at the middle of every pixel of a square, which is
+ * where the graphics card reads it.
+ *
+ * With `skipDeep`, the square is gone through in blocks. Where a block is deep at its
+ * corners and its middle, its pixels are filled in from the corners instead of being
+ * measured: a sea is mostly deep water, where the exact depth cannot be seen, and
+ * measuring millions of spots would hold up the loading.
+ */
+export function measureDepths(
+  area: { x0: number; z0: number; side: number },
+  px: number,
   level: number,
   bed: (x: number, z: number) => number,
-): { texture: DataTexture; x0: number; z0: number; side: number } {
-  const side = bounds.radius * 2 + DEPTH_TEXEL_M * 4;
-  const px = Math.min(DEPTH_MAP_MAX_PX, Math.max(16, Math.ceil(side / DEPTH_TEXEL_M)));
-  const x0 = bounds.x - side / 2;
-  const z0 = bounds.z - side / 2;
-  const data = new Uint16Array(px * px);
-  for (let row = 0; row < px; row++) {
-    for (let column = 0; column < px; column++) {
-      // The middle of each pixel, which is where the graphics card reads it.
-      const x = x0 + ((column + 0.5) / px) * side;
-      const z = z0 + ((row + 0.5) / px) * side;
-      const depth = Math.min(DEPTH_MAX_M, Math.max(DEPTH_MIN_M, level - bed(x, z)));
-      data[row * px + column] = DataUtils.toHalfFloat(depth);
+  skipDeep: boolean,
+): Float32Array {
+  const depths = new Float32Array(px * px);
+  const depthAt = (x: number, z: number): number =>
+    Math.min(DEPTH_MAX_M, Math.max(DEPTH_MIN_M, level - bed(x, z)));
+  const place = (pixel: number): number => ((pixel + 0.5) / px) * area.side;
+  const block = skipDeep ? DEPTH_BLOCK_PX : px;
+  for (let row0 = 0; row0 < px; row0 += block) {
+    for (let column0 = 0; column0 < px; column0 += block) {
+      const rows = Math.min(block, px - row0);
+      const columns = Math.min(block, px - column0);
+      let corners: [number, number, number, number] | null = null;
+      if (skipDeep) {
+        // Corners at the middles of the block's outermost pixels, so blocks join up.
+        const west = area.x0 + place(column0);
+        const east = area.x0 + place(column0 + columns - 1);
+        const north = area.z0 + place(row0);
+        const south = area.z0 + place(row0 + rows - 1);
+        const found: [number, number, number, number] = [
+          depthAt(west, north),
+          depthAt(east, north),
+          depthAt(west, south),
+          depthAt(east, south),
+        ];
+        const middle = depthAt((west + east) / 2, (north + south) / 2);
+        if (Math.min(middle, ...found) > DEPTH_BLOCK_DEEP_M) {
+          corners = found;
+        }
+      }
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < columns; c++) {
+          let depth: number;
+          if (corners) {
+            const fx = columns > 1 ? c / (columns - 1) : 0;
+            const fz = rows > 1 ? r / (rows - 1) : 0;
+            const top = corners[0] + (corners[1] - corners[0]) * fx;
+            const bottom = corners[2] + (corners[3] - corners[2]) * fx;
+            depth = top + (bottom - top) * fz;
+          } else {
+            depth = depthAt(area.x0 + place(column0 + c), area.z0 + place(row0 + r));
+          }
+          depths[(row0 + r) * px + column0 + c] = depth;
+        }
+      }
     }
+  }
+  return depths;
+}
+
+/** Measures the depth of the water over its bed, over a square, into a texture. */
+function bakeDepthMap(
+  area: { x0: number; z0: number; side: number },
+  px: number,
+  level: number,
+  bed: (x: number, z: number) => number,
+  skipDeep: boolean,
+): { texture: DataTexture; x0: number; z0: number; side: number } {
+  const { x0, z0, side } = area;
+  const depths = measureDepths(area, px, level, bed, skipDeep);
+  const data = new Uint16Array(px * px);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = DataUtils.toHalfFloat(depths[i] ?? 0);
   }
   const texture = new DataTexture(data, px, px, RedFormat, HalfFloatType);
   texture.name = 'water-depth';
@@ -108,6 +179,27 @@ function bakeDepthMap(
   texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
   return { texture, x0, z0, side };
+}
+
+/** The depth map of a lake (the square round it) or of a stretch of sea (`depthArea`). */
+function bakeDepths(
+  options: WaterOptions,
+  bed: (x: number, z: number) => number,
+): ReturnType<typeof bakeDepthMap> | null {
+  const { bounds, depthArea } = options;
+  if (bounds) {
+    const side = bounds.radius * 2 + DEPTH_TEXEL_M * 4;
+    const px = Math.min(DEPTH_MAP_MAX_PX, Math.max(16, Math.ceil(side / DEPTH_TEXEL_M)));
+    const area = { x0: bounds.x - side / 2, z0: bounds.z - side / 2, side };
+    return bakeDepthMap(area, px, options.level, bed, false);
+  }
+  if (depthArea) {
+    const { side } = depthArea;
+    const px = Math.min(SEA_DEPTH_MAP_MAX_PX, Math.max(16, Math.ceil(side / DEPTH_TEXEL_M)));
+    const area = { x0: depthArea.x - side / 2, z0: depthArea.z - side / 2, side };
+    return bakeDepthMap(area, px, options.level, bed, true);
+  }
+  return null;
 }
 
 /**
@@ -223,8 +315,7 @@ export class Water {
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
     geometry.setIndex(new BufferAttribute(grid.indices, 1));
 
-    const baked =
-      options.bounds && options.bed ? bakeDepthMap(options.bounds, this.level, options.bed) : null;
+    const baked = options.bed ? bakeDepths(options, options.bed) : null;
     this.depthMap = baked?.texture ?? null;
     this.noise = createWaterNoise(options.seed);
 
@@ -237,6 +328,7 @@ export class Water {
       level: this.level,
       ...(options.bounds ? { bounds: options.bounds } : {}),
       ...(baked ? { depthMap: baked } : {}),
+      crest: this.crest,
       openDepth: options.depth ?? DEPTH_MAX_M,
       // TODO(step-17): the sun moves with the time of day.
       sunDirection: {
