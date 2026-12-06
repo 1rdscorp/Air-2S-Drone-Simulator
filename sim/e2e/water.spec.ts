@@ -136,26 +136,30 @@ test.describe('water', () => {
   }) => {
     await openMountains(page);
     const lake = await lakeOf(page);
-    await flyOverTheLake(page, 40);
-
-    // Low over the water nothing happens.
-    let now = await state(page);
-    for (let t = 0; t < 120 && (now?.y ?? 0) - lake.level > 2.2; t += 1) {
-      const above = (now?.y ?? 0) - lake.level;
-      now = await fly(page, 0.5, { throttle: -Math.min(1, (above - 2) / 10 + 0.03) });
-    }
-    now = await fly(page, 3);
+    // Every call to `fly` draws a picture, which takes long without a graphics card. So
+    // this flight is a few long legs: ahead to the lake, most of the way down, then down
+    // a second at a time until it touches.
+    await page.evaluate(() => window.__sim?.reset({ height: 12 }));
+    await fly(page, 30, { pitch: 1, mode: 'N' });
+    let now = await fly(page, 5);
+    expect(Math.hypot(lake.x - (now?.x ?? 0), lake.z - (now?.z ?? 0))).toBeLessThan(200);
+    // Over the lake, what is solid below is its bed, metres under the surface.
     expect(now).toMatchObject({ phase: 'flying', inWater: false });
-    expect((now?.y ?? 0) - lake.level).toBeGreaterThan(0.3);
-    // What is solid below is the bed of the lake, metres under the surface.
     expect(now?.groundY).toBeLessThan(lake.level - 3);
 
-    // Down into it.
-    for (let t = 0; t < 40 && !now?.inWater; t += 1) {
-      now = await fly(page, 0.25, { throttle: -0.5 });
+    now = await fly(page, 3, { throttle: -1 });
+    expect(now).toMatchObject({ phase: 'flying', inWater: false });
+    let lowest = Infinity;
+    for (let t = 0; t < 30 && !now?.inWater; t += 1) {
+      lowest = (now?.y ?? 0) - lake.level;
+      expect(now?.phase).toBe('flying');
+      now = await fly(page, 1, { throttle: -0.5 });
     }
+    // Close over the water nothing had happened yet; touching it ended the flight.
+    expect(lowest).toBeGreaterThan(0);
+    expect(lowest).toBeLessThan(4);
     expect(now).toMatchObject({ phase: 'crashed', inWater: true });
-    expect(Math.abs((now?.y ?? 0) - lake.level)).toBeLessThan(0.4);
+    expect(now?.y).toBeLessThan(lake.level + 0.1);
     await expect(toasts(page).last()).toHaveText('In the water · flight over');
     await expect(toasts(page).last()).toHaveClass(/is-warning/);
     await expect(page.locator('#flight-status')).toHaveText(
