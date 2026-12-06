@@ -118,6 +118,66 @@ describe('Water', () => {
     expect(swing()).toBe(before);
   });
 
+  it('lets everything drift without a jump, however long the flight', () => {
+    const { water, uniforms } = makePond();
+    const viewer = { x: 90, y: 30, z: -210 };
+    const read = (time: number): number[] => {
+      water.update(time, viewer);
+      const drift = uniforms.uDrift?.value as { x: number; y: number; z: number; w: number };
+      const caps = uniforms.uCapDrift?.value as { x: number; y: number };
+      return [drift.x, drift.y, drift.z, drift.w, caps.x, caps.y];
+    };
+    // The pattern repeats once per turn, so how far it moved is what is left of a turn.
+    const moved = (from: number, to: number): number => {
+      const part = Math.abs(to - from) % 1;
+      return Math.min(part, 1 - part);
+    };
+
+    // Ten minutes in steps of a twentieth of a second: every drift wraps several times.
+    const stepS = 0.05;
+    const wraps = [0, 0, 0, 0, 0, 0];
+    let before = read(0);
+    for (let tick = 1; tick <= 12000; tick++) {
+      const now = read(tick * stepS);
+      now.forEach((turn, i) => {
+        const was = before[i] ?? NaN;
+        expect(Math.abs(turn)).toBeLessThan(1);
+        // Never further in one step than the fastest drift goes in that time.
+        expect(moved(was, turn)).toBeLessThan(0.017 * stepS + 1e-9);
+        expect(moved(was, turn)).toBeGreaterThan(0);
+        if (Math.abs(turn - was) > 0.5) wraps[i] = (wraps[i] ?? 0) + 1;
+      });
+      before = now;
+    }
+    expect(wraps.every((count) => count >= 2)).toBe(true);
+
+    // The patches of whitecaps drift slower than the foam, and do not notice its wrap:
+    // the foam's first turn is over after 1 / 0.017 s.
+    const justBefore = read(58.8);
+    const justAfter = read(58.85);
+    expect(Math.abs((justAfter[2] ?? NaN) - (justBefore[2] ?? NaN))).toBeGreaterThan(0.9);
+    expect((justAfter[4] ?? NaN) - (justBefore[4] ?? NaN)).toBeCloseTo(0.0051 * 0.05, 9);
+  });
+
+  it('adds a drift to the pattern whole or in whole multiples only', () => {
+    const { mesh } = makePond();
+    const shader = (mesh.material as ShaderMaterial).fragmentShader;
+    const number = String.raw`(\d+\.?\d*|\.\d+)`;
+    const drift = String.raw`u(?:Cap)?Drift(?:\.[xyzw]+)?`;
+    const uses = shader.match(new RegExp(String.raw`[+\-*/]\s*${drift}[^,;)]*`, 'g')) ?? [];
+    const after = new RegExp(String.raw`^[+-]\s*${drift}\s*(?:\*\s*${number})?\s*$`);
+
+    // Grain (twice), foam (twice), streaks (twice) and the patches of whitecaps.
+    expect(uses).toHaveLength(7);
+    for (const use of uses) {
+      const factor = after.exec(use);
+      expect(factor, use).not.toBeNull();
+      expect(Number.isInteger(Number(factor?.[1] ?? 1)), use).toBe(true);
+    }
+    // And no number in front of one either.
+    expect(shader).not.toMatch(new RegExp(String.raw`${number}\s*[*/]\s*${drift}`));
+  });
+
   it('is not drawn from further away than it reaches', () => {
     const { water, mesh } = makePond();
 

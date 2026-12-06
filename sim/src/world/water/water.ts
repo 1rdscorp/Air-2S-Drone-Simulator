@@ -83,8 +83,23 @@ const DEFAULT_REACH_M = 16000;
 const DEFAULT_SEGMENTS = 192;
 const INNER_RADIUS_M = 0.6;
 
-/** The fine grain and the foam drift this fast, in turns of the pattern per second. */
-const DRIFT = { x: 0.011, z: 0.007, foamX: 0.017, foamZ: -0.012 };
+/**
+ * The fine grain, the foam and the patches of sea where whitecaps break drift this fast,
+ * in turns of the pattern per second.
+ *
+ * The shader is handed each drift as a part of a turn, wrapped back to 0 at every whole
+ * turn. The pattern repeats once per turn, so the shader may add a drift, or a whole
+ * multiple of it, and nothing jumps at the wrap. A part of a drift would jump: anything
+ * that drifts slower gets its own speed here and its own wrapped turn.
+ */
+const DRIFT = {
+  x: 0.011,
+  z: 0.007,
+  foamX: 0.017,
+  foamZ: -0.012,
+  capsX: 0.0051,
+  capsZ: -0.0036,
+};
 /** How fast the foam laps at the shore, in radians per second. */
 const LAP_SPEED = 1.3;
 
@@ -375,6 +390,7 @@ export class Water {
       turns(DRIFT.foamX),
       turns(DRIFT.foamZ),
     );
+    this.uniforms.uCapDrift.value.set(turns(DRIFT.capsX), turns(DRIFT.capsZ));
     this.uniforms.uLap.value = (time * LAP_SPEED) % (2 * Math.PI);
 
     const { bounds } = this;
