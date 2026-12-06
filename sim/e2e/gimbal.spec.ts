@@ -165,6 +165,8 @@ test.describe('gimbal pictures', () => {
       await run(page, seconds, { gimbal: -1 });
       await run(page, 3, { pitch: 0.8, roll: 0.35, yaw: 0.25 });
       expect(Math.abs((await tiltDeg(page)) - degrees)).toBeLessThan(1);
+      // A step of nothing draws the picture with every shadow in its place.
+      await page.evaluate(() => window.__sim?.step(0));
       await hideOverlays(page);
 
       await expect(page).toHaveScreenshot(`${name}.png`);

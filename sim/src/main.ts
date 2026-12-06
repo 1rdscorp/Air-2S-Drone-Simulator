@@ -11,7 +11,7 @@ import {
 } from './camera/cameraRig';
 import { aimSun, applyLight, createBaseScene } from './core/baseScene';
 import { FrameStats } from './core/frameStats';
-import { GameLoop } from './core/gameLoop';
+import { GameLoop, SIM_DT } from './core/gameLoop';
 import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
@@ -254,6 +254,7 @@ function start(): void {
         ground: sim.state.groundY,
         camera: camera.position,
         view: viewDirection,
+        moment: loop.simTime + alpha * SIM_DT,
       });
       worlds.update({ simTime: loop.simTime, camera: camera.position, aircraft: pose, light });
       renderer.render(scene, camera);
@@ -321,12 +322,19 @@ function start(): void {
   };
   refreshStatus();
 
-  /** Draws a frame right away, with every camera settled in its place. */
-  const drawNow = (): void => {
+  /**
+   * Draws a frame right away, with every camera settled in its place. Every shadow map is
+   * drawn for it, also those that are only drawn now and then; `shadows: 'due'` draws
+   * only those that no longer fit, which is far less work.
+   */
+  const drawNow = (shadows: 'all' | 'due' = 'all'): void => {
     cameraRig.snap();
     frameSeconds = 0;
-    // Every shadow map is drawn for this picture, also those that are only drawn now and then.
-    base.sun.refreshAll();
+    if (shadows === 'all') {
+      base.sun.refreshAll();
+    } else {
+      base.sun.refreshDue();
+    }
     loop.frame(0);
   };
 
@@ -638,7 +646,9 @@ function start(): void {
     },
     step: (count = 1) => {
       loop.advance(count);
-      drawNow();
+      // A step forward is drawn as the flight would draw it. A step of nothing is the
+      // way to ask for a picture with everything in its place.
+      drawNow(count > 0 ? 'due' : 'all');
       refreshStatus();
     },
     reset: (options) => {

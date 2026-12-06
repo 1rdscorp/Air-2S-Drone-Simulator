@@ -725,6 +725,7 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-06 — step 17 — The time of day panel (L) sits along the bottom and the view behind it keeps being drawn while the simulation waits. — The pilot has to see what the slider does.
 - 2026-12-06 — step 17 — Not done: the moon, moonlight and stars (the moon's place is worked out and tested, nothing is drawn; Step 18); lights at night (Step 18); automatic exposure (Step 18); shadows on water (the water has its own shader); clouds and weather (Step 19); shadow maps chosen by quality setting (Step 20); soft blending where one shadow map hands over to the next. The frame rate with shadows was not measured on a real graphics card.
 - 2026-12-06 — step 17 — Browser tests now have 60 s by default instead of 30 s, and the keyboard tests of the stick monitor 120 s. — With shadows the software renderer draws fewer pictures a second; two keyboard tests that run in real time took 8 s on a developer's machine and ran out of their 30 s on GitHub's, which are about four times slower.
+- 2026-12-06 — step 17 — A step of the test hook draws only the shadow maps that need it, and the near maps rest while the flight stands still; `step(0)` still draws all four. — With all four maps drawn for every step, the heavy browser tests ran four to six times longer on GitHub's machines than here and ran out of their time limits. A paused page also drew two shadow maps for every picture for nothing.
 
 ---
 

@@ -101,6 +101,7 @@ describe('aimSun', () => {
       ground: 0,
       camera: { x: 30, y: 14, z: -2 },
       view: { x: 0, y: -0.3, z: -0.954 },
+      moment: 0,
     });
     for (const lamp of base.sun.lights) {
       const beam = lamp.position.clone().sub(lamp.target.position).normalize();

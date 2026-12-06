@@ -12,6 +12,7 @@ import {
   type ShadowAim,
   SHADOW_MAP_PX,
   sunlightDirection,
+  STILL_AT_LATEST,
   SunShadows,
   viewFocus,
   withSunCascades,
@@ -36,6 +37,7 @@ function aimWith(change: Partial<ShadowAim> = {}): ShadowAim {
     ground: 0,
     camera: { x: 0, y: 3, z: 6 },
     view: { x: 0, y: -0.3, z: -0.954 },
+    moment: 0,
     ...change,
   };
 }
@@ -379,7 +381,8 @@ describe('SunShadows', () => {
     sun.aim(aimWith());
     drawnBy(sun);
     const pictures = 720;
-    const counts = count(sun, pictures, () => aimWith());
+    // The flight goes on, but aircraft and camera stay where they are.
+    const counts = count(sun, pictures, (picture) => aimWith({ moment: (picture + 1) / 60 }));
     CASCADES.forEach((cascade, index) => {
       if (cascade.every === 1) {
         expect(counts[index]).toBe(pictures);
@@ -392,6 +395,64 @@ describe('SunShadows', () => {
         expect(counts[index]).toBeLessThanOrEqual(Math.ceil(pictures / atLatest));
       }
     });
+  });
+
+  it('leaves the near maps alone while the flight stands still, but not for ever', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith({ moment: 7 }));
+    drawnBy(sun);
+    const pictures = STILL_AT_LATEST * 6;
+    const counts = count(sun, pictures, () => aimWith({ moment: 7 }));
+    CASCADES.forEach((cascade, index) => {
+      if (cascade.every === 1) {
+        // Now and then all the same: land and trees may have arrived since.
+        expect(counts[index]).toBe(pictures / STILL_AT_LATEST);
+      }
+    });
+  });
+
+  it('draws a near map of a flight that stands still when the view or the sun moves', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    drawnBy(sun);
+    sun.aim(aimWith());
+    expect(drawnBy(sun).slice(0, 2)).toEqual([false, false]);
+
+    // The camera looks at another spot: the map that follows the view.
+    sun.aim(aimWith({ camera: { x: 25, y: 3, z: 6 } }));
+    expect(drawnBy(sun).slice(0, 2)).toEqual([false, true]);
+    // The aircraft is somewhere else: the map that follows its shadow.
+    sun.aim(aimWith({ camera: { x: 25, y: 3, z: 6 }, aircraft: { x: 3, y: 0, z: 0 } }));
+    expect(drawnBy(sun)[0]).toBe(true);
+    // The hour is changed while the flight waits: both.
+    sun.aim(
+      aimWith({
+        camera: { x: 25, y: 3, z: 6 },
+        aircraft: { x: 3, y: 0, z: 0 },
+        sunDirection: sunAt(56.9, 121),
+      }),
+    );
+    expect(drawnBy(sun).slice(0, 2)).toEqual([true, true]);
+  });
+
+  it('draws a far map that no longer fits without waiting for its turn, when asked to', () => {
+    const sun = new SunShadows(new Scene(), 64);
+    sun.aim(aimWith());
+    drawnBy(sun);
+    // A jump in place, as a long step of the simulation makes it.
+    const far = aimWith({
+      aircraft: { x: 5000, y: 0, z: 0 },
+      camera: { x: 5000, y: 3, z: 6 },
+      moment: 60,
+    });
+    sun.refreshDue();
+    sun.aim(far);
+    expect(drawnBy(sun)).toEqual(CASCADES.map(() => true));
+
+    // Asked again with nothing moved a good way: the near maps only.
+    sun.refreshDue();
+    sun.aim({ ...far, moment: 61 });
+    expect(drawnBy(sun)).toEqual(CASCADES.map((cascade) => cascade.every === 1));
   });
 
   it('draws a far map again once the view has moved a good way, but not for every picture', () => {

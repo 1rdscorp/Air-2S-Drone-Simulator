@@ -159,6 +159,8 @@ test.describe('camera pictures', () => {
     test(`the ${mode} view of a fixed moment of flight`, async ({ page }) => {
       await open(page, `?paused=1&camera=${mode}`);
       await flyToFixedMoment(page);
+      // A step of nothing draws the picture with every shadow in its place.
+      await page.evaluate(() => window.__sim?.step(0));
       await hideOverlays(page);
 
       await expect(page).toHaveScreenshot(`${mode}-view.png`);

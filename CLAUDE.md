@@ -128,7 +128,7 @@ Notes for headless and cloud sessions:
   page loads; see `sim/e2e/input.spec.ts`. A flight stick is faked the same way, with
   `mapping: ''` instead of `'standard'`; see `sim/e2e/joystick.spec.ts`.
 - For a repeatable screenshot or test: open with `?paused=1`, call `__sim.step(n)`, then
-  read `__sim.getState()` or take the picture.
+  read `__sim.getState()`, or call `__sim.step(0)` and take the picture.
 
 ## Flight sticks
 
@@ -455,10 +455,17 @@ Notes for headless and cloud sessions:
   only when the view has moved a good way (12 % of the map's half width) or the sun has
   moved, at most every 6th and 12th picture and never both for the same picture, and
   after 90 and 360 pictures in any case, for land and trees that have arrived since. A
-  map is moved only when it is drawn. `refreshAll()` has all of them drawn with the next
-  picture; `drawNow()` in `main.ts` calls it, so every `__sim.step`, `reset`, `setCamera`
-  and `setTime` gives a picture with all shadows where they belong. With no sunlight
-  nothing is drawn into the maps.
+  map is moved only when it is drawn. With no sunlight nothing is drawn into the maps.
+- The two near maps are drawn for every picture of a flight. While the flight stands
+  still (paused, a list open: the same simulated time, `ShadowAim.moment`) and a map is
+  where it was, it is left alone, and drawn again every 30th picture all the same.
+- `refreshAll()` has every map drawn with the next picture: `reset`, `setCamera`,
+  `setTime`, a place that has just loaded, and `__sim.step(0)`. That last one is the way
+  a test asks for a picture with every shadow where it belongs; take a reference picture
+  only after it. `__sim.step(n)` with ticks draws as the flight would (`refreshDue()`:
+  the near maps, and a wide one only if it no longer fits), which is far less work.
+  Drawing all four maps for every step made the browser tests too slow for GitHub's
+  machines.
 - Into the widest map only what is marked with `castsFarShadow(object)` is drawn: the
   land, buildings, the landmark, lighthouse and ship. A tree or an umbrella is smaller
   than a pixel of it. Mark a new thing that is big enough to shade land a kilometre off.

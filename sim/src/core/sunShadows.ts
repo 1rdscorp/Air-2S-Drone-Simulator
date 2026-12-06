@@ -59,6 +59,11 @@ export const CASCADES: readonly Cascade[] = [
 
 /** A wide map stays where it is until the view has moved this share of its half width. */
 const SLACK_SHARE = 0.12;
+/**
+ * While the flight stands still, a near map that still fits is drawn again after this
+ * many pictures all the same: land and trees may have arrived since.
+ */
+export const STILL_AT_LATEST = 30;
 /** ... or the sun by this much (one minus the cosine of a twentieth of a degree). */
 const SUN_MOVED = 4e-7;
 
@@ -106,6 +111,11 @@ export interface ShadowAim {
   camera: Vec3;
   /** Unit vector the camera looks along. */
   view: Vec3;
+  /**
+   * The simulated time the picture shows, in seconds. While it stays the same, nothing
+   * in the world has moved: a paused flight, or a list that is open.
+   */
+  moment: number;
 }
 
 const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -287,11 +297,11 @@ export class SunShadows {
   readonly lights: DirectionalLight[] = [];
   private picture = 0;
   private everything = true;
+  private noTurns = false;
   private strength = 1;
   /** For every map: what it was last drawn for, and how many pictures ago. */
-  private readonly drawn: ({ target: Vec3; sun: Vec3; age: number } | null)[] = CASCADES.map(
-    () => null,
-  );
+  private readonly drawn: ({ target: Vec3; sun: Vec3; moment: number; age: number } | null)[] =
+    CASCADES.map(() => null);
 
   constructor(scene: Scene, mapPx = SHADOW_MAP_PX) {
     installSunCascades();
@@ -330,9 +340,18 @@ export class SunShadows {
     }
   }
 
-  /** Has every map drawn again with the next picture, not only those whose turn it is. */
+  /** Has every map drawn again with the next picture, whether it needs it or not. */
   refreshAll(): void {
     this.everything = true;
+  }
+
+  /**
+   * Has every map that needs it drawn with the next picture, without waiting for its
+   * turn. For a picture that follows a jump in time or place, when the turns of the
+   * pictures before mean nothing.
+   */
+  refreshDue(): void {
+    this.noTurns = true;
   }
 
   /**
@@ -355,23 +374,44 @@ export class SunShadows {
       if (last) {
         last.age++;
       }
-      if (!this.everything && last && cascade.every > 1) {
-        // The widest maps take turns, so that two are never drawn for the same picture.
-        const turn = (this.picture + index * 3) % cascade.every === 0;
-        const moved =
-          Math.hypot(
-            box.target.x - last.target.x,
-            box.target.y - last.target.y,
-            box.target.z - last.target.z,
-          ) >
-          cascade.half * SLACK_SHARE;
+      if (!this.everything && last) {
         const sunMoved = 1 - dot(aim.sunDirection, last.sun) > SUN_MOVED;
-        const old = last.age >= (cascade.atLatest ?? cascade.every);
-        if (!turn || !(moved || sunMoved || old)) {
-          return;
+        if (cascade.every > 1) {
+          // The widest maps take turns, so that two are never drawn for the same picture.
+          const turn = this.noTurns || (this.picture + index * 3) % cascade.every === 0;
+          const moved =
+            Math.hypot(
+              box.target.x - last.target.x,
+              box.target.y - last.target.y,
+              box.target.z - last.target.z,
+            ) >
+            cascade.half * SLACK_SHARE;
+          const old = last.age >= (cascade.atLatest ?? cascade.every);
+          if (!turn || !(moved || sunMoved || old)) {
+            return;
+          }
+        } else {
+          // A near map is drawn for every picture of a flight. While the flight stands
+          // still and the map is where it was, it still shows what it should.
+          const still =
+            aim.moment === last.moment &&
+            box.target.x === last.target.x &&
+            box.target.y === last.target.y &&
+            box.target.z === last.target.z &&
+            aim.sunDirection.x === last.sun.x &&
+            aim.sunDirection.y === last.sun.y &&
+            aim.sunDirection.z === last.sun.z;
+          if (still && last.age < STILL_AT_LATEST) {
+            return;
+          }
         }
       }
-      this.drawn[index] = { target: box.target, sun: aim.sunDirection, age: 0 };
+      this.drawn[index] = {
+        target: box.target,
+        sun: aim.sunDirection,
+        moment: aim.moment,
+        age: 0,
+      };
       // A map is only moved when it is drawn again: until then it shows where it was.
       light.position.set(box.position.x, box.position.y, box.position.z);
       light.target.position.set(box.target.x, box.target.y, box.target.z);
@@ -387,6 +427,7 @@ export class SunShadows {
     });
     if (up) {
       this.everything = false;
+      this.noTurns = false;
     }
   }
 }
