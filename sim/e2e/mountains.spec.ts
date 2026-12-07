@@ -3,13 +3,13 @@ import { expect, type Page, test } from '@playwright/test';
 // The mountains: generated land with a lake and a forest. Without a graphics card a
 // picture of them takes about a second to draw, so these tests step the simulation
 // themselves, in long steps, and are given plenty of time.
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 360_000 });
 
 /** Opens the mountains and waits until land and forest round the start are all there. */
 async function openMountains(page: Page, query = ''): Promise<void> {
   await page.goto(`/?env=mountains&paused=1${query}`);
   await expect(page.locator('html')).toHaveAttribute('data-sim-ready', 'true', {
-    timeout: 120_000,
+    timeout: 240_000,
   });
   await settled(page);
 }
@@ -21,7 +21,7 @@ const toasts = (page: Page) => page.locator('#hud .hud-toast');
 /** Waits until nothing more is on its way, then draws once more so the picture has it all. */
 async function settled(page: Page): Promise<void> {
   await expect
-    .poll(async () => (await world(page))?.stats.settled, { timeout: 120_000 })
+    .poll(async () => (await world(page))?.stats.settled, { timeout: 240_000 })
     .toBe(true);
   await page.evaluate(() => window.__sim?.step(0));
 }
@@ -51,7 +51,7 @@ const fly = (page: Page, seconds: number, controls: Controls = {}) =>
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 

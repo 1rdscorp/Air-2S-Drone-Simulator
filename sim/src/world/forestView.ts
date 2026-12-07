@@ -333,6 +333,8 @@ export class ForestView {
       tile.trees.length,
     );
     mesh.name = `trees-${tile.ix}/${tile.iz}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.position.set(x0, 0, z0);
     tile.trees.forEach((tree, index) => {
       position.set(tree.x - x0, tree.ground, tree.z - z0);

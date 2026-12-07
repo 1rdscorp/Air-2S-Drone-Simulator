@@ -21,6 +21,8 @@ export interface DebugInfo {
   camera: string;
   /** The place that is loaded, and what it reports about itself. */
   world: { name: string | null; stats: WorldStats };
+  /** The time of day: as the clock shows it, the sun's height in degrees, and the time speed. */
+  sky: { clock: string; sunElevationDeg: number; timeSpeed: number };
   /** The cable link to a DJI controller in one line, or null where it is not in use. */
   djiRc: string | null;
   drone: {
@@ -84,6 +86,16 @@ export function formatWorld(world: DebugInfo['world']): string {
   return parts.join(' · ');
 }
 
+/** The time of day in one line, for example "19:36 · sun 1° up · 60× ". */
+export function formatSky(sky: DebugInfo['sky']): string {
+  const degrees = Math.round(Math.abs(sky.sunElevationDeg));
+  const parts = [sky.clock, `sun ${degrees}° ${sky.sunElevationDeg < 0 ? 'down' : 'up'}`];
+  if (sky.timeSpeed !== 0) {
+    parts.push(`passing ${formatTimeScale(sky.timeSpeed)}`);
+  }
+  return parts.join(' · ');
+}
+
 /** The overlay text. A pure function, so it can be tested without a browser. */
 export function formatDebugText(info: DebugInfo): string {
   const { params } = info;
@@ -98,7 +110,7 @@ export function formatDebugText(info: DebugInfo): string {
     ['Input', `${info.inputSource} · stick mode ${params.stickMode}`],
     ['Camera', `${info.camera} · gimbal ${formatGimbal(info.drone.gimbalDeg)}`],
     ['Place', formatWorld(info.world)],
-    ['Time of day', params.timeOfDay === null ? '–' : `${params.timeOfDay} h`],
+    ['Time of day', formatSky(info.sky)],
     ['Seed', String(params.seed)],
     ['Quality', params.quality ?? '–'],
   ];

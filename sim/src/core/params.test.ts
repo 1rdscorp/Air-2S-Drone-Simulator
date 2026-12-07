@@ -133,4 +133,28 @@ describe('parseParams', () => {
     expect(params.sound).toBe(true);
     expect(warnings).toHaveLength(2);
   });
+  it('reads the date, the latitude and how fast the time of day passes', () => {
+    const { params, warnings } = parseParams('?time=6.5&date=12-21&lat=-33.9&timespeed=600');
+
+    expect(params.timeOfDay).toBe(6.5);
+    expect(params.dayOfYear).toBe(355);
+    expect(params.latitude).toBe(-33.9);
+    expect(params.timeSpeed).toBe(600);
+    expect(warnings).toEqual([]);
+    expect(parseParams('?date=1-1').params.dayOfYear).toBe(1);
+    expect(parseParams('?date=06-21').params.dayOfYear).toBe(172);
+  });
+
+  it('leaves date, latitude and time speed alone when they make no sense', () => {
+    for (const address of ['?date=13-1', '?date=2-30', '?date=june', '?date=6', '?date=0-10']) {
+      const { params, warnings } = parseParams(address);
+      expect(params.dayOfYear).toBeNull();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('date');
+    }
+    expect(parseParams('?lat=80').params.latitude).toBeNull();
+    expect(parseParams('?lat=80').warnings).toHaveLength(1);
+    expect(parseParams('?timespeed=-1').params.timeSpeed).toBe(0);
+    expect(parseParams('?timespeed=fast').warnings).toHaveLength(1);
+  });
 });

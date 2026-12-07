@@ -1,5 +1,6 @@
-import { Group, type Mesh, type ShaderMaterial } from 'three';
+import { Group, type Mesh, type ShaderMaterial, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { defaultLight, lightAt } from '../../sky/timeOfDay';
 import type { LightingProfile } from '../environment';
 import { measureDepths, Water } from './water';
 import type { WaterLook } from './waterMaterial';
@@ -273,5 +274,48 @@ describe('the sea off a straight coast', () => {
     expect(surfed.uniforms.uSurfTurn?.value).toBeCloseTo(0.25, 9);
     plain.water.dispose();
     surfed.water.dispose();
+  });
+  it('mirrors a clear morning until it is told the time of day', () => {
+    const { water, uniforms } = makePond();
+    const morning = defaultLight(LIGHTING);
+    const value = (name: string): number[] => (uniforms[name]?.value as Vector3).toArray();
+
+    expect(value('uSky')).toEqual([...morning.horizon]);
+    expect(value('uZenith')).toEqual([...morning.zenith]);
+    expect(value('uSunDirection')[1]).toBeCloseTo(morning.sunDirection.y, 9);
+    expect(value('uSunLight')[0]).toBeCloseTo(morning.sunColor[0] * morning.sunStrength, 9);
+    expect(value('uBodyLight')[1]).toBeGreaterThan(0.5);
+    water.dispose();
+  });
+
+  it('takes its sky, its sun and the light on it from the light of the moment', () => {
+    const { water, uniforms } = makePond();
+    const value = (name: string): number[] => (uniforms[name]?.value as Vector3).toArray();
+    const noon = value('uBodyLight');
+
+    const sunset = lightAt({ hour: 19.6, day: 172, latitudeDeg: 45 }, LIGHTING);
+    water.update(0, { x: 0, y: 10, z: 0 }, sunset);
+    expect(value('uSky')).toEqual([...sunset.horizon]);
+    expect(value('uZenith')).toEqual([...sunset.zenith]);
+    expect(value('uSunDirection')).toEqual([
+      sunset.sunDirection.x,
+      sunset.sunDirection.y,
+      sunset.sunDirection.z,
+    ]);
+    // A low, red sun: far less light on the water, and less blue in it than red.
+    expect(value('uBodyLight')[1]).toBeLessThan((noon[1] ?? 0) * 0.5);
+    expect(value('uSunLight')[2]).toBeLessThan((value('uSunLight')[0] ?? 0) * 0.5);
+
+    const night = lightAt({ hour: 0, day: 172, latitudeDeg: 45 }, LIGHTING);
+    water.update(0, { x: 0, y: 10, z: 0 }, night);
+    expect(value('uSunLight')).toEqual([0, 0, 0]);
+    // Light from the sky only, and little of it.
+    expect(value('uBodyLight')[2]).toBeGreaterThan(0);
+    expect(value('uBodyLight')[2]).toBeLessThan((noon[2] ?? 0) * 0.3);
+
+    // Without a light, it keeps the last one.
+    water.update(1, { x: 0, y: 10, z: 0 });
+    expect(value('uSunLight')).toEqual([0, 0, 0]);
+    water.dispose();
   });
 });

@@ -12,6 +12,7 @@ import {
   Shape,
   SphereGeometry,
 } from 'three';
+import { castsFarShadow } from '../core/sunShadows';
 import { landingMark } from './landingMark';
 import type { BuoyKind } from './oceanLand';
 import {
@@ -54,7 +55,9 @@ function paint(color: number, roughness = 0.8): MeshStandardMaterial {
 function part(geometry: BufferGeometry, material: MeshStandardMaterial, name: string): Mesh {
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
-  mesh.castShadow = false; // TODO(step-17): cast shadows once they cover the whole view
+  mesh.castShadow = true;
+  // The lighthouse and the ship are seen from far off, and so are their shadows.
+  castsFarShadow(mesh);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -231,6 +234,7 @@ function hullSlab(
   geometry.translate(0, from, 0);
   const mesh = new Mesh(geometry, [top, side]);
   mesh.name = name;
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }

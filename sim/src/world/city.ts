@@ -183,7 +183,7 @@ export class City implements Environment {
   update(frame: FrameState): void {
     this.terrain?.update(frame.camera);
     this.forestView?.update(frame.camera);
-    this.water?.update(frame.simTime, frame.camera);
+    this.water?.update(frame.simTime, frame.camera, frame.light);
   }
 
   dispose(): void {

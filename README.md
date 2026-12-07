@@ -6,8 +6,9 @@ Bluetooth. Environments: mountains, city, ocean and beach, with day / night and 
 The project is built in small numbered steps. So far the aircraft can be flown in six
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
-RC-N1 by cable, with three camera views, a flight display and sound. Day and night,
-weather and the link to the Smart Controller come in later steps.
+RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
+from sunrise to night. Stars, the moon and lights at night, weather and the link to the
+Smart Controller come in later steps.
 
 ## Try it online
 
@@ -43,6 +44,17 @@ the bottom of the screen always says what the aircraft is doing and which key co
 The place you fly in is named in the top-right corner. Press **E** (or click the name) for
 the list of places; choose one with the arrow keys and Enter, with its number, or with a
 click. There are six places.
+
+The time of day is shown below the place. Press **L** (or click the time) for the time of
+day panel. Move the time with the slider or the left and right arrow keys, or choose a
+moment with its number: 1 sunrise, 2 noon, 3 golden hour, 4 sunset, 5 blue hour, 6 night.
+The view behind the panel changes as you go. The sun rises in the east, stands in the
+south at noon and sets in the west; everything casts shadows, long ones when the sun is
+low. Normally the time stands still while you fly. With `-` and `=` in the panel you can
+let it pass: in real time, or a minute, ten minutes or an hour for every second of flight.
+The clock shows local sun time (the sun is highest at 12:00) on 21 June, so sunrise is
+early and sunset late. Night is dark for now: stars, the moon and lights come in the
+next step.
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -131,25 +143,26 @@ keyboard or gamepad.
 
 The keyboard acts as two sticks. In stick mode 2, the usual default:
 
-| Key | What it does |
-|-----|--------------|
-| T | Take off; in the air: land; during a landing: cancel it |
-| V | Next camera view: chase, drone camera, free |
-| M | Sound off / on |
-| J | Set up a flight stick |
-| N | Connect a DJI controller that is plugged in by USB cable |
-| E | The list of places to fly |
-| W / S | Left stick up / down: climb / descend |
-| A / D | Left stick left / right: turn left / right |
-| Arrow up / down | Right stick up / down: fly forward / backward |
-| Arrow left / right | Right stick left / right: fly left / right |
-| 1 / 2 / 3 | Cine (5 m/s) / Normal (15 m/s) / Sport (19 m/s) mode |
-| Space | Flight pause: stops an automatic take-off or landing |
-| K | The stick command (both sticks down and inward). On the ground: starts or stops the motors. Held for 2 seconds in the air: cuts the motors, and the aircraft falls and crashes |
-| R / F | Tilt the camera up / down, between level and straight down |
-| Z | Camera back to level |
-| X | Camera straight down (Z and X also work while R or F is still held: the key pressed last counts) |
-| H, C, B | Return to home, record, photo (shown, but no effect yet) |
+| Key                | What it does                                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T                  | Take off; in the air: land; during a landing: cancel it                                                                                                                        |
+| V                  | Next camera view: chase, drone camera, free                                                                                                                                    |
+| M                  | Sound off / on                                                                                                                                                                 |
+| J                  | Set up a flight stick                                                                                                                                                          |
+| N                  | Connect a DJI controller that is plugged in by USB cable                                                                                                                       |
+| E                  | The list of places to fly                                                                                                                                                      |
+| L                  | The time of day: slider, six moments, and how fast time passes                                                                                                                 |
+| W / S              | Left stick up / down: climb / descend                                                                                                                                          |
+| A / D              | Left stick left / right: turn left / right                                                                                                                                     |
+| Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
+| Arrow left / right | Right stick left / right: fly left / right                                                                                                                                     |
+| 1 / 2 / 3          | Cine (5 m/s) / Normal (15 m/s) / Sport (19 m/s) mode                                                                                                                           |
+| Space              | Flight pause: stops an automatic take-off or landing                                                                                                                           |
+| K                  | The stick command (both sticks down and inward). On the ground: starts or stops the motors. Held for 2 seconds in the air: cuts the motors, and the aircraft falls and crashes |
+| R / F              | Tilt the camera up / down, between level and straight down                                                                                                                     |
+| Z                  | Camera back to level                                                                                                                                                           |
+| X                  | Camera straight down (Z and X also work while R or F is still held: the key pressed last counts)                                                                               |
+| H, C, B            | Return to home, record, photo (shown, but no effect yet)                                                                                                                       |
 
 There are two ways to take off and to land, as on the real aircraft:
 
@@ -161,14 +174,14 @@ There are two ways to take off and to land, as on the real aircraft:
 A standard game controller (Xbox, PlayStation and similar) works too. Press any button on
 it once so the browser can see it.
 
-| Gamepad | What it does |
-|---------|--------------|
-| Left / right stick | The two control sticks |
-| Right / left trigger | Tilt the camera up / down |
-| D-pad left / up / right | Cine / Normal / Sport mode |
-| Start | Take off / land |
-| Y, B, X, A | Return to home, flight pause, record, photo |
-| Left / right bumper | Camera back to level / camera straight down |
+| Gamepad                 | What it does                                |
+| ----------------------- | ------------------------------------------- |
+| Left / right stick      | The two control sticks                      |
+| Right / left trigger    | Tilt the camera up / down                   |
+| D-pad left / up / right | Cine / Normal / Sport mode                  |
+| Start                   | Take off / land                             |
+| Y, B, X, A              | Return to home, flight pause, record, photo |
+| Left / right bumper     | Camera back to level / camera straight down |
 
 To change which stick does what, add the stick mode to the address:
 `?stickmode=1`, `?stickmode=2` or `?stickmode=3`.
@@ -225,19 +238,22 @@ then says "Flight stick found".
 
 ## Debug tools
 
-| Key | What it does |
-|-----|--------------|
+| Key           | What it does                                                        |
+| ------------- | ------------------------------------------------------------------- |
 | `` ` `` or F2 | Show or hide the debug overlay (frame rate, frame time, draw calls) |
-| I | Show or hide the stick monitor |
-| P | Pause or resume |
-| `.` | One simulation step forward while paused |
-| `-` and `=` | Slower or faster |
-| Backspace | Put the aircraft back at the start |
+| I             | Show or hide the stick monitor                                      |
+| P             | Pause or resume                                                     |
+| `.`           | One simulation step forward while paused                            |
+| `-` and `=`   | Slower or faster                                                    |
+| Backspace     | Put the aircraft back at the start                                  |
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
 there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean`, `?env=beach` or
-`?env=city`. Everywhere but on the test field the debug overlay also says how many tiles
+`?env=city`. The time of day too: `?time=18.5` is half past six in the evening,
+`?date=12-21` is the 21st of December, `?lat=30` puts the place 30° north of the equator
+(−60 to 60), and `?timespeed=60` lets a minute pass for every second of flight.
+Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 
 ## Controller check

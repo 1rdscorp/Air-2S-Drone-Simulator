@@ -23,6 +23,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { castsFarShadow } from '../core/sunShadows';
 import { createBuildingMaterial, createWindowTexture, type WindowStyle } from './buildingMaterial';
 import { bridgeParts, LANDMARK, type PlainBox } from './cityMarks';
 import {
@@ -306,7 +307,7 @@ function finish<T extends InstancedMesh>(mesh: T, name: string): T {
     mesh.instanceColor.needsUpdate = true;
   }
   mesh.computeBoundingSphere();
-  mesh.castShadow = false; // TODO(step-17): cast shadows once they cover the whole view
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
@@ -333,7 +334,8 @@ function boxes(
 function part(shape: BufferGeometry, color: number, name: string, roughness = 0.85): Mesh {
   const mesh = new Mesh(shape, new MeshStandardMaterial({ color, roughness }));
   mesh.name = name;
-  mesh.castShadow = false; // TODO(step-17)
+  mesh.castShadow = true;
+  castsFarShadow(mesh);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -500,6 +502,8 @@ export class CityView {
       this.textures.push(windows);
       const list = plan.boxes.filter((entry: CityBox) => entry.style === style);
       const mesh = boxes(box, createBuildingMaterial(windows), list, `city-buildings-${style}`);
+      // Towers shade streets far away; trees, roofs of houses and machinery do not.
+      castsFarShadow(mesh);
       this.instanced.push(mesh);
       group.add(mesh);
     }

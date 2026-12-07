@@ -1,6 +1,8 @@
 import { CAMERA_MODES, type CameraMode } from '../camera/cameraRig';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
 import { STICK_MODES, type StickMode } from '../input/types';
+import { dayOfYear, daysInMonth } from '../sky/sunPosition';
+import { MAX_LATITUDE_DEG, MAX_TIME_SPEED } from '../sky/timeOfDay';
 import { ENV_IDS, type EnvId } from '../world/environment';
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './gameLoop';
 
@@ -16,8 +18,14 @@ export type QualityId = (typeof QUALITY_IDS)[number];
 export interface SimParams {
   /** The place to fly in at the start; the test field when left out. */
   env: EnvId | null;
-  /** Time of day in hours, 0 to 24. Not used yet. TODO(step-17) */
+  /** Time of day in hours, 0 to 24 (local solar time: the sun is highest at 12). Address name: `time`. */
   timeOfDay: number | null;
+  /** Day of the year, 1 to 365. Address name: `date`, written as month-day, for example `12-21`. */
+  dayOfYear: number | null;
+  /** Latitude of the place in degrees north, -60 to 60. Address name: `lat`. */
+  latitude: number | null;
+  /** Seconds of the day that pass in one second of flight; 0 stands still. Address name: `timespeed`. */
+  timeSpeed: number;
   /** Seed for everything generated. Not used yet. TODO(step-11) */
   seed: number;
   /** Graphics quality preset. Not used yet. TODO(step-20) */
@@ -47,6 +55,9 @@ export interface SimParams {
 export const DEFAULT_PARAMS: Readonly<SimParams> = {
   env: null,
   timeOfDay: null,
+  dayOfYear: null,
+  latitude: null,
+  timeSpeed: 0,
   seed: 1,
   quality: null,
   debug: false,
@@ -126,6 +137,20 @@ export function parseParams(search: string): ParsedParams {
   params.env = oneOf('env', ENV_IDS);
   params.quality = oneOf('quality', QUALITY_IDS);
   params.timeOfDay = numberBetween('time', 0, 24);
+  params.latitude = numberBetween('lat', -MAX_LATITUDE_DEG, MAX_LATITUDE_DEG);
+  params.timeSpeed = numberBetween('timespeed', 0, MAX_TIME_SPEED) ?? DEFAULT_PARAMS.timeSpeed;
+
+  const date = query.get('date');
+  if (date !== null) {
+    const match = /^(\d{1,2})-(\d{1,2})$/.exec(date.trim());
+    const month = Number(match?.[1]);
+    const day = Number(match?.[2]);
+    if (match && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(month)) {
+      params.dayOfYear = dayOfYear(month, day);
+    } else {
+      reject('date', date, 'a month and a day such as 6-21');
+    }
+  }
 
   const seed = numberBetween('seed', 0, 0xffffffff);
   if (seed !== null) {

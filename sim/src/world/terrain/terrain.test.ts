@@ -143,7 +143,8 @@ describe('Terrain', () => {
     expect(under?.visible).toBe(true);
     expect(under?.position.toArray()).toEqual([64, 0, 64]);
     expect(under?.receiveShadow).toBe(true);
-    expect(under?.castShadow).toBe(false);
+    // Hills shade the land behind them.
+    expect(under?.castShadow).toBe(true);
     const box = (under?.geometry as BufferGeometry).boundingBox;
     expect(box?.max.x).toBe(64);
     expect(box?.max.y).toBeGreaterThanOrEqual(terrain.heightAt(100, 70) - 60);

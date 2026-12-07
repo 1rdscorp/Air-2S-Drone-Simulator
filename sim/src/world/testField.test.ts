@@ -148,9 +148,9 @@ describe('TestField, what is drawn', () => {
       expect(mesh.position.y - mesh.scale.y / 2).toBeCloseTo(0, 9);
       expect(mesh.scale.x).toBeCloseTo(box.maxX - box.minX, 9);
       expect(mesh.scale.z).toBeCloseTo(box.maxZ - box.minZ, 9);
-      // The aircraft's shadow falls on it; its own shadow waits for Step 17.
+      // It casts a shadow, and shadows fall on it.
       expect(mesh.receiveShadow).toBe(true);
-      expect(mesh.castShadow).toBe(false);
+      expect(mesh.castShadow).toBe(true);
     }
   });
 

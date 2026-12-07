@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 // landmark tower. Without a graphics card a picture of it takes half a second to draw, so
 // these tests put the aircraft where they need it, step the simulation in long steps,
 // and are given plenty of time.
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 360_000 });
 
 const world = (page: Page) => page.evaluate(() => window.__sim?.getWorld());
 const state = (page: Page) => page.evaluate(() => window.__sim?.getState());
@@ -12,7 +12,7 @@ const state = (page: Page) => page.evaluate(() => window.__sim?.getState());
 /** Waits until nothing more is on its way, then draws once more so the picture has it all. */
 async function settled(page: Page): Promise<void> {
   await expect
-    .poll(async () => (await world(page))?.stats.settled, { timeout: 120_000 })
+    .poll(async () => (await world(page))?.stats.settled, { timeout: 240_000 })
     .toBe(true);
   await page.evaluate(() => window.__sim?.step(0));
 }
@@ -20,7 +20,7 @@ async function settled(page: Page): Promise<void> {
 async function openCity(page: Page, query = ''): Promise<void> {
   await page.goto(`/?env=city&paused=1${query}`);
   await expect(page.locator('html')).toHaveAttribute('data-sim-ready', 'true', {
-    timeout: 120_000,
+    timeout: 240_000,
   });
   await settled(page);
 }
@@ -71,7 +71,7 @@ async function chart(page: Page) {
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -234,11 +234,24 @@ test.describe('city', () => {
     await fly(page, 0.5);
 
     await settled(page);
-    const stats = await page.evaluate(() => window.__sim?.getStats());
     // The frame budget, as far as it can be checked without a graphics card: what is drawn.
+    // First the view by itself: at night no shadow map is drawn.
     // Thousands of buildings are drawn in a handful of calls.
-    expect(stats?.triangles).toBeLessThan(450_000);
-    expect(stats?.drawCalls).toBeLessThan(250);
+    const view = await page.evaluate(() => {
+      window.__sim?.setTime('night');
+      return window.__sim?.getStats();
+    });
+    expect(view?.triangles).toBeLessThan(450_000);
+    expect(view?.drawCalls).toBeLessThan(250);
+    // Then the costliest picture there is: the morning again, with all four shadow maps
+    // drawn for it. An ordinary picture draws the two small ones only.
+    const stats = await page.evaluate(() => {
+      window.__sim?.setTime(10);
+      return window.__sim?.getStats();
+    });
+    expect(stats?.triangles).toBeGreaterThan(view?.triangles ?? 0);
+    expect(stats?.triangles).toBeLessThan(2_200_000);
+    expect(stats?.drawCalls).toBeLessThan(1000);
     await hideOverlays(page);
     await expect(page).toHaveScreenshot('city-from-high-up.png', PICTURE);
   });
