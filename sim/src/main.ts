@@ -9,7 +9,7 @@ import {
   CameraRig,
   VIEW_FOV_DEG,
 } from './camera/cameraRig';
-import { aimSun, applyLight, createBaseScene } from './core/baseScene';
+import { aimSun, applyHaze, applyLight, createBaseScene } from './core/baseScene';
 import { FrameStats } from './core/frameStats';
 import { GameLoop, SIM_DT } from './core/gameLoop';
 import { parseParams } from './core/params';
@@ -20,6 +20,7 @@ import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
+import { WIND_HOLD_LIMIT } from './drone/air2s.config';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
 import type { SceneLight } from './sky/skyModel';
 import { sunPosition } from './sky/sunPosition';
@@ -31,6 +32,15 @@ import {
   TIME_PRESET_IDS,
   wrapHour,
 } from './sky/timeOfDay';
+import {
+  cloudDrift,
+  type Weather,
+  type WeatherId,
+  WEATHERS,
+  weatherWind,
+  type WindOverride,
+} from './sky/weather';
+import { bearingFromDeg } from './sky/wind';
 import { GamepadSource } from './input/gamepadSource';
 import { InputManager } from './input/inputManager';
 import { djiRcDebugText, djiRcLabelText, DjiRcLink } from './input/djiRcLink';
@@ -60,6 +70,8 @@ import { WorldManager } from './world/worldManager';
 const MAX_PIXEL_RATIO = 2;
 /** The view reaches at least this far, in metres; further in a place with far haze. */
 const MIN_VIEW_DISTANCE_M = 5000;
+/** In haze or fog it reaches only as far as anything can be seen, but at least this far. */
+const MIN_FOG_VIEW_DISTANCE_M = 200;
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -111,16 +123,30 @@ function start(): void {
     speed: params.timeSpeed,
   });
   let light: SceneLight = defaultLight(TEST_FIELD_LIGHTING);
+  // The weather: what it does to the light is part of the light of the moment, and its
+  // wind goes to the flight. A wind asked for by hand stays when the weather changes.
+  let weather: Weather = WEATHERS[params.weather ?? 'clear'];
+  let windOverride: WindOverride = {
+    ...(params.windSpeed !== null ? { speed: params.windSpeed } : {}),
+    ...(params.windFromDeg !== null ? { fromDeg: params.windFromDeg } : {}),
+    ...(params.windGusts !== null ? { gusts: params.windGusts } : {}),
+  };
   /** What `light` was made from; null when it has to be made again. */
-  let lightOf: { hour: number; day: number; latitudeDeg: number; place: string | null } | null =
-    null;
+  let lightOf: {
+    hour: number;
+    day: number;
+    latitudeDeg: number;
+    place: string | null;
+    weather: WeatherId;
+  } | null = null;
   const refreshLight = (): void => {
     const place = worlds.current;
     if (
       lightOf?.hour === clock.hour &&
       lightOf.day === clock.day &&
       lightOf.latitudeDeg === clock.latitudeDeg &&
-      lightOf.place === (place?.id ?? null)
+      lightOf.place === (place?.id ?? null) &&
+      lightOf.weather === weather.id
     ) {
       return;
     }
@@ -129,9 +155,21 @@ function start(): void {
       day: clock.day,
       latitudeDeg: clock.latitudeDeg,
       place: place?.id ?? null,
+      weather: weather.id,
     };
-    light = lightAt(clock, place?.lighting ?? TEST_FIELD_LIGHTING);
+    const profile = place?.lighting ?? TEST_FIELD_LIGHTING;
+    light = lightAt(clock, profile, weather);
     applyLight(base, light);
+    // The view reaches as far as the haze lets anything be seen: that of the place on a
+    // clear day, less in haze and fog, where what lies beyond need not be drawn at all.
+    const far =
+      light.hazeEnd < profile.hazeEnd
+        ? Math.max(light.hazeEnd * 1.1, MIN_FOG_VIEW_DISTANCE_M)
+        : Math.max(MIN_VIEW_DISTANCE_M, profile.hazeEnd * 1.1);
+    if (camera.far !== far) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
   };
   // Automatic exposure: the view is measured now and then, and the exposure of the time
   // of day is corrected by what was found. See `sky/exposure.ts`.
@@ -163,6 +201,7 @@ function start(): void {
       if (settle || exposure.sinceMetered >= AUTO_EXPOSURE.everyFrames) {
         exposure.sinceMetered = 0;
         renderer.toneMappingExposure = light.exposure;
+        applyHaze(base, light, renderer.toneMappingExposure);
         // This small picture draws the shadow maps that are due; the real one finds them drawn.
         exposure.metered = meter.measure(renderer, scene, camera);
         exposure.target = exposureCorrection(exposure.metered);
@@ -175,6 +214,7 @@ function start(): void {
         : easeCorrection(exposure.correction, exposure.target, frameSeconds);
     }
     renderer.toneMappingExposure = light.exposure * exposure.correction;
+    applyHaze(base, light, renderer.toneMappingExposure);
     renderer.render(scene, camera);
     if (!measured) {
       drawn.calls = renderer.info.render.calls;
@@ -277,6 +317,10 @@ function start(): void {
 
   // Simulation and loop. The simulation only changes in `step`; `render` only reads it.
   const sim = new Simulation({ gimbalUpward: params.gimbalUpward });
+  const applyWind = (): void => {
+    sim.wind = weatherWind(weather, windOverride, params.seed);
+  };
+  applyWind();
   /** Real time since the previous display frame; the chase camera eases with it. */
   let frameSeconds = 0;
   const loop = new GameLoop({
@@ -300,6 +344,11 @@ function start(): void {
       drone.gimbal.visible = cameraRig.mode !== 'fpv';
       cameraRig.update(camera, pose, frameSeconds);
       refreshLight();
+      if (light.cloudCover > 0) {
+        // The clouds drift with the wind, by simulated time.
+        const drift = cloudDrift(sim.wind, loop.simTime);
+        base.sky.setCloudDrift(drift.x, drift.z);
+      }
       camera.getWorldDirection(viewDirection);
       aimSun(base, {
         sunDirection: sunlightDirection(light.lightDirection),
@@ -363,6 +412,11 @@ function start(): void {
         clock: formatClock(clock.hour),
         sunElevationDeg: light.sunElevationDeg,
         timeSpeed: clock.speed,
+      },
+      weather: {
+        name: weather.name,
+        windSpeed: Math.hypot(state.windX, state.windZ),
+        windFromDeg: bearingFromDeg({ x: state.windX, z: state.windZ }),
       },
       djiRc: rcLinkInUse() ? djiRcDebugText(rcLink.status(performance.now())) : null,
       drone: {
@@ -437,9 +491,6 @@ function start(): void {
       loadingScreen.hidden = false;
     },
     onReady: (environment) => {
-      // The view reaches as far as the haze of the place lets anything be seen.
-      camera.far = Math.max(MIN_VIEW_DISTANCE_M, environment.lighting.hazeEnd * 1.1);
-      camera.updateProjectionMatrix();
       sim.setWorld({
         heightAt: (x, z, time) => environment.heightAt(x, z, time),
         ...(environment.waterAt
@@ -488,7 +539,7 @@ function start(): void {
   const timeLabel = requireElement('#time-label');
   let shownTimeLabel = '';
   const refreshTimeLabel = (): void => {
-    const text = timeLabelText(clock.hour);
+    const text = timeLabelText(clock.hour, weather.id);
     if (text !== shownTimeLabel) {
       shownTimeLabel = text;
       timeLabel.textContent = text;
@@ -497,6 +548,13 @@ function start(): void {
   /** Sets the clock and has every shadow drawn again for the next picture. */
   const setHour = (hour: number): void => {
     clock.hour = wrapHour(hour);
+    base.sun.refreshAll();
+    overlay.refreshSoon();
+  };
+  /** Changes the weather: the light, the clouds and the wind. */
+  const setWeather = (id: WeatherId): void => {
+    weather = WEATHERS[id];
+    applyWind();
     base.sun.refreshAll();
     overlay.refreshSoon();
   };
@@ -509,6 +567,8 @@ function start(): void {
     setSpeed: (speed) => {
       clock.speed = speed;
     },
+    weather: () => weather.id,
+    setWeather,
     onOpenChange: onScreenOpenChange,
   });
   const openTimeMenu = (): void => {
@@ -831,6 +891,37 @@ function start(): void {
     },
     setTimeSpeed: (speed) => {
       clock.speed = Math.max(0, speed);
+    },
+    getWeather: () => {
+      refreshLight();
+      const state = sim.state;
+      const air = { x: state.windX, z: state.windZ };
+      return {
+        id: weather.id,
+        name: weather.name,
+        wind: {
+          speed: sim.wind.speed,
+          fromDeg: (sim.wind.from * 180) / Math.PI,
+          gusts: sim.wind.gusts,
+        },
+        atAircraft: { speed: Math.hypot(air.x, air.z), fromDeg: bearingFromDeg(air) },
+        level: state.windLevel,
+        felt: state.windFelt,
+        holdLimit: WIND_HOLD_LIMIT,
+        cloudCover: light.cloudCover,
+        hazeStart: light.hazeStart,
+        hazeEnd: light.hazeEnd,
+      };
+    },
+    setWeather: (id) => {
+      if (id in WEATHERS) {
+        setWeather(id);
+        drawNow();
+      }
+    },
+    setWind: (wind) => {
+      windOverride = wind ? { ...wind } : {};
+      applyWind();
     },
     getJoystick: () => ({
       status: joystick.status,

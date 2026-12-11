@@ -9,7 +9,7 @@
  *   MODE_TUNING    Values DJI does not publish (how quickly the aircraft reacts). They
  *                  are tuned by feel and by the tests, and are the ones to change when
  *                  the flight does not feel right. The same goes for CINE_CHOSEN,
- *                  FLIGHT_PROCEDURE, CRASH_CHOSEN and PROPULSION_CHOSEN.
+ *                  FLIGHT_PROCEDURE, CRASH_CHOSEN, WIND_CHOSEN and PROPULSION_CHOSEN.
  *
  * Sources:
  *   [support]  DJI support page, https://www.dji.com/support/product/air-2s
@@ -62,7 +62,7 @@ export const AIR_2S_SPECS = {
   maxFlightTimeMin: 31,
   maxHoverTimeMin: 30,
 
-  /** [support] Max wind speed resistance "10.7 m/s". Used from Step 19. */
+  /** [support] Max wind speed resistance "10.7 m/s". See WIND_CHOSEN. */
   maxWindResistance: 10.7,
 
   /** Gimbal. [support] Used from Step 08. */
@@ -264,6 +264,38 @@ export const GIMBAL_TUNING = {
   /** Recentre and look-down shortcuts: their top speed, the published maximum. */
   shortcutSpeed: AIR_2S_SPECS.gimbal.maxTiltSpeed,
 } as const;
+
+/**
+ * How the aircraft deals with wind. DJI publishes two numbers: the largest tilt in Normal
+ * mode is 25°, "35° in strong wind", and the aircraft resists wind up to 10.7 m/s. That
+ * second number is the top of force 5 on the Beaufort scale (8.0 to 10.7 m/s), so the
+ * warning comes where force 5 begins. Everything else here is chosen.
+ */
+export const WIND_CHOSEN = {
+  /** To stand against wind the aircraft may tilt this far in every mode, in radians. [support] */
+  strongWindTilt: 35 * DEG,
+  /** How long the flight controller takes to notice that the wind has changed, in seconds. */
+  estimateSeconds: 0.6,
+  /** The warning goes by the wind of the last few seconds, not by a single gust: this many. */
+  feltSeconds: 2,
+  /** "High wind" is shown from this wind speed, in m/s, and taken back below the second one. */
+  warnAbove: 8,
+  warnBelow: 7,
+  /**
+   * "Wind too strong" is shown from this share of the wind the aircraft can just stand
+   * against (`WIND_HOLD_LIMIT`), and taken back below the second one.
+   */
+  tooStrongAbove: 0.97,
+  tooStrongBelow: 0.88,
+} as const;
+
+/**
+ * The strongest wind the aircraft can hold its place in, in m/s: the wind whose push is as
+ * large as the pull of the largest tilt. It follows from the tilt and the drag above and
+ * comes to a little over 19 m/s, the same as the top speed in Sport mode: an aircraft
+ * that can fly that fast through still air can stand in air that moves that fast.
+ */
+export const WIND_HOLD_LIMIT = Math.sqrt((GRAVITY * Math.tan(WIND_CHOSEN.strongWindTilt)) / DRAG);
 
 /**
  * The aircraft's lights. Chosen values: the real aircraft has red lights on the front arms,

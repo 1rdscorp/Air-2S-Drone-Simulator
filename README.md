@@ -7,8 +7,9 @@ The project is built in small numbered steps. So far the aircraft can be flown i
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
 RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
-from sunrise to a night with stars, the moon and lights. Weather and the link to the
-Smart Controller come in later steps.
+from sunrise to a night with stars, the moon and lights, and in five kinds of weather,
+with wind that pushes the aircraft about. The link to the Smart Controller comes in a
+later step.
 
 ## Try it online
 
@@ -63,6 +64,17 @@ has a red light under each front arm and a blinking green one at the back, and a
 light underneath that comes on by itself near the ground in the dark. The picture is made
 brighter when the view is very dark and darker when it is glaring, as a camera would
 (automatic exposure).
+
+The same panel (**L**) chooses the weather, with its first letter or a click: **C** clear,
+**H** hazy, **O** overcast, **W** windy, **F** fog. Clear is a still day without a cloud.
+Haze takes the distance away and turns the sky pale; an overcast sky is grey from end to
+end and nothing casts a shadow; fog hides everything beyond 300 m; a windy day has broken
+cloud that moves across the sky. Every kind but clear has wind, from a light breeze in fog
+to 7 m/s with gusts on a windy day, and the wind is stronger the higher you fly. The
+aircraft leans into it and holds its place by itself. From 8 m/s the display warns of
+**High wind**; above about 19 m/s the aircraft cannot hold against it any more, drifts
+away and says **Wind too strong** — come lower, where there is less of it. The weather is
+named next to the time in the corner.
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -159,7 +171,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | J                  | Set up a flight stick                                                                                                                                                          |
 | N                  | Connect a DJI controller that is plugged in by USB cable                                                                                                                       |
 | E                  | The list of places to fly                                                                                                                                                      |
-| L                  | The time of day: slider, six moments, and how fast time passes                                                                                                                 |
+| L                  | The time of day and the weather: slider, six moments, how fast time passes, and C H O W F for clear, hazy, overcast, windy, fog                                                |
 | W / S              | Left stick up / down: climb / descend                                                                                                                                          |
 | A / D              | Left stick left / right: turn left / right                                                                                                                                     |
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
@@ -262,7 +274,10 @@ there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean`, `?env=beac
 `?date=12-21` is the 21st of December, `?lat=30` puts the place 30° north of the equator
 (−60 to 60), and `?timespeed=60` lets a minute pass for every second of flight.
 `?time=0&date=1-6` is a night without a moon, and `?autoexposure=0` switches automatic
-exposure off.
+exposure off. The weather: `?weather=clear`, `hazy`, `overcast`, `windy` or `fog`. A wind
+of your own goes with any of them: `?wind=12` is its speed in m/s ten metres above the
+ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east wind) and
+`?gusts=0.5` how gusty it is (0 steady, 1 very).
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

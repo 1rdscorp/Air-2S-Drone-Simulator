@@ -394,6 +394,22 @@ body {
   gap: 7px;
 }
 
+/* The wind warning: amber for high wind, red when the aircraft cannot stand against it. */
+.hud-wind {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #ffb020;
+  color: #0d1117;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hud-wind[data-level='tooStrong'] {
+  background: #ff5d5d;
+}
+
 .hud-battery-icon {
   width: 27px;
   height: 12px;
@@ -933,7 +949,8 @@ body {
 }
 
 .tm-preset.is-current,
-.tm-speed.is-current {
+.tm-speed.is-current,
+.tm-weather.is-current {
   border-color: #ffd166;
 }
 
@@ -975,6 +992,33 @@ body {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+.tm-weathers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tm-weather {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tm-weather-summary {
+  margin: 6px 0 0;
+  color: rgb(230 237 243 / 80%);
+  font-size: 12px;
 }
 
 .tm-hint {

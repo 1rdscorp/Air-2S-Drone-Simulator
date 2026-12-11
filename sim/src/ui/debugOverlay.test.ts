@@ -22,6 +22,7 @@ const INFO: DebugInfo = {
   camera: 'Chase camera',
   world: { name: 'Test Field', stats: {} },
   sky: { clock: '10:00', sunElevationDeg: 57.5, timeSpeed: 0 },
+  weather: { name: 'Clear', windSpeed: 0, windFromDeg: 0 },
   djiRc: null,
   drone: {
     phase: 'flying',
@@ -98,6 +99,15 @@ describe('formatDebugText', () => {
       sky: { clock: '20:18', sunElevationDeg: -5, timeSpeed: 600 },
     });
     expect(evening).toMatch(/Time of day\s+20:18 · sun 5° down · passing 600×\n/);
+  });
+
+  it('names the weather and the wind where the aircraft is', () => {
+    expect(formatDebugText(INFO)).toMatch(/Weather\s+Clear · no wind\n/);
+    const windy = formatDebugText({
+      ...INFO,
+      weather: { name: 'Windy', windSpeed: 8.43, windFromDeg: 249.6 },
+    });
+    expect(windy).toMatch(/Weather\s+Windy · wind 8\.4 m\/s from 250° at the aircraft\n/);
   });
 
   it('lines the values up in one column', () => {

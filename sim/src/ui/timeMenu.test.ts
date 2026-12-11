@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TIME_SPEEDS } from '../sky/timeOfDay';
-import { nextTimeSpeed, steppedHour, TIME_STEP_MIN, timeLabelText } from './timeMenu';
+import { WEATHER_IDS, WEATHERS } from '../sky/weather';
+import {
+  nextTimeSpeed,
+  steppedHour,
+  TIME_STEP_MIN,
+  timeLabelText,
+  WEATHER_KEYS,
+  weatherForKey,
+} from './timeMenu';
 
 describe('steppedHour', () => {
   it('moves the time by whole steps', () => {
@@ -48,5 +56,31 @@ describe('timeLabelText', () => {
   it('shows the time and the key', () => {
     expect(timeLabelText(10)).toBe('10:00 · L to change');
     expect(timeLabelText(19.6)).toBe('19:36 · L to change');
+  });
+
+  it('names the weather when it is not a clear day', () => {
+    expect(timeLabelText(10, 'clear')).toBe('10:00 · L to change');
+    expect(timeLabelText(10, 'fog')).toBe('10:00 · Fog · L to change');
+    expect(timeLabelText(7.5, 'overcast')).toBe('07:30 · Overcast · L to change');
+  });
+});
+
+describe('weatherForKey', () => {
+  it('chooses each kind of weather by the first letter of its name', () => {
+    expect(weatherForKey('KeyC')).toBe('clear');
+    expect(weatherForKey('KeyH')).toBe('hazy');
+    expect(weatherForKey('KeyO')).toBe('overcast');
+    expect(weatherForKey('KeyW')).toBe('windy');
+    expect(weatherForKey('KeyF')).toBe('fog');
+    for (const id of WEATHER_IDS) {
+      expect(WEATHER_KEYS[id]).toBe(WEATHERS[id].name.charAt(0));
+      expect(weatherForKey(`Key${WEATHER_KEYS[id]}`)).toBe(id);
+    }
+  });
+
+  it('knows no other key', () => {
+    for (const code of ['KeyL', 'KeyX', 'Digit1', 'Escape', 'ArrowLeft', 'c', '']) {
+      expect(weatherForKey(code)).toBeNull();
+    }
   });
 });

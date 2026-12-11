@@ -1,8 +1,10 @@
 import { DirectionalLight, Fog, HemisphereLight, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sceneLight } from '../sky/skyModel';
+import { shownColour } from '../sky/toneMap';
+import { WEATHERS } from '../sky/weather';
 import type { LightingProfile } from '../world/environment';
-import { aimSun, applyLight, type BaseScene, createBaseScene } from './baseScene';
+import { aimSun, applyHaze, applyLight, type BaseScene, createBaseScene } from './baseScene';
 import { CASCADES } from './sunShadows';
 
 const DEG = Math.PI / 180;
@@ -108,6 +110,51 @@ describe('aimSun', () => {
       expect(beam.x).toBeCloseTo(light.sunDirection.x, 9);
       expect(beam.y).toBeCloseTo(light.sunDirection.y, 9);
       expect(beam.z).toBeCloseTo(light.sunDirection.z, 9);
+    }
+  });
+});
+
+describe('applyHaze', () => {
+  const sun = { elevation: 50 * DEG, azimuth: 120 * DEG };
+  const hazeOf = (base: BaseScene): number[] => (base.scene.fog as Fog).color.toArray();
+
+  it('leaves the haze of a clear day the colour of the horizon, whatever the exposure', () => {
+    const base = createBaseScene(64);
+    const light = sceneLight(sun, PROFILE);
+    applyLight(base, light);
+    const before = hazeOf(base);
+    applyHaze(base, light, 1);
+    expect(hazeOf(base)).toEqual(before);
+    applyHaze(base, light, 2.5);
+    expect(hazeOf(base)).toEqual(before);
+    expect(before[2]).toBeCloseTo(light.horizon[2], 6);
+  });
+
+  it('gives fog the colour the sky is shown in, at the exposure of the picture', () => {
+    const base = createBaseScene(64);
+    const light = sceneLight(sun, PROFILE, {}, WEATHERS.fog);
+    applyLight(base, light);
+    for (const exposure of [1, 1.6]) {
+      applyHaze(base, light, exposure);
+      const shown = shownColour(light.horizon, exposure);
+      const haze = hazeOf(base);
+      for (let i = 0; i < 3; i++) {
+        expect(haze[i]).toBeCloseTo(shown[i] ?? Number.NaN, 6);
+      }
+    }
+  });
+
+  it('goes part of the way in haze', () => {
+    const base = createBaseScene(64);
+    const light = sceneLight(sun, PROFILE, {}, WEATHERS.hazy);
+    applyLight(base, light);
+    applyHaze(base, light, 1);
+    const shown = shownColour(light.horizon, 1);
+    const haze = hazeOf(base);
+    for (let i = 0; i < 3; i++) {
+      const raw = light.horizon[i] ?? Number.NaN;
+      const want = raw + ((shown[i] ?? Number.NaN) - raw) * WEATHERS.hazy.veil;
+      expect(haze[i]).toBeCloseTo(want, 6);
     }
   });
 });

@@ -1,5 +1,6 @@
 import { BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3 } from 'three';
 import type { SceneLight } from './skyModel';
+import { CLOUD_PERIOD, CLOUD_SCALE } from './weather';
 
 /**
  * The sky that is drawn: a dome round the camera, coloured from the horizon up, with the
@@ -7,6 +8,10 @@ import type { SceneLight } from './skyModel';
  * colour at the horizon is the colour the haze fades into, so far land melts into it.
  * At night it has stars, which turn about the pole with the hours, and the moon with as
  * much of its disc lit as its place against the sun makes it.
+ *
+ * In cloudy weather a layer of cloud lies over it: a pattern worked out in the shader, as
+ * if on a level sheet high above, which drifts with the wind. It hides the sun, the moon
+ * and the stars behind it. Without cloud nothing of it is worked out.
  */
 
 /** The sun is drawn this many degrees across: a good deal bigger than it is, as cameras show it. */
@@ -16,6 +21,8 @@ export const MOON_DISC_DEG = 1.5;
 /** The sky is cut into squares this many to a side of a cube's face; one in `STAR_SHARE` holds a star. */
 export const STAR_GRID = 64;
 export const STAR_SHARE = 0.16;
+/** The cloud pattern is made of this many layers of ever finer detail. */
+export const CLOUD_LAYERS = 5;
 
 const VERTEX = /* glsl */ `
 varying vec3 vDirection;
@@ -42,6 +49,10 @@ uniform vec3 uMoonDirection;
 uniform vec3 uMoonDisc;
 uniform vec3 uMoonGlow;
 uniform float uMoonRadius;
+uniform float uCloudCover;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform vec2 uCloudDrift;
 
 varying vec3 vDirection;
 
@@ -94,6 +105,36 @@ vec3 starLight(vec3 d, float pixel) {
   return tint * bright * point * point;
 }
 
+// Smooth noise that repeats after 'period' squares, so that a drift can start again at 0.
+float cloudNoise(vec2 p, float period) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(vec3(mod(cell, period), 5.0));
+  float b = hash(vec3(mod(cell + vec2(1.0, 0.0), period), 5.0));
+  float c = hash(vec3(mod(cell + vec2(0.0, 1.0), period), 5.0));
+  float d = hash(vec3(mod(cell + vec2(1.0, 1.0), period), 5.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// How much cloud there is at a spot of the sheet, 0 to 1: broad shapes with finer and
+// finer detail laid over them.
+float cloudAmount(vec2 p) {
+  float sum = 0.0;
+  float share = 0.5;
+  float total = 0.0;
+  float period = CLOUD_PERIOD;
+  for (int layer = 0; layer < CLOUD_LAYERS; layer++) {
+    sum += share * cloudNoise(p, period);
+    total += share;
+    // Each layer is twice as fine, and moved a little so that the layers do not line up.
+    p = p * 2.0 + vec2(17.0, 31.0);
+    period *= 2.0;
+    share *= 0.5;
+  }
+  return sum / total;
+}
+
 float moonSeas(vec2 p) {
   // A few dark patches, always the same: broad waves laid over each other.
   float v = sin(p.x * 3.1 + 1.7) * sin(p.y * 2.7 - 0.6) + 0.6 * sin(p.x * 5.3 - p.y * 4.1 + 2.0);
@@ -116,9 +157,30 @@ void main() {
   float close = pow(towardsSun, 90.0) * 0.8;
   colour += uGlow * (wide + close) * aboveGround;
 
+  // The cloud layer: a level sheet high above, seen from below. Towards the horizon it is
+  // seen ever more edge-on and melts into the haze.
+  float cloud = 0.0;
+  vec3 cloudColour = vec3(0.0);
+  if (uCloudCover > 0.0 && height > 0.0) {
+    vec2 sheet = direction.xz / (height + 0.12) * CLOUD_SCALE - uCloudDrift;
+    float amount = cloudAmount(sheet);
+    // The more of the sky is covered, the less it takes to be a cloud.
+    float from = mix(0.74, 0.3, uCloudCover);
+    cloud = smoothstep(from, from + 0.13, amount);
+    cloud = max(cloud, smoothstep(0.9, 1.0, uCloudCover));
+    cloud *= smoothstep(0.0, 0.2, height);
+    // Thick parts are dark from below; thin ones let the light through.
+    float thick = smoothstep(from + 0.02, from + 0.34, amount);
+    cloudColour = mix(uCloudLit, uCloudShade, thick);
+    // Thin cloud near the sun is lit up by it.
+    cloudColour += uGlow * pow(towardsSun, 6.0) * 0.6 * (1.0 - thick);
+  }
+  // What is behind cloud is hidden by it; the thinnest lets a little through.
+  float open = 1.0 - cloud * 0.985;
+
   // The sun itself, as far as it is above the horizon.
   float disc = smoothstep(uDiscEdge.x, uDiscEdge.y, towardsSun);
-  colour += uDisc * disc * smoothstep(-0.012, 0.004, height);
+  colour += uDisc * disc * smoothstep(-0.012, 0.004, height) * open;
 
   // The moon: a ball lit by the sun, so its shape follows from where both stand.
   float towardsMoon = dot(direction, uMoonDirection);
@@ -137,19 +199,22 @@ void main() {
       float lit = smoothstep(-0.04, 0.14, dot(normal, uSunDirection));
       float face = mix(0.72, 1.0, z) * (1.0 - 0.3 * moonSeas(p));
       // The dark part is not quite black: the earth shines on it.
-      colour += uMoonDisc * face * (0.012 + 0.988 * lit) * moonCover;
+      colour += uMoonDisc * face * (0.012 + 0.988 * lit) * moonCover * open;
     }
   }
   float nearMoon = max(towardsMoon, 0.0);
-  colour += uMoonGlow * (pow(nearMoon, 2500.0) * 0.4 + pow(nearMoon, 160.0) * 0.04) * aboveGround;
+  colour += uMoonGlow * (pow(nearMoon, 2500.0) * 0.4 + pow(nearMoon, 160.0) * 0.04) * aboveGround
+    * open;
 
   // The stars, turned about the pole with the hours. The moon hides those behind it.
   if (uStars > 0.0 && height > -0.02) {
     vec3 turned = direction * uTurn.x + cross(uPole, direction) * uTurn.y
       + uPole * dot(uPole, direction) * (1.0 - uTurn.x);
     float clear = smoothstep(-0.01, 0.22, height) * (1.0 - moonCover);
-    colour += starLight(turned, pixel) * uStars * clear;
+    colour += starLight(turned, pixel) * uStars * clear * open;
   }
+
+  colour = mix(colour, cloudColour, cloud);
 
   gl_FragColor = vec4(colour, 1.0);
   #include <tonemapping_fragment>
@@ -164,7 +229,13 @@ export class SkyDome {
     const edge = Math.cos((SUN_DISC_DEG / 2) * (Math.PI / 180));
     const material = new ShaderMaterial({
       name: 'sky',
-      defines: { STAR_GRID: STAR_GRID.toFixed(1), STAR_SHARE: STAR_SHARE.toFixed(3) },
+      defines: {
+        STAR_GRID: STAR_GRID.toFixed(1),
+        STAR_SHARE: STAR_SHARE.toFixed(3),
+        CLOUD_PERIOD: CLOUD_PERIOD.toFixed(1),
+        CLOUD_SCALE: CLOUD_SCALE.toFixed(3),
+        CLOUD_LAYERS,
+      },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       side: BackSide,
@@ -187,6 +258,10 @@ export class SkyDome {
         uMoonDisc: { value: new Vector3() },
         uMoonGlow: { value: new Vector3() },
         uMoonRadius: { value: Math.sin((MOON_DISC_DEG / 2) * (Math.PI / 180)) },
+        uCloudCover: { value: 0 },
+        uCloudLit: { value: new Vector3() },
+        uCloudShade: { value: new Vector3() },
+        uCloudDrift: { value: new Vector2() },
       },
     });
     this.mesh = new Mesh(new SphereGeometry(10, 32, 16), material);
@@ -230,5 +305,20 @@ export class SkyDome {
     (uniforms.uPole?.value as Vector3).set(light.pole.x, light.pole.y, light.pole.z);
     // The stars are looked up in a sky that stands still, so the view is turned back.
     (uniforms.uTurn?.value as Vector2).set(Math.cos(light.starsTurn), -Math.sin(light.starsTurn));
+
+    const cover = uniforms.uCloudCover;
+    if (cover) {
+      cover.value = light.cloudCover;
+    }
+    set('uCloudLit', light.cloudLit);
+    set('uCloudShade', light.cloudShade);
+  }
+
+  /**
+   * Says how far the clouds have drifted, in squares of their pattern, east and south
+   * (`cloudDrift` in `weather.ts`). Call it for every picture: they move with simulated time.
+   */
+  setCloudDrift(x: number, z: number): void {
+    (this.mesh.material.uniforms.uCloudDrift?.value as Vector2).set(x, z);
   }
 }

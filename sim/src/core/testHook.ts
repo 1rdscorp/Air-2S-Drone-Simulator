@@ -5,6 +5,7 @@ import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
 import type { ButtonId, ControlFrame, StickMode, StickPositions } from '../input/types';
 import type { TimePresetId } from '../sky/timeOfDay';
+import type { WeatherId, WindOverride } from '../sky/weather';
 import type { EnvId, WorldStats } from '../world/environment';
 import type { WorldStatus } from '../world/worldManager';
 import type { SimParams } from './params';
@@ -118,6 +119,26 @@ export interface SkySnapshot {
   menuOpen: boolean;
 }
 
+/** The weather and its wind. */
+export interface WeatherSnapshot {
+  id: WeatherId;
+  name: string;
+  /** The wind 10 m above the ground: mean speed in m/s, where it comes from, how gusty it is (0 to 1). */
+  wind: { speed: number; fromDeg: number; gusts: number };
+  /** The wind where the aircraft is right now. */
+  atAircraft: { speed: number; fromDeg: number };
+  /** What the aircraft warns of, and the wind speed of its last few seconds of flight. */
+  level: 'none' | 'high' | 'tooStrong';
+  felt: number;
+  /** The strongest wind the aircraft can hold its place in, in m/s. */
+  holdLimit: number;
+  /** The share of the sky that is covered by cloud, 0 to 1. */
+  cloudCover: number;
+  /** Where the haze begins and where it hides everything, in metres. */
+  hazeStart: number;
+  hazeEnd: number;
+}
+
 /** The water's surface at one spot; see `SimHook.getWater`. */
 export interface WaterSample {
   x: number;
@@ -203,6 +224,16 @@ export interface SimHook {
   setTime(time: number | TimePresetId): void;
   /** Sets how many seconds of the day pass in one second of flight (0 stands still). */
   setTimeSpeed(speed: number): void;
+  /** The weather and its wind. */
+  getWeather(): WeatherSnapshot;
+  /** Sets the weather and draws a frame. A wind set by hand stays. */
+  setWeather(id: WeatherId): void;
+  /**
+   * Sets the wind by hand: its speed 10 m above the ground in m/s, the bearing it comes
+   * from in degrees, how gusty it is. What is left out is the weather's own; null gives
+   * the weather's wind back.
+   */
+  setWind(wind: WindOverride | null): void;
 }
 
 declare global {

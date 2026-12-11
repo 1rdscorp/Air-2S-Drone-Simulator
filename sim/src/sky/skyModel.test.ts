@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LightingProfile } from '../world/environment';
 import { hexToLinear, type Rgb, sceneLight } from './skyModel';
+import { WEATHER_IDS, WEATHERS, type WeatherId } from './weather';
 
 const DEG = Math.PI / 180;
 const PROFILE: LightingProfile = {
@@ -260,5 +261,149 @@ describe('sceneLight at night', () => {
     });
     expect(light.starsTurn).toBe(1.25);
     expect(light.pole).toEqual({ x: 0, y: 0.6, z: -0.8 });
+  });
+});
+
+describe('sceneLight in weather', () => {
+  const moon = { position: { elevation: 50 * DEG, azimuth: 150 * DEG }, phase: 0.5 };
+  const lightIn = (weather: WeatherId, degrees: number) =>
+    sceneLight(
+      { elevation: degrees * DEG, azimuth: 270 * DEG },
+      PROFILE,
+      { moon },
+      WEATHERS[weather],
+    );
+
+  it('is exactly the light without weather on a clear day, at every hour', () => {
+    for (const degrees of [-40, -12, -5, -1, 0, 3, 12, 30, 68]) {
+      const sun = { elevation: degrees * DEG, azimuth: 270 * DEG };
+      const plain = sceneLight(sun, PROFILE, { moon });
+      const clear = sceneLight(sun, PROFILE, { moon }, WEATHERS.clear);
+      expect(clear).toEqual(plain);
+      expect(clear.cloudCover).toBe(0);
+      expect(clear.hazeAsSky).toBe(0);
+    }
+  });
+
+  it('has no sunlight and no shadows under an overcast sky or in fog', () => {
+    for (const weather of ['overcast', 'fog'] as const) {
+      const light = lightIn(weather, 45);
+      expect(light.sunStrength).toBe(0);
+      expect(light.lightStrength).toBe(0);
+      // The light comes from the whole sky instead, and there is more of it.
+      expect(light.skyLightStrength).toBeGreaterThan(lightIn('clear', 45).skyLightStrength * 1.4);
+    }
+    expect(brightness(lightIn('overcast', 45).disc)).toBe(0);
+  });
+
+  it('gives the land less light on a veiled night than on a clear one, not more', () => {
+    const clear = lightIn('clear', -30).skyLightStrength;
+    for (const weather of ['hazy', 'overcast', 'fog'] as const) {
+      expect(lightIn(weather, -30).skyLightStrength).toBeLessThan(clear);
+      expect(lightIn(weather, -30).skyLightStrength).toBeGreaterThan(clear * 0.2);
+    }
+    expect(lightIn('windy', -30).skyLightStrength).toBe(clear);
+  });
+
+  it('has no moonlight and no stars under an overcast sky', () => {
+    const clear = lightIn('clear', -30);
+    expect(clear.lightFrom).toBe('moon');
+    expect(clear.lightStrength).toBeGreaterThan(0);
+    expect(clear.stars).toBeGreaterThan(0.9);
+    const overcast = lightIn('overcast', -30);
+    expect(overcast.lightStrength).toBe(0);
+    expect(overcast.stars).toBe(0);
+    expect(lightIn('fog', -30).stars).toBe(0);
+    expect(lightIn('hazy', -30).stars).toBeGreaterThan(0);
+    expect(lightIn('hazy', -30).stars).toBeLessThan(clear.stars);
+  });
+
+  it('dims the sun in haze and nearly leaves it alone in wind', () => {
+    const clear = lightIn('clear', 45).sunStrength;
+    expect(lightIn('hazy', 45).sunStrength).toBeCloseTo(clear * WEATHERS.hazy.sun, 9);
+    expect(lightIn('hazy', 45).sunStrength).toBeLessThan(clear);
+    expect(lightIn('windy', 45).sunStrength).toBeGreaterThan(clear * 0.9);
+  });
+
+  it('shortens the view: a little under cloud, much in haze, to 300 m in fog', () => {
+    const clear = lightIn('clear', 45);
+    expect(lightIn('windy', 45).hazeEnd).toBe(clear.hazeEnd);
+    expect(lightIn('windy', 45).hazeStart).toBe(clear.hazeStart);
+    expect(lightIn('overcast', 45).hazeEnd).toBeLessThan(clear.hazeEnd);
+    expect(lightIn('hazy', 45).hazeEnd).toBeLessThan(lightIn('overcast', 45).hazeEnd);
+    const fog = lightIn('fog', 45);
+    expect(fog.hazeEnd).toBe(300);
+    // Fog begins right in front of the camera.
+    expect(fog.hazeStart).toBeLessThan(10);
+    for (const id of WEATHER_IDS) {
+      const light = lightIn(id, 45);
+      expect(light.hazeStart).toBeLessThan(light.hazeEnd);
+    }
+  });
+
+  it('never lets one see further than the weather allows, however clear the place', () => {
+    const farPlace = { ...PROFILE, hazeStart: 3000, hazeEnd: 13000 };
+    const at = (weather: WeatherId) =>
+      sceneLight({ elevation: 0.8, azimuth: 2 }, farPlace, {}, WEATHERS[weather]);
+    expect(at('clear').hazeEnd).toBe(13000);
+    expect(at('hazy').hazeEnd).toBe(WEATHERS.hazy.visibilityMost);
+    expect(at('overcast').hazeEnd).toBe(WEATHERS.overcast.visibilityMost);
+    expect(at('fog').hazeEnd).toBe(300);
+  });
+
+  it('takes the blue out of the sky: all of it in fog and under cloud, some in haze', () => {
+    const blueness = (colour: Rgb): number => colour[2] / Math.max(colour[0], 1e-9);
+    const clear = lightIn('clear', 45);
+    for (const weather of ['overcast', 'fog'] as const) {
+      const light = lightIn(weather, 45);
+      // One colour from the horizon to straight up.
+      for (let i = 0; i < 3; i++) {
+        expect(light.zenith[i]).toBeCloseTo(light.horizon[i] ?? Number.NaN, 12);
+      }
+      expect(blueness(light.horizon)).toBeLessThan(blueness(clear.zenith));
+      expect(light.hazeAsSky).toBe(1);
+    }
+    const hazy = lightIn('hazy', 45);
+    expect(blueness(hazy.zenith)).toBeLessThan(blueness(clear.zenith));
+    expect(blueness(hazy.zenith)).toBeGreaterThan(blueness(lightIn('fog', 45).zenith));
+    expect(lightIn('windy', 45).zenith).toEqual(clear.zenith);
+    expect(lightIn('windy', 45).hazeAsSky).toBe(0);
+  });
+
+  it('is darker under an overcast sky than in fog, and both darker at night than by day', () => {
+    expect(brightness(lightIn('overcast', 45).horizon)).toBeLessThan(
+      brightness(lightIn('fog', 45).horizon),
+    );
+    for (const weather of ['hazy', 'overcast', 'fog'] as const) {
+      expect(brightness(lightIn(weather, -30).horizon)).toBeLessThan(
+        brightness(lightIn(weather, 45).horizon) * 0.1,
+      );
+    }
+  });
+
+  it('gives the clouds a bright and a dark colour, grey and heavy when overcast', () => {
+    for (const weather of ['hazy', 'overcast', 'windy'] as const) {
+      const light = lightIn(weather, 45);
+      expect(light.cloudCover).toBe(WEATHERS[weather].cloud.cover);
+      expect(brightness(light.cloudLit)).toBeGreaterThan(brightness(light.cloudShade));
+    }
+    expect(brightness(lightIn('overcast', 45).cloudLit)).toBeLessThan(
+      brightness(lightIn('windy', 45).cloudLit),
+    );
+    // At night clouds are dark shapes, by sunset they take the colour of the low sun.
+    expect(brightness(lightIn('windy', -30).cloudLit)).toBeLessThan(
+      brightness(lightIn('windy', 45).cloudLit) * 0.05,
+    );
+    const sunset = lightIn('windy', 2).cloudLit;
+    expect(sunset[0]).toBeGreaterThan(sunset[2]);
+  });
+
+  it('does not change when lamps come on or how bright the picture is made', () => {
+    for (const degrees of [-30, -2, 10, 45]) {
+      for (const id of WEATHER_IDS) {
+        expect(lightIn(id, degrees).lamps).toBe(lightIn('clear', degrees).lamps);
+        expect(lightIn(id, degrees).exposure).toBe(lightIn('clear', degrees).exposure);
+      }
+    }
   });
 });

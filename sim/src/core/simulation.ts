@@ -7,9 +7,10 @@ import {
   type DroneState,
   type FlightPhase,
 } from '../drone/droneState';
-import { type FlightEvent, phaseEvents } from '../drone/flightEvents';
+import { type FlightEvent, phaseEvents, windEvents } from '../drone/flightEvents';
 import { DEFAULT_FLIGHT_OPTIONS, type FlightOptions, stepDrone } from '../drone/flightModel';
 import type { ControlFrame, FlightMode } from '../input/types';
+import { CALM, type Wind } from '../sky/wind';
 import { FLAT_WORLD, type FlightWorld } from '../world/collision';
 
 /** Everything the simulation knows at one moment. For now that is the aircraft. */
@@ -40,6 +41,8 @@ export class Simulation {
   };
   private readonly options: FlightOptions;
   private flightWorld: FlightWorld = FLAT_WORLD;
+  /** The wind of the weather. Still air until one is set. */
+  wind: Readonly<Wind> = CALM;
   private readonly pending: FlightEvent[] = [];
   /** Flight mode and connection in the previous step; null before the first step. */
   private lastMode: FlightMode | null = null;
@@ -51,12 +54,12 @@ export class Simulation {
 
   /**
    * Advance by one fixed step of `dt` seconds, flying with the given controls.
-   * @param time simulated time at the end of the step, in seconds. Water moves with it;
-   *   a world without water does not need it.
+   * @param time simulated time at the end of the step, in seconds. Water and gusts move
+   *   with it; a world without water, in still air, does not need it.
    */
   step(dt: number, controls: ControlFrame, time = 0): void {
     copyDroneState(this.previous, this.current);
-    stepDrone(this.current, controls, dt, this.options, this.flightWorld, time);
+    stepDrone(this.current, controls, dt, this.options, this.flightWorld, time, this.wind);
     const backAtStart = this.previous.phase === 'crashed' && this.current.phase !== 'crashed';
     this.report(controls);
     if (backAtStart) {
@@ -151,6 +154,9 @@ export class Simulation {
     this.lastMode = controls.mode;
 
     for (const type of phaseEvents(this.previous, this.current)) {
+      this.pending.push({ type });
+    }
+    for (const type of windEvents(this.previous, this.current)) {
       this.pending.push({ type });
     }
     if (this.pending.length > MAX_PENDING_EVENTS) {

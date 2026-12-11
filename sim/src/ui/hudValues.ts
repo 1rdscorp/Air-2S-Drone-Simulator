@@ -3,6 +3,7 @@ import {
   type DroneState,
   headingDegrees,
   heightAboveHome,
+  type WindLevel,
 } from '../drone/droneState';
 import type { FlightMode } from '../input/types';
 
@@ -41,6 +42,8 @@ export interface HudValues {
   flightSeconds: number;
   /** Battery charge, 0 to 100. TODO(step-26): the battery model; until then always full. */
   battery: number;
+  /** What the pilot is warned of about the wind. */
+  wind: WindLevel;
 }
 
 /** Brings an angle in degrees into -180 (exclusive) to 180 (inclusive). */
@@ -77,6 +80,7 @@ export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudVal
     gimbal: state.gimbalTilt * DEGREES,
     flightSeconds: state.flightSeconds,
     battery: 100,
+    wind: state.windLevel,
   };
 }
 
@@ -143,6 +147,11 @@ export function formatGimbal(degrees: number): string {
     return '0°';
   }
   return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded)}°`;
+}
+
+/** The wind warning on the display; nothing while the wind is no worry. */
+export function formatWindWarning(level: WindLevel): string {
+  return level === 'tooStrong' ? 'Wind too strong' : level === 'high' ? 'High wind' : '';
 }
 
 /** Battery charge, for example "100%". */

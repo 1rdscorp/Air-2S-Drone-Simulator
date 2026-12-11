@@ -9,6 +9,7 @@ import {
   type TimePresetId,
   wrapHour,
 } from '../sky/timeOfDay';
+import { WEATHER_IDS, type WeatherId, WEATHERS } from '../sky/weather';
 
 export interface TimeMenuHost {
   /** The time of day right now, the date and the latitude. */
@@ -19,8 +20,25 @@ export interface TimeMenuHost {
   speed(): number;
   setHour(hour: number): void;
   setSpeed(speed: number): void;
+  /** The weather, and how to change it. */
+  weather(): WeatherId;
+  setWeather(id: WeatherId): void;
   /** Called when the panel opens and when it closes. */
   onOpenChange(open: boolean): void;
+}
+
+/** The key that chooses each kind of weather while the panel is open: its first letter. */
+export const WEATHER_KEYS: Record<WeatherId, string> = {
+  clear: 'C',
+  hazy: 'H',
+  overcast: 'O',
+  windy: 'W',
+  fog: 'F',
+};
+
+/** The weather a key chooses, or null. `code` is the key's code, for example "KeyW". */
+export function weatherForKey(code: string): WeatherId | null {
+  return WEATHER_IDS.find((id) => code === `Key${WEATHER_KEYS[id]}`) ?? null;
 }
 
 /** The slider and the arrow keys move the time in steps of this many minutes. */
@@ -56,10 +74,11 @@ export function nextTimeSpeed(speed: number, direction: 1 | -1): number {
 }
 
 /**
- * The time of day panel: opened with L. The time is set with the slider or the arrow
- * keys, or one of six moments is chosen with its number or a click; − and = set how fast
- * the time passes while flying. It sits at the bottom of the screen so that the view,
- * which changes with every move, stays in sight. While it is open it takes the keyboard.
+ * The time of day and weather panel: opened with L. The time is set with the slider or
+ * the arrow keys, or one of six moments is chosen with its number or a click; − and = set
+ * how fast the time passes while flying. The weather is chosen with its letter or a
+ * click. It sits at the bottom of the screen so that the view, which changes with every
+ * move, stays in sight. While it is open it takes the keyboard.
  */
 export class TimeMenu {
   private readonly clock: HTMLElement;
@@ -69,6 +88,8 @@ export class TimeMenu {
     { button: HTMLButtonElement; at: HTMLElement }
   >();
   private readonly speeds = new Map<number, HTMLButtonElement>();
+  private readonly weathers = new Map<WeatherId, HTMLButtonElement>();
+  private readonly weatherSummary: HTMLElement;
   private open = false;
 
   constructor(
@@ -129,12 +150,34 @@ export class TimeMenu {
       speeds.append(button);
     }
 
+    const weathers = element('div', 'tm-weathers');
+    weathers.append(element('span', 'tm-label', 'Weather'));
+    for (const id of WEATHER_IDS) {
+      const button = element('button', 'tm-weather');
+      button.type = 'button';
+      button.dataset.weather = id;
+      button.title = WEATHERS[id].summary;
+      button.append(
+        element('span', 'tm-number', WEATHER_KEYS[id]),
+        element('span', 'tm-name', WEATHERS[id].name),
+      );
+      button.addEventListener('click', () => {
+        this.host.setWeather(id);
+        this.refresh();
+      });
+      this.weathers.set(id, button);
+      weathers.append(button);
+    }
+    this.weatherSummary = element('p', 'tm-weather-summary');
+    this.weatherSummary.dataset.time = 'weather';
+
     const hint = element(
       'p',
       'tm-hint',
-      '← → move the time · 1 to 6 choose a moment · − = how fast it passes · Esc closes',
+      '← → move the time · 1 to 6 choose a moment · − = how fast it passes · ' +
+        'C H O W F choose the weather · Esc closes',
     );
-    panel.append(top, this.slider, presets, speeds, hint);
+    panel.append(top, this.slider, presets, speeds, weathers, this.weatherSummary, hint);
     root.append(panel);
   }
 
@@ -173,8 +216,11 @@ export class TimeMenu {
     }
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
     const preset = digit ? TIME_PRESET_IDS[Number(digit[1]) - 1] : undefined;
+    const weather = weatherForKey(code);
     if (preset) {
       this.choose(preset);
+    } else if (weather) {
+      this.host.setWeather(weather);
     } else if (code === 'ArrowLeft' || code === 'ArrowRight') {
       this.host.setHour(steppedHour(this.host.hour(), code === 'ArrowRight' ? 1 : -1));
     } else if (code === 'ArrowUp' || code === 'ArrowDown') {
@@ -213,10 +259,23 @@ export class TimeMenu {
     for (const [value, button] of this.speeds) {
       button.classList.toggle('is-current', value === speed);
     }
+    const weather = this.host.weather();
+    for (const [id, button] of this.weathers) {
+      button.classList.toggle('is-current', id === weather);
+    }
+    this.weatherSummary.textContent = WEATHERS[weather].summary;
   }
 }
 
-/** The label in the corner that shows the time of day and says how to change it. */
-export function timeLabelText(hour: number): string {
-  return `${formatClock(hour)} · L to change`;
+/**
+ * The label in the corner that shows the time of day and says how to change it. Weather
+ * other than a clear day is named too.
+ */
+export function timeLabelText(hour: number, weather: WeatherId = 'clear'): string {
+  const parts = [formatClock(hour)];
+  if (weather !== 'clear') {
+    parts.push(WEATHERS[weather].name);
+  }
+  parts.push('L to change');
+  return parts.join(' · ');
 }
