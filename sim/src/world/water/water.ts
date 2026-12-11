@@ -73,6 +73,8 @@ export interface WaterOptions {
   reach?: number;
   /** Points round each ring of the surface. More shows shorter waves further away. */
   segments?: number;
+  /** The surface has this many times as many points round the viewer: the graphics quality. Left out: 1. */
+  detail?: number;
 }
 
 /** One measured depth for about every so many metres of a lake. */
@@ -339,7 +341,14 @@ export class Water {
     this.root = options.root;
 
     const grid = buildSurfaceGrid({
-      segments: options.segments ?? DEFAULT_SEGMENTS,
+      // A multiple of 8, so that the rings stay even all the way round.
+      segments:
+        options.detail === undefined || options.detail === 1
+          ? (options.segments ?? DEFAULT_SEGMENTS)
+          : Math.max(
+              Math.round(((options.segments ?? DEFAULT_SEGMENTS) * options.detail) / 8) * 8,
+              16,
+            ),
       innerRadius: INNER_RADIUS_M,
       reach: this.reach,
     });

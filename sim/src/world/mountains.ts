@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import type { Hit, Vec3 } from './collision';
+import { type Gap, type Hit, Spans, type Vec3 } from './collision';
 import { disposeTree } from './dispose';
 import type {
   Environment,
@@ -107,6 +107,7 @@ export class Mountains implements Environment {
   private site: MountainSite | null = null;
   private terrain: Terrain | null = null;
   private forest: Forest | null = null;
+  private readonly spans = new Spans();
   private forestView: ForestView | null = null;
   private water: Water | null = null;
   private root: WorldContext['root'] | null = null;
@@ -125,6 +126,7 @@ export class Mountains implements Environment {
       look: MOUNTAINS_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(site.shape),
+      land: ctx.detail?.land,
       detail: MOUNTAINS_DETAIL,
     });
     this.terrain = terrain;
@@ -147,10 +149,15 @@ export class Mountains implements Environment {
       look: LAKE_LOOK,
       lighting: LIGHTING,
       seed: ctx.seed,
+      detail: ctx.detail?.water,
     });
 
     this.forest = new Forest(terrain.field, TREES);
-    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+    this.forestView = new ForestView({
+      forest: this.forest,
+      root: ctx.root,
+      detail: ctx.detail?.trees,
+    });
 
     // Everything a pilot standing at the start can see, before the first frame.
     const view = { x: 0, y: ground + 2, z: 0 };
@@ -194,11 +201,18 @@ export class Mountains implements Environment {
     return water?.covers(x, z) ? Math.max(land, water.level + water.crest) : land;
   }
 
-  /** What is solid: the land, also under the lake, or the top of a tree. */
+  /** What is solid, seen from above: the land, also under the lake, or the top of a tree. */
   heightAt(x: number, z: number): number {
     const land = this.terrain?.heightAt(x, z) ?? 0;
     const tree = this.forest?.topAt(x, z) ?? null;
     return tree === null ? land : Math.max(land, tree);
+  }
+
+  /** The room at a height: under the branches of a tree, beside its trunk, there is room. */
+  spaceAt(x: number, z: number, y: number, _time: number, out: Gap): Gap {
+    const spans = this.spans.clear();
+    this.forest?.spansAt(x, z, spans);
+    return spans.gapFor(this.terrain?.heightAt(x, z) ?? 0, y, out);
   }
 
   /** The surface of the lake, waves included, or null away from it. */

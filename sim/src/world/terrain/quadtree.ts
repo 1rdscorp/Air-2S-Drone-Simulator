@@ -24,7 +24,7 @@ export interface TerrainDetail {
 
 /**
  * The finest tiles have squares of `LATTICE_M`; land is drawn out to at least 4 km.
- * TODO(step-20): the quality presets choose `cells` and `splitFactor`.
+ * The graphics quality makes `splitFactor` bigger or smaller (`scaledDetail`).
  */
 export const DEFAULT_DETAIL: TerrainDetail = {
   rootSize: 4096,
@@ -33,6 +33,14 @@ export const DEFAULT_DETAIL: TerrainDetail = {
   splitFactor: 1.5,
   rootRing: 1,
 };
+
+/**
+ * The same detail with land kept fine `land` times as far from the viewer. The finest
+ * tiles stay what they are, so what the aircraft meets is drawn the same in every quality.
+ */
+export function scaledDetail(detail: TerrainDetail, land = 1): TerrainDetail {
+  return land === 1 ? detail : { ...detail, splitFactor: detail.splitFactor * land };
+}
 
 /** One tile: `level` 0 is the biggest; `ix`, `iz` count tiles of that size east and south. */
 export interface ChunkNode {

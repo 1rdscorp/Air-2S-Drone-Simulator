@@ -164,7 +164,7 @@ export function bridgeParts(place: { x: number; z: number }, deck: number): Plai
       base: deck - piers.foot,
       top: deck - thickness,
       colour: DARK_CONCRETE,
-      solid: false,
+      solid: true,
     });
     const end = side < 0 ? north : south;
     parts.push({
@@ -176,15 +176,23 @@ export function bridgeParts(place: { x: number; z: number }, deck: number): Plai
       base: deck - abutment.foot,
       top: deck - thickness,
       colour: DARK_CONCRETE,
-      solid: false,
+      solid: true,
     });
   }
   return parts;
 }
 
-/** What of a bridge is solid: its deck, its railings and its lamp posts. */
+/**
+ * What of a bridge is solid: its deck with the railings and lamp posts on it, and below
+ * it the piers and the blocks its ends rest on. Between those there is room under the
+ * deck: the piers and the blocks reach down into the ground, the rest has an underside.
+ */
 export function bridgeSolids(place: { x: number; z: number }, deck: number): SolidBox[] {
   return bridgeParts(place, deck)
     .filter((part) => part.solid)
-    .map(({ minX, maxX, minZ, maxZ, top }) => ({ minX, maxX, minZ, maxZ, top }));
+    .map(({ minX, maxX, minZ, maxZ, top, base, part }) =>
+      part === 'pier' || part === 'abutment'
+        ? { minX, maxX, minZ, maxZ, top }
+        : { minX, maxX, minZ, maxZ, top, bottom: base },
+    );
 }

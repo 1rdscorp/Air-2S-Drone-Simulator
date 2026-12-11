@@ -77,8 +77,9 @@ away and says **Wind too strong** — come lower, where there is less of it. The
 named next to the time in the corner.
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
-  things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
-  platform and three steps with landing marks, and a row of poles.
+  things to fly round, between, under and onto — a cube, a wall, a 30 m tower, a gate, a
+  raised platform and three steps with landing marks, a row of poles, and behind the
+  start to the right a violet arch, 8 m wide and 4 m high, to fly through.
 - **Hills:** rolling grassland that never ends. Green hollows, drier tops, bare rock where
   it is steep, hills about a kilometre across. The land is made by the computer from a
   number, the seed: the same seed always gives the same hills, another seed gives others.
@@ -86,8 +87,9 @@ named next to the time in the corner.
   can land anywhere, and flying into a hillside is a crash.
 - **Mountains:** high ranges that rise some 800 m above their valleys, with snow on the
   heights, bare rock on the steep faces and conifer woods on the lower slopes. You start
-  on a meadow with a landing pad, facing a lake. Trees are solid: fly into one and it is
-  a crash. The mountains too are different for every seed. The lake is real water: small
+  on a meadow with a landing pad, facing a lake. Trees are solid: fly into a trunk or a
+  crown and it is a crash, but you can fly between the trunks, under the branches. The
+  mountains too are different for every seed. The lake is real water: small
   waves run across it, it mirrors the sky, glitters towards the sun, is clear at the shore
   and dark blue where it is deep, with a line of foam along the edge.
 - **Ocean:** open sea with a long swell and white horses, and a handful of islands with
@@ -106,7 +108,8 @@ named next to the time in the corner.
   landing mark on the platform at its end; to your right stands a lifeguard tower, and
   along the sand are rows of umbrellas with loungers. All of it is solid: you can land
   on the pier, and flying into a palm, the tower, a railing or an umbrella is a crash.
-  Nothing can be flown under, the pier included. Further along, the shore swings in and
+  You can fly under the pier, between its rows of piles, and under the fronds of the
+  palms. Further along, the shore swings in and
   out in bays; they, the dunes and the palms are different for every seed.
 - **City:** a town of about two kilometres across on level ground in a valley. You start
   on a landing pad in the middle of a park and look north, up an avenue to the glass
@@ -117,8 +120,14 @@ named next to the time in the corner.
   with a round pod near the top. All of it is solid: you can land on any level roof (the
   highest one has a landing mark), on the landmark's pod, which has one too, and on the
   bridges; flying into a wall, a tree or a lamp post is a crash, and so is coming down
-  into the river. Nothing can be flown under, the bridges included. Streets, buildings
+  into the river. You can fly under the bridges, along the river between their piers,
+  and under the crowns of the trees. Streets, buildings
   and park are different for every seed.
+
+**Flying under things.** Where there is room below something — a bridge, the pier, the
+arch, the branches of a tree — you can fly through. The room has a roof: touch it gently
+and the aircraft just stops climbing; climb into it fast and it is a crash. Trunks, piers
+and piles are solid. The chase camera comes down with you and stays under the roof.
 
 Obstacles are solid. Flying into one, or coming down too hard, is a **crash**: the aircraft
 falls, lies there for three seconds, and is then put back at the start with the motors
@@ -130,6 +139,17 @@ height above the spot where the motors were started.
 **Water ends the flight.** You can fly as low over it as you dare, but the moment the
 aircraft touches it, however gently, the motors stop, it sinks, and the display says "In
 the water · flight over". Three seconds later it stands at the start again.
+
+**Graphics.** Press **G** (or click "Graphics" in the top-right corner) for the graphics
+settings. There are four qualities: **Low**, **Medium**, **High** and **Ultra**. Each
+step up gives sharper shadows, land, trees and water drawn in more detail and further
+away; High and Ultra also smooth the edges, make lamps and the sun's glitter glow, and
+give the picture a little more colour and contrast. **Automatic** picks High on a
+computer with a graphics card and Medium on one without. With a strong graphics card
+(an RTX 4070, say) choose **Ultra**. The same panel switches **dynamic resolution** on
+and off (key D): when the picture cannot be drawn 60 times a second it is drawn a little
+less sharp until it can. Your choice is kept in the browser. Changing the quality loads
+the place again, so the aircraft starts anew.
 
 There are three camera views; press **V** to change. The chase camera follows from behind,
 the drone camera shows what the aircraft's own camera sees, and the free camera can be
@@ -172,6 +192,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | N                  | Connect a DJI controller that is plugged in by USB cable                                                                                                                       |
 | E                  | The list of places to fly                                                                                                                                                      |
 | L                  | The time of day and the weather: slider, six moments, how fast time passes, and C H O W F for clear, hazy, overcast, windy, fog                                                |
+| G                  | The graphics settings: Automatic, Low, Medium, High, Ultra, and dynamic resolution                                                                                             |
 | W / S              | Left stick up / down: climb / descend                                                                                                                                          |
 | A / D              | Left stick left / right: turn left / right                                                                                                                                     |
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
@@ -277,7 +298,9 @@ there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean`, `?env=beac
 exposure off. The weather: `?weather=clear`, `hazy`, `overcast`, `windy` or `fog`. A wind
 of your own goes with any of them: `?wind=12` is its speed in m/s ten metres above the
 ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east wind) and
-`?gusts=0.5` how gusty it is (0 steady, 1 very).
+`?gusts=0.5` how gusty it is (0 steady, 1 very). The graphics: `?quality=low`, `medium`,
+`high` or `ultra` uses that quality whatever is chosen in the panel, and `?dynres=1` or
+`?dynres=0` switches dynamic resolution on or off.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

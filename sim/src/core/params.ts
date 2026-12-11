@@ -7,7 +7,7 @@ import { MAX_WIND_SPEED, WEATHER_IDS, type WeatherId } from '../sky/weather';
 import { ENV_IDS, type EnvId } from '../world/environment';
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './gameLoop';
 
-/** Quality presets from docs/PLAN.md. TODO(step-20): take these from the quality settings. */
+/** The graphics qualities; what each one sets is in `quality.ts`. */
 export const QUALITY_IDS = ['low', 'medium', 'high', 'ultra'] as const;
 export type QualityId = (typeof QUALITY_IDS)[number];
 
@@ -39,8 +39,13 @@ export interface SimParams {
   windGusts: number | null;
   /** Seed for everything generated. Not used yet. TODO(step-11) */
   seed: number;
-  /** Graphics quality preset. Not used yet. TODO(step-20) */
+  /** Graphics quality, in place of what was chosen in the settings; null: as chosen. */
   quality: QualityId | null;
+  /**
+   * Dynamic resolution (`?dynres=1|0`): fewer pixels when the pictures come too slowly.
+   * Null: as chosen in the settings, and never without a graphics card.
+   */
+  dynamicResolution: boolean | null;
   /** Show the debug overlay at start. */
   debug: boolean;
   /** Start with the simulation paused. */
@@ -76,6 +81,7 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   windGusts: null,
   seed: 1,
   quality: null,
+  dynamicResolution: null,
   debug: false,
   paused: false,
   speed: 1,
@@ -152,6 +158,7 @@ export function parseParams(search: string): ParsedParams {
 
   params.env = oneOf('env', ENV_IDS);
   params.quality = oneOf('quality', QUALITY_IDS);
+  params.dynamicResolution = query.has('dynres') ? flag('dynres', true) : null;
   params.timeOfDay = numberBetween('time', 0, 24);
   params.latitude = numberBetween('lat', -MAX_LATITUDE_DEG, MAX_LATITUDE_DEG);
   params.timeSpeed = numberBetween('timespeed', 0, MAX_TIME_SPEED) ?? DEFAULT_PARAMS.timeSpeed;

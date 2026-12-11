@@ -556,3 +556,59 @@ describe('SunShadows', () => {
     expect(sun.lights.every((light) => light.shadow.needsUpdate)).toBe(true);
   });
 });
+
+describe('the size of the shadow maps', () => {
+  it('is that of the quality it was made for, and can be changed', () => {
+    const shadows = new SunShadows(new Scene(), 1024);
+    expect(shadows.mapSize).toBe(1024);
+
+    shadows.setMapSize(4096);
+    expect(shadows.mapSize).toBe(4096);
+    for (const light of shadows.lights) {
+      expect(light.shadow.mapSize.toArray()).toEqual([4096, 4096]);
+      expect(light.shadow.map).toBeNull(); // the renderer makes a new one of the new size
+    }
+  });
+
+  it('keeps a lit surface one pixel of the map off itself, whatever the size', () => {
+    const coarse = new SunShadows(new Scene(), 1024);
+    const fine = new SunShadows(new Scene(), 1024);
+    fine.setMapSize(4096);
+
+    CASCADES.forEach((cascade, index) => {
+      const pixel = (cascade.half * 2) / 4096;
+      expect(fine.lights[index]?.shadow.normalBias).toBeCloseTo(pixel * 1.5, 9);
+      expect(coarse.lights[index]?.shadow.normalBias).toBeCloseTo(pixel * 4 * 1.5, 9);
+    });
+  });
+
+  it('has every map drawn again after a change, and does nothing when nothing changes', () => {
+    const shadows = new SunShadows(new Scene(), 1024);
+    const aim: ShadowAim = {
+      sunDirection: sunAt(40, 120),
+      aircraft: { x: 0, y: 10, z: 0 },
+      ground: 0,
+      camera: { x: 0, y: 12, z: 6 },
+      view: { x: 0, y: 0, z: -1 },
+      moment: 0,
+    };
+    // As the renderer does once it has drawn a map.
+    const drawn = (): void => {
+      for (const light of shadows.lights) {
+        light.shadow.needsUpdate = false;
+      }
+    };
+    shadows.aim(aim);
+    drawn();
+    // Standing still, nothing is drawn again, and the same size again changes nothing ...
+    shadows.aim(aim);
+    expect(shadows.lights.some((light) => light.shadow.needsUpdate)).toBe(false);
+    shadows.setMapSize(1024);
+    shadows.aim(aim);
+    expect(shadows.lights.some((light) => light.shadow.needsUpdate)).toBe(false);
+    // ... until the maps get another size.
+    shadows.setMapSize(2048);
+    shadows.aim(aim);
+    expect(shadows.lights.every((light) => light.shadow.needsUpdate)).toBe(true);
+  });
+});

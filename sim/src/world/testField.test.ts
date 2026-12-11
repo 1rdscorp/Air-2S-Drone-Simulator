@@ -54,7 +54,9 @@ describe('TestField, what is solid', () => {
     for (const { name, box } of TEST_FIELD_OBSTACLES) {
       const x = (box.minX + box.maxX) / 2;
       const z = (box.minZ + box.maxZ) / 2;
-      expect(field.heightAt(x, z), name).toBe(box.top);
+      // The beam of the arch lies on its two walls: over them, its top is the highest.
+      const top = name.startsWith('arch-') ? obstacle('arch-beam').box.top : box.top;
+      expect(field.heightAt(x, z), name).toBe(top);
     }
   });
 
@@ -145,7 +147,7 @@ describe('TestField, what is drawn', () => {
       expect(mesh.position.x).toBeCloseTo((box.minX + box.maxX) / 2, 9);
       expect(mesh.position.z).toBeCloseTo((box.minZ + box.maxZ) / 2, 9);
       expect(mesh.position.y + mesh.scale.y / 2).toBeCloseTo(box.top, 9);
-      expect(mesh.position.y - mesh.scale.y / 2).toBeCloseTo(0, 9);
+      expect(mesh.position.y - mesh.scale.y / 2).toBeCloseTo(box.bottom ?? 0, 9);
       expect(mesh.scale.x).toBeCloseTo(box.maxX - box.minX, 9);
       expect(mesh.scale.z).toBeCloseTo(box.maxZ - box.minZ, 9);
       // It casts a shadow, and shadows fall on it.

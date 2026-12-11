@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import type { Hit, Vec3 } from './collision';
+import { type Gap, type Hit, Spans, type Vec3 } from './collision';
 import { disposeTree } from './dispose';
 import type {
   Environment,
@@ -105,6 +105,7 @@ export class Ocean implements Environment {
   private site: OceanSite | null = null;
   private terrain: Terrain | null = null;
   private forest: Forest | null = null;
+  private readonly spans = new Spans();
   private forestView: ForestView | null = null;
   private water: Water | null = null;
   private marks: SeaMarks | null = null;
@@ -125,6 +126,7 @@ export class Ocean implements Environment {
       look: OCEAN_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(site.shape),
+      land: ctx.detail?.land,
     });
     this.terrain = terrain;
 
@@ -147,6 +149,7 @@ export class Ocean implements Environment {
       look: SEA_LOOK,
       lighting: LIGHTING,
       seed: ctx.seed,
+      detail: ctx.detail?.water,
     });
     ctx.progress(0.2);
 
@@ -166,7 +169,11 @@ export class Ocean implements Environment {
     this.marksView = new SeaMarksView(this.marks, SEA_LEVEL_M, ctx.root);
 
     this.forest = new Forest(terrain.field, TREES);
-    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+    this.forestView = new ForestView({
+      forest: this.forest,
+      root: ctx.root,
+      detail: ctx.detail?.trees,
+    });
 
     // Everything a pilot standing at the start can see, before the first frame.
     const view = { x: 0, y: ground + 2, z: 0 };
@@ -224,6 +231,20 @@ export class Ocean implements Environment {
     }
     const mark = this.marks?.topAt(x, z, time) ?? null;
     return mark === null ? top : Math.max(top, mark);
+  }
+
+  /**
+   * The room at a height: under the branches of a tree, beside its trunk, there is room.
+   * Lighthouse, ship and buoys are solid from their top down.
+   */
+  spaceAt(x: number, z: number, y: number, time: number, out: Gap): Gap {
+    const spans = this.spans.clear();
+    this.forest?.spansAt(x, z, spans);
+    const mark = this.marks?.topAt(x, z, time) ?? null;
+    if (mark !== null) {
+      spans.column(mark);
+    }
+    return spans.gapFor(this.terrain?.heightAt(x, z) ?? 0, y, out);
   }
 
   /** The surface of the sea, waves included. Where land stands out of it, the land is higher. */

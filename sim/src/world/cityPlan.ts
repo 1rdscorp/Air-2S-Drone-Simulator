@@ -34,6 +34,13 @@ const PAVEMENT_M = 3.5;
 /** A crown is this share of a tree's height from top to bottom, and its trunk the rest. */
 export const TREE_CROWN_SHARE = 0.62;
 
+/** How thick the trunk of a tree of a height is at the top: its radius, in metres. */
+export function treeTrunkRadius(height: number): number {
+  return 0.1 + height * 0.014;
+}
+/** A trunk is this much thicker at the foot than at the top. */
+export const TREE_TRUNK_FOOT = 1.25;
+
 export interface Rect {
   minX: number;
   maxX: number;

@@ -8,7 +8,8 @@ import type { TimePresetId } from '../sky/timeOfDay';
 import type { WeatherId, WindOverride } from '../sky/weather';
 import type { EnvId, WorldStats } from '../world/environment';
 import type { WorldStatus } from '../world/worldManager';
-import type { SimParams } from './params';
+import type { QualityId, SimParams } from './params';
+import type { PlaceDetail, QualityChoice } from './quality';
 import type { SimState } from './simulation';
 
 /** Simulation state plus the loop counters and a few handy derived values, as plain data. */
@@ -26,6 +27,31 @@ export interface SimSnapshot extends SimState {
 export type ScriptedControls = Partial<
   Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'gimbal' | 'mode' | 'connected'>
 > & { buttons?: Partial<Record<ButtonId, boolean>> };
+
+/** The graphics quality in use, and what it sets. */
+export interface QualitySnapshot {
+  id: QualityId;
+  /** What was chosen: a quality, or 'auto'. */
+  choice: QualityChoice;
+  /** The quality 'auto' stands for on this machine. */
+  automatic: QualityId;
+  /** What the browser says draws the pictures, and whether that is without a graphics card. */
+  renderer: string | null;
+  software: boolean;
+  shadowMapPx: number;
+  detail: PlaceDetail;
+  postProcessing: boolean;
+  /** Samples per pixel of the post-processed picture; 0 without post-processing. */
+  samples: number;
+  /** Pixels of the picture for each pixel of the page, dynamic resolution included. */
+  pixelRatio: number;
+  dynamicResolution: boolean;
+  /** The share of the full resolution in use, 0.5 to 1. */
+  resolutionScale: number;
+  /** The most one picture may cost in this quality. */
+  budget: { triangles: number; calls: number };
+  menuOpen: boolean;
+}
 
 export interface SimStatsSnapshot {
   fps: number;
@@ -218,6 +244,14 @@ export interface SimHook {
   getWater(points: { x: number; z: number }[]): WaterSample[];
   /** Loads another place and resolves once it is ready and drawn, with whether it worked. */
   setEnvironment(id: EnvId): Promise<boolean>;
+  /** The graphics quality in use and what it sets. */
+  getQuality(): QualitySnapshot;
+  /**
+   * Takes a graphics quality into use (or 'auto': by machine) and resolves with the one
+   * in use once the picture is drawn; a change of how much is drawn loads the place
+   * again. Not kept in the browser.
+   */
+  setQuality(choice: QualityChoice): Promise<QualityId>;
   /** The time of day and the light it gives. */
   getSky(): SkySnapshot;
   /** Sets the time of day, as an hour (0 to 24) or as one of the six moments, and draws a frame. */

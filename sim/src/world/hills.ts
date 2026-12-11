@@ -122,6 +122,7 @@ export class Hills implements Environment {
       look: HILLS_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(shape),
+      land: ctx.detail?.land,
     });
     this.terrain = terrain;
 

@@ -333,6 +333,11 @@ export const CRASH_CHOSEN = {
    * is coming down on" (a slope, a kerb); higher than that it is a wall. In metres.
    */
   stepHeight: 0.25,
+  /**
+   * The room the aircraft needs above its underside to pass below something, in metres:
+   * its own height (77 mm) and a little air over the propellers.
+   */
+  headroom: 0.15,
   /** Seconds the wreck lies there before the aircraft is put back at the start. */
   resetDelay: 3,
   /** How a crashed aircraft lies: tipped over to the side and a little nose up, in radians. */

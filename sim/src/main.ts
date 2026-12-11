@@ -1,5 +1,5 @@
 import './style.css';
-import { ACESFilmicToneMapping, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, PerspectiveCamera, Vector2, Vector3, WebGLRenderer } from 'three';
 import { AudioEngine, soundLabelText } from './audio/audioEngine';
 import { type Listener, listenerAt, soundFrame, toneForEvent } from './audio/soundModel';
 import {
@@ -10,7 +10,21 @@ import {
   VIEW_FOV_DEG,
 } from './camera/cameraRig';
 import { aimSun, applyHaze, applyLight, createBaseScene } from './core/baseScene';
+import { DynamicResolution } from './core/dynamicResolution';
 import { FrameStats } from './core/frameStats';
+import { loadGraphicsSettings, saveGraphicsSettings } from './core/graphicsSettings';
+import { PostProcess } from './core/postProcess';
+import {
+  automaticQuality,
+  isSoftwareRenderer,
+  needsReload,
+  QUALITIES,
+  QUALITY_BUDGETS,
+  type QualityChoice,
+  qualityInUse,
+  qualityLabelText,
+  type QualitySettings,
+} from './core/quality';
 import { GameLoop, SIM_DT } from './core/gameLoop';
 import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
@@ -20,7 +34,7 @@ import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
-import { WIND_HOLD_LIMIT } from './drone/air2s.config';
+import { CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
 import type { SceneLight } from './sky/skyModel';
 import { sunPosition } from './sky/sunPosition';
@@ -58,16 +72,17 @@ import { bindFreeCameraControls } from './ui/freeCameraControls';
 import { Hud } from './ui/hud';
 import { JoystickSetupScreen } from './ui/joystickSetup';
 import { hudValues } from './ui/hudValues';
+import { QualityMenu } from './ui/qualityMenu';
 import { StickMonitor } from './ui/stickMonitor';
 import { timeLabelText, TimeMenu } from './ui/timeMenu';
 import { ToastList } from './ui/toasts';
 import { WorldMenu, worldLabelText } from './ui/worldMenu';
+import type { Gap } from './world/collision';
 import { ENVIRONMENTS, environmentInfo } from './world/catalogue';
 import type { EnvId } from './world/environment';
 import { TEST_FIELD_LIGHTING } from './world/testField';
 import { WorldManager } from './world/worldManager';
 
-const MAX_PIXEL_RATIO = 2;
 /** The view reaches at least this far, in metres; further in a place with far haze. */
 const MIN_VIEW_DISTANCE_M = 5000;
 /** In haze or fog it reaches only as far as anything can be seen, but at least this far. */
@@ -110,8 +125,29 @@ function start(): void {
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
 
+  // The graphics quality: what the address asks for, else what the pilot chose on an
+  // earlier visit, else by what draws the pictures. Without a graphics card (a test
+  // browser) that is the plain picture at a fixed resolution.
+  const storage = browserStorage();
+  const rendererName = ((): string | null => {
+    const gl = renderer.getContext();
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    const name: unknown = gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return typeof name === 'string' && name !== '' ? name : null;
+  })();
+  const software = isSoftwareRenderer(rendererName);
+  const graphics = loadGraphicsSettings(storage);
+  /** The quality the address asks for; a choice in the settings takes its place. */
+  let askedQuality = params.quality;
+  let quality: QualitySettings =
+    QUALITIES[qualityInUse(askedQuality, graphics.quality, rendererName)];
+  let post: PostProcess | null = quality.post ? new PostProcess(quality.post) : null;
+  const dynamic = new DynamicResolution();
+  const dynamicResolutionOn = (): boolean =>
+    params.dynamicResolution ?? (graphics.dynamicResolution && !software);
+
   // The empty stage. The ground and everything on it comes with the place that is loaded.
-  const base = createBaseScene();
+  const base = createBaseScene(quality.shadowMapPx);
   const { scene } = base;
 
   // The time of day. The clock moves with simulated time only; the light of the moment
@@ -189,6 +225,8 @@ function start(): void {
   // counts of the picture itself are kept here: its shadow maps and the view, once.
   renderer.info.autoReset = false;
   const drawn = { calls: 0, triangles: 0 };
+  /** For the question of what lies below the aircraft; filled in anew each time. */
+  const roomBelow: Gap = { floor: 0, ceiling: Infinity };
   const drawPicture = (): void => {
     renderer.info.reset();
     const settle = exposure.settleNow;
@@ -214,12 +252,19 @@ function start(): void {
         : easeCorrection(exposure.correction, exposure.target, frameSeconds);
     }
     renderer.toneMappingExposure = light.exposure * exposure.correction;
-    applyHaze(base, light, renderer.toneMappingExposure);
-    renderer.render(scene, camera);
+    applyHaze(base, light, renderer.toneMappingExposure, post !== null);
+    if (post) {
+      post.drawScene(renderer, scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
     if (!measured) {
       drawn.calls = renderer.info.render.calls;
       drawn.triangles = renderer.info.render.triangles;
     }
+    // The glow, the grade and the way to the screen are not counted: a dozen flat
+    // pictures, the same whatever is in view.
+    post?.finish(renderer, renderer.toneMappingExposure, light.lamps);
   };
   const viewDirection = new Vector3();
   const drone = createDroneModel();
@@ -239,14 +284,20 @@ function start(): void {
   };
   refreshCameraLabel();
 
+  const pictureSize = new Vector2();
   const resize = (): void => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) {
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, quality.maxPixelRatio) *
+        (dynamicResolutionOn() ? dynamic.scale : 1),
+    );
     renderer.setSize(width, height, false);
+    renderer.getDrawingBufferSize(pictureSize);
+    post?.setSize(pictureSize.x, pictureSize.y);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   };
@@ -258,7 +309,6 @@ function start(): void {
   keyboard.attach(window);
   const gamepad = new GamepadSource(() => navigator.getGamepads());
   // Flight sticks, throttles and pedals, read through the setup the pilot made.
-  const storage = browserStorage();
   const joystick = new JoystickSource(() => navigator.getGamepads(), loadJoystickMapping(storage));
   // A DJI remote controller on a USB cable, asked for its sticks over its serial port.
   const rcLink = new DjiRcLink();
@@ -360,10 +410,11 @@ function start(): void {
       });
       // What lies below the aircraft, for the light underneath: land, a roof, or water.
       const place = worlds.current;
-      const surface = Math.max(
-        place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0,
-        place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity,
-      );
+      const below = place?.spaceAt
+        ? place.spaceAt(pose.x, pose.z, pose.y + CRASH_CHOSEN.stepHeight, loop.simTime, roomBelow)
+            .floor
+        : (place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0);
+      const surface = Math.max(below, place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity);
       droneLights.update(
         loop.simTime,
         sim.phase,
@@ -491,11 +542,13 @@ function start(): void {
       loadingScreen.hidden = false;
     },
     onReady: (environment) => {
+      const room = environment.spaceAt?.bind(environment);
       sim.setWorld({
         heightAt: (x, z, time) => environment.heightAt(x, z, time),
         ...(environment.waterAt
           ? { waterAt: (x, z, time) => environment.waterAt?.(x, z, time) ?? null }
           : {}),
+        ...(room ? { spaceAt: room } : {}),
         spawn: {
           x: environment.spawn.position.x,
           z: environment.spawn.position.z,
@@ -513,14 +566,20 @@ function start(): void {
       toasts.push({ key: 'world', text: `${name}: ${message}`, kind: 'warning' }, loop.simTime);
       // A place that broke while it was being built leaves nothing to fly in.
       if (worlds.status === 'failed' && name !== environmentInfo('test').name) {
-        void worlds.load('test', params.seed);
+        void worlds.load('test', params.seed, quality.detail);
       }
     },
   });
-  const loadWorld = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed);
+  const loadWorld = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed, quality.detail);
   // The cameras stay above the land of whatever place is loaded. Only the land: a camera
   // that happens to be where an obstacle stands is not thrown up onto its top.
   cameraRig.setGround((x, z) => worlds.current?.landAt?.(x, z) ?? 0);
+  const roomAbove: Gap = { floor: 0, ceiling: Infinity };
+  cameraRig.setCeiling(
+    (x, z, y) =>
+      worlds.current?.spaceAt?.(x, z, y + CRASH_CHOSEN.stepHeight, loop.simTime, roomAbove)
+        .ceiling ?? Infinity,
+  );
 
   // The setup screen and the list of places both take the keyboard and pause the
   // simulation while they are open. Only one of them is open at a time.
@@ -572,11 +631,79 @@ function start(): void {
     onOpenChange: onScreenOpenChange,
   });
   const openTimeMenu = (): void => {
-    if (!joystickSetup.isOpen && !worldMenu.isOpen && !worlds.loading) {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !qualityMenu.isOpen && !worlds.loading) {
       timeMenu.show();
     }
   };
   timeLabel.addEventListener('click', openTimeMenu);
+
+  // The graphics settings. A change is in use at once; one that changes how much of the
+  // place is drawn loads the place again, which starts a new flight there.
+  const qualityLabel = requireElement('#quality-label');
+  const refreshQualityLabel = (): void => {
+    qualityLabel.textContent = qualityLabelText(
+      quality,
+      askedQuality ? quality.id : graphics.quality,
+    );
+  };
+  refreshQualityLabel();
+  const applyQuality = async (next: QualitySettings): Promise<void> => {
+    const before = quality;
+    quality = next;
+    base.sun.setMapSize(next.shadowMapPx);
+    post?.dispose();
+    post = next.post ? new PostProcess(next.post) : null;
+    dynamic.reset();
+    resize();
+    refreshQualityLabel();
+    overlay.refreshSoon();
+    const place = worlds.current;
+    if (place && needsReload(before, next)) {
+      await loadWorld(place.id);
+    } else {
+      drawNow();
+    }
+  };
+  /** Takes a choice of quality into use. A choice made by the pilot is kept in the browser. */
+  const chooseQuality = (choice: QualityChoice, keep: boolean): Promise<void> => {
+    askedQuality = null;
+    graphics.quality = choice;
+    if (keep) {
+      saveGraphicsSettings(storage, graphics);
+    }
+    const next = QUALITIES[qualityInUse(null, choice, rendererName)];
+    if (next === quality) {
+      refreshQualityLabel();
+      return Promise.resolve();
+    }
+    return applyQuality(next);
+  };
+  const setDynamicResolution = (on: boolean): void => {
+    graphics.dynamicResolution = on;
+    saveGraphicsSettings(storage, graphics);
+    dynamic.reset();
+    resize();
+  };
+  const qualityMenu = new QualityMenu(requireElement('#quality-menu'), {
+    choice: () => (askedQuality ? quality.id : graphics.quality),
+    inUse: () => quality.id,
+    automatic: () => automaticQuality(rendererName),
+    askedByAddress: () => askedQuality,
+    dynamicResolution: dynamicResolutionOn,
+    dynamicResolutionAvailable: () => !software || params.dynamicResolution === true,
+    onChoose: (choice) => {
+      void chooseQuality(choice, true);
+    },
+    onDynamicResolution: setDynamicResolution,
+    onOpenChange: onScreenOpenChange,
+  });
+  const openQualityMenu = (): void => {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !worlds.loading) {
+      timeMenu.close();
+      qualityMenu.show();
+    }
+  };
+  qualityLabel.addEventListener('click', openQualityMenu);
 
   const worldMenu = new WorldMenu(requireElement('#world-menu'), ENVIRONMENTS, {
     current: () => worlds.current?.id ?? null,
@@ -588,6 +715,7 @@ function start(): void {
   const openWorldMenu = (): void => {
     if (!joystickSetup.isOpen && !worlds.loading) {
       timeMenu.close();
+      qualityMenu.close();
       worldMenu.show();
     }
   };
@@ -615,6 +743,7 @@ function start(): void {
   const openJoystickSetup = (): void => {
     if (!worldMenu.isOpen) {
       timeMenu.close();
+      qualityMenu.close();
       joystickSetup.open(performance.now());
     }
   };
@@ -633,6 +762,7 @@ function start(): void {
         joystickSetup.handleKey(event.code, performance.now()) ||
         worldMenu.handleKey(event.code) ||
         timeMenu.handleKey(event.code) ||
+        qualityMenu.handleKey(event.code) ||
         worlds.loading;
       if (taken) {
         event.stopImmediatePropagation();
@@ -745,6 +875,7 @@ function start(): void {
     openJoystickSetup,
     openWorldMenu,
     openTimeMenu,
+    openQualityMenu,
     connectDjiRc,
     isPaused: () => loop.paused,
   });
@@ -849,6 +980,26 @@ function start(): void {
       }));
     },
     setEnvironment: loadWorld,
+    getQuality: () => ({
+      id: quality.id,
+      choice: askedQuality ? quality.id : graphics.quality,
+      automatic: automaticQuality(rendererName),
+      renderer: rendererName,
+      software,
+      shadowMapPx: base.sun.mapSize,
+      detail: { ...quality.detail },
+      postProcessing: post !== null,
+      samples: post?.settings.samples ?? 0,
+      pixelRatio: renderer.getPixelRatio(),
+      dynamicResolution: dynamicResolutionOn(),
+      resolutionScale: dynamicResolutionOn() ? dynamic.scale : 1,
+      budget: { ...QUALITY_BUDGETS[quality.id] },
+      menuOpen: qualityMenu.isOpen,
+    }),
+    setQuality: async (choice) => {
+      await chooseQuality(choice, false);
+      return quality.id;
+    },
     getSky: () => {
       refreshLight();
       const sun = sunPosition(clock.hour, clock.day, clock.latitudeDeg);
@@ -952,6 +1103,12 @@ function start(): void {
     lastFrameMs = timeMs;
 
     stats.record(elapsed);
+    // Too slow for a while: fewer pixels. Only what the flight itself draws is weighed.
+    if (dynamicResolutionOn() && !loop.paused && !worlds.loading && !document.hidden) {
+      if (dynamic.frame(elapsed)) {
+        resize();
+      }
+    }
     input.update(timeMs);
     frameSeconds = elapsed;
     // Nothing flies while a place is being built; the view is still drawn.

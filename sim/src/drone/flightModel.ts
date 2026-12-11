@@ -1,6 +1,6 @@
 import { type ControlFrame, noButtonsPressed } from '../input/types';
 import { CALM, type Wind, windAt } from '../sky/wind';
-import { FLAT_WORLD, type FlightWorld } from '../world/collision';
+import { FLAT_WORLD, type FlightWorld, type Gap, roomAt } from '../world/collision';
 import {
   CRASH_CHOSEN,
   DRAG,
@@ -94,7 +94,7 @@ export function stepDrone(
   const buttons = live ? controls.buttons : NO_BUTTONS;
 
   const before = { x: state.x, y: state.y, z: state.z };
-  const ground = world.heightAt(state.x, state.z, time);
+  const ground = floorBelow(state, world, time);
   // The air where the aircraft is. It is a new object every step on purpose: nothing of
   // one aircraft's step may be left over for another's.
   const air = windAt(wind, state.y - ground, time, { x: 0, z: 0 });
@@ -170,7 +170,7 @@ export function stepDrone(
       break;
   }
 
-  const surface = world.heightAt(state.x, state.z, time);
+  const surface = floorBelow(state, world, time);
   if (!state.inWater && world.waterAt) {
     const water = world.waterAt(state.x, state.z, time);
     // Water ends the flight wherever it is deep enough to reach into the aircraft.
@@ -244,7 +244,7 @@ function goUnder(state: DroneState): void {
 
 /** One step of sinking: slowly down to the bed, tipping over on the way. */
 function sink(state: DroneState, dt: number, world: FlightWorld, time: number): void {
-  const bed = world.heightAt(state.x, state.z, time);
+  const bed = floorBelow(state, world, time);
   state.y = Math.max(state.y - CRASH_CHOSEN.sinkSpeed * dt, bed);
   state.vy = state.y > bed ? -CRASH_CHOSEN.sinkSpeed : 0;
   const tip = CRASH_CHOSEN.sinkTipRate * dt;
@@ -263,24 +263,45 @@ function gentleDescent(heightAboveGround: number, fastest: number): number {
   return slowest + (fastest - slowest) * share;
 }
 
+/** Used for one question at a time and filled in anew by each. */
+const ROOM: Gap = { floor: 0, ceiling: Infinity };
+
+/**
+ * The room the aircraft is in: the surface below it and the underside of whatever is above
+ * it. A surface up to a kerb's height above its underside still counts as below it.
+ */
+function roomOf(state: DroneState, world: FlightWorld, time: number): Gap {
+  return roomAt(world, state.x, state.z, state.y + CRASH_CHOSEN.stepHeight, time, ROOM);
+}
+
+/** The surface below the aircraft: the ground, a roof, or the ground under a bridge it is flying below. */
+function floorBelow(state: DroneState, world: FlightWorld, time: number): number {
+  return roomOf(state, world, time).floor;
+}
+
 /**
  * How the aircraft has met the world in this step, if at all.
  *
  *   surface  it came down on something: the ground, a slope, a roof
- *   wall     the surface at its new place is well above where it was flying: it flew
- *            into the side of something
+ *   wall     the surface at its new place is well above where it was flying, or it is
+ *            now inside something that was beside it: it flew into the side of something
+ *   ceiling  it rose into the underside of something it was flying below
  */
 function touches(
   state: DroneState,
   before: { x: number; y: number; z: number },
   world: FlightWorld,
   time: number,
-): 'nothing' | 'surface' | 'wall' {
-  const surface = world.heightAt(state.x, state.z, time);
-  if (state.y > surface) {
-    return 'nothing';
+): 'nothing' | 'surface' | 'wall' | 'ceiling' {
+  const { floor, ceiling } = roomOf(state, world, time);
+  if (state.y <= floor) {
+    return before.y >= floor - CRASH_CHOSEN.stepHeight ? 'surface' : 'wall';
   }
-  return before.y >= surface - CRASH_CHOSEN.stepHeight ? 'surface' : 'wall';
+  const head = CRASH_CHOSEN.headroom;
+  if (state.y + head > ceiling) {
+    return before.y + head <= ceiling ? 'ceiling' : 'wall';
+  }
+  return 'nothing';
 }
 
 /**
@@ -300,6 +321,18 @@ function landOrCrash(
   }
   const sideways = Math.hypot(state.vx, state.vz);
 
+  if (contact === 'ceiling') {
+    // It stays below what it rose into. Hitting it at speed breaks the propellers.
+    const fast = state.vy > CRASH_CHOSEN.maxBumpSpeed;
+    state.y = roomOf(state, world, time).ceiling - CRASH_CHOSEN.headroom;
+    state.vy = 0;
+    state.altitudeHoldActive = false;
+    if (fast) {
+      comeToRest(state, before, world, time, 'crashed');
+    }
+    return;
+  }
+
   if (contact === 'wall') {
     if (sideways > CRASH_CHOSEN.maxBumpSpeed) {
       comeToRest(state, before, world, time, 'crashed');
@@ -311,12 +344,12 @@ function landOrCrash(
     state.vx = 0;
     state.vz = 0;
     state.holdActive = false;
-    if (state.y > world.heightAt(state.x, state.z, time)) {
+    if (state.y > floorBelow(state, world, time)) {
       return;
     }
   } else if (state.vy > 0) {
     // Skimming a surface while climbing away from it is not a landing.
-    state.y = world.heightAt(state.x, state.z, time);
+    state.y = floorBelow(state, world, time);
     return;
   }
 
@@ -339,7 +372,7 @@ function comeToRest(
     state.x = before.x;
     state.z = before.z;
   }
-  const surface = world.heightAt(state.x, state.z, time);
+  const surface = floorBelow(state, world, time);
   const crashed = phase === 'crashed';
   if (crashed && state.phase !== 'crashed') {
     state.crashSeconds = 0;

@@ -200,3 +200,19 @@ describe('parseParams', () => {
     }
   });
 });
+
+describe('dynamic resolution in the address', () => {
+  it('is left to the settings unless it is asked for', () => {
+    expect(parseParams('').params.dynamicResolution).toBeNull();
+    expect(parseParams('?dynres=1').params.dynamicResolution).toBe(true);
+    expect(parseParams('?dynres=0').params.dynamicResolution).toBe(false);
+    expect(parseParams('?dynres=off').params.dynamicResolution).toBe(false);
+  });
+
+  it('warns about a value it does not understand', () => {
+    const { params, warnings } = parseParams('?dynres=sometimes');
+
+    expect(params.dynamicResolution).toBe(true);
+    expect(warnings[0]).toContain('dynres');
+  });
+});
