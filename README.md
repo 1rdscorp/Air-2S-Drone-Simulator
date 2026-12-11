@@ -7,7 +7,7 @@ The project is built in small numbered steps. So far the aircraft can be flown i
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
 RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
-from sunrise to night. Stars, the moon and lights at night, weather and the link to the
+from sunrise to a night with stars, the moon and lights. Weather and the link to the
 Smart Controller come in later steps.
 
 ## Try it online
@@ -53,8 +53,16 @@ south at noon and sets in the west; everything casts shadows, long ones when the
 low. Normally the time stands still while you fly. With `-` and `=` in the panel you can
 let it pass: in real time, or a minute, ten minutes or an hour for every second of flight.
 The clock shows local sun time (the sun is highest at 12:00) on 21 June, so sunrise is
-early and sunset late. Night is dark for now: stars, the moon and lights come in the
-next step.
+early and sunset late.
+
+At night the stars come out and the moon lights the land; its phase follows the date, so
+some nights are bright and some are dark. Windows are lit, most of them in the evening,
+street lamps and the lanterns of the bridges and the pier burn, the lighthouse turns its
+beams, and buoys, the ship, high roofs and the landmark show their lights. The aircraft
+has a red light under each front arm and a blinking green one at the back, and a white
+light underneath that comes on by itself near the ground in the dark. The picture is made
+brighter when the view is very dark and darker when it is glaring, as a camera would
+(automatic exposure).
 
 - **Test Field:** flat ground with a grid of 5 m squares, a landing pad at the start, and
   things to fly round, between and onto — a cube, a wall, a 30 m tower, a gate, a raised
@@ -253,6 +261,8 @@ there too: `?env=test`, `?env=hills`, `?env=mountains`, `?env=ocean`, `?env=beac
 `?env=city`. The time of day too: `?time=18.5` is half past six in the evening,
 `?date=12-21` is the 21st of December, `?lat=30` puts the place 30° north of the equator
 (−60 to 60), and `?timespeed=60` lets a minute pass for every second of flight.
+`?time=0&date=1-6` is a night without a moon, and `?autoexposure=0` switches automatic
+exposure off.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

@@ -21,8 +21,9 @@ in its decision log (section 9).
     finer towards the viewer and are built in background workers.
   - `sim/src/world/water/` — the water: waves as plain numbers, and the surface that
     draws them.
-  - `sim/src/sky/` — the time of day: where the sun stands, the light of a moment as
-    plain numbers, and the sky that is drawn.
+  - `sim/src/sky/` — the time of day: where the sun and the moon stand, the light of a
+    moment as plain numbers, the sky that is drawn, and automatic exposure.
+  - `sim/src/core/` — the loop, the stage (lights, shadows), lamps, the test hook.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
@@ -84,7 +85,8 @@ Notes for headless and cloud sessions:
   start in), `?seed=` (a whole
   number; generated land is different for every seed), `?time=0..24` (the hour),
   `?date=12-21` (month-day), `?lat=-60..60`, `?timespeed=` (seconds of the day for every
-  second of flight; 0 stands still), plus `quality`, which is read now and used from
+  second of flight; 0 stands still), `?autoexposure=0` (the picture is not made brighter
+  or darker by what is in view), plus `quality`, which is read now and used from
   Step 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
   setup, E list of places, L time of day, N DJI controller by cable, P pause, `.` one step while paused,
@@ -98,7 +100,9 @@ Notes for headless and cloud sessions:
   `settled` and `tiles` for generated land), `getWater(points)` (the height of the water at
   some spots, as the simulation works it out and as the graphics card draws it),
   `setEnvironment(id)` (loads a place; resolves when it is ready), `getSky()` (hour,
-  clock, date, where the sun stands, strength of the light, exposure), `setTime(hour or
+  clock, date, where the sun stands, strength of the light, exposure; what casts the
+  shadows (`lightFrom`: sun, moon or none), the moon's phase and place, `stars`, `lamps`,
+  and for automatic exposure `metered` and `exposureUsed`), `setTime(hour or
 'sunrise' | 'noon' | 'golden' | 'sunset' | 'blue' | 'night')` (draws a frame),
   `setTimeSpeed(n)`, `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
@@ -309,7 +313,8 @@ Notes for headless and cloud sessions:
   the 6 km square that holds every island. An island outside that square would have no
   shallows and no foam. Waves do not change near a shore; see "Beach" for what a
   shore gets instead.
-- The lighthouse's lamp and beam and the buoys' lights are Step 18.
+- The lights of the lighthouse, the ship and the buoys are numbers in `seaMarks.ts`
+  (`LIGHTHOUSE_LIGHT`, `lighthouseLamp`, `shipLamps`, `buoyLamp`); see "Night".
 
 ## Beach
 
@@ -376,7 +381,12 @@ Notes for headless and cloud sessions:
   (`windowPixels`: glass, single windows, bands) repeated over the walls by the shader,
   which works out bays and storeys from each box's size so that no window is cut off.
   It hooks into the renderer's shader text like the land's material and throws if a
-  marker is gone. Lit windows are Step 18.
+  marker is gone. Its windows are lit at night (`windowsLit`, `setWindowsLit`); see
+  "Night".
+- `cityLights.ts` is the city's lamps as plain numbers: where the street lamps stand
+  (`streetLamps`, from the roads), their posts as what is solid, and every lamp that is
+  lit (`cityLamps`: street lamps, bridge lanterns, the red lights on the landmark and on
+  high roofs).
 - Streets and paving are paint: flat shapes 4 mm above the land with a polygon offset
   that grows by layer (street, crossing, paving), cut into pieces of 200 m at most.
 - A bridge is solid down to the water, like the pier: nothing can be flown under.
@@ -450,7 +460,8 @@ Notes for headless and cloud sessions:
   map that holds the spot. It throws if that text has changed, for example after an
   update of Three.js.
 - So every directional light in the scene is the sun. Never add another one: it would
-  be taken for one more shadow map of the sun. Moonlight (Step 18) has to use these.
+  be taken for one more shadow map of the sun. Moonlight uses these same lights (see
+  "Night").
 - The two widest maps hold a great deal of land and are costly, so they are drawn again
   only when the view has moved a good way (12 % of the map's half width) or the sun has
   moved, at most every 6th and 12th picture and never both for the same picture, and
@@ -475,8 +486,9 @@ Notes for headless and cloud sessions:
 - Into the widest map only what is marked with `castsFarShadow(object)` is drawn: the
   land, buildings, the landmark, lighthouse and ship. A tree or an umbrella is smaller
   than a pixel of it. Mark a new thing that is big enough to shade land a kilometre off.
-- `getStats()` counts the shadow maps too. The view by itself is what is counted at
-  night; an ordinary picture by day adds the two small maps (city: 350,000 triangles by
+- `getStats()` counts the shadow maps too. The view by itself is what is counted when
+  nothing lights the land (blue hour, or a night without a moon); an ordinary picture by
+  day or by moonlight adds the two small maps (city: 350,000 triangles by
   itself, 680,000 with them), and a picture with all four is the costliest there is
   (1.4 to 1.8 million). The "from high up" tests of Beach, City and Ocean check both.
 - The sunlight never comes in flatter than 0.7° (`sunlightDirection`) and is gone 0.8°
@@ -484,11 +496,62 @@ Notes for headless and cloud sessions:
 - The time of day panel is `ui/timeMenu.ts` (key L, or the time in the corner). While it
   is open it takes the keyboard and the simulation waits, but the view is drawn, so the
   light changes as the slider moves. It sets the hour and the time speed only.
-- Night is only dark so far. Stars, the moon and its light, lights and automatic
-  exposure are Step 18 (`TODO(step-18)`); clouds are Step 19.
+- Stars, the moon and its light, lamps and automatic exposure: see "Night". Clouds are
+  Step 19.
 - A picture test of a time of day: `__sim.setTime(...)`, then the picture; see
   `sim/e2e/sky.spec.ts`. The same file checks a shadow by reading the brightness of the
   middle of the picture right after drawing.
+
+## Night
+
+- The light that casts shadows is `SceneLight.lightDirection` / `lightColor` /
+  `lightStrength`: the sun by day, the moon once the sun is 4° to 9° below the horizon
+  (`lightFrom` says which, or `none`). The stage, the shadow maps and the water all use
+  it. The sunlight is gone 0.8° below the horizon, so sun and moon never light together.
+- The moon's place and phase come from `sunPosition.ts`. The phase follows the date:
+  the default date has a moon at the Night moment; `?date=1-6` is a new moon, the night
+  for a test that wants no light at all.
+- The sky dome draws the stars (worked out in its shader, turning about the pole by
+  `starsTurn`) and the moon (a disc lit from where the sun is). Nothing else is drawn
+  for them.
+- `SceneLight.lamps` says how far lamps are switched on: 0 by day, 1 in the dark, in
+  between from the sun 1.5° up to 4° down. Everything artificial follows it; windows
+  follow the clock as well (`FrameState.hour`).
+- A lamp is a plain record (`Lamp` in `core/lamps.ts`): where, colour, size, and
+  optionally flashing (`period`, `lit`, `phase`), turning beams (`beam`, the lighthouse)
+  and a pool of light on the surface below (`pool`). `Lamps` draws a list of them: all
+  as glowing points in one draw call, all pools in another. A place makes its list in
+  its plain-number file and updates the set with `update(simTime, light.lamps)`.
+- No lamp is a real light: it lights nothing but its pool. Never add a point or spot
+  light for a lamp; it would cost every pixel of every material. A pool is a flat disc,
+  so it must fit the surface it lies on (the pier's pools lie on the planks).
+- Lamps flash and beams turn by simulated time, like everything else that is drawn.
+- `Lamps.dispose()` frees a set. A view that makes lamps frees them itself; `disposeTree`
+  would free their points but not what the pools keep besides.
+- The aircraft's lights are `drone/droneLights.ts`, from `LIGHTS_CHOSEN` in
+  `air2s.config.ts`: red in front and blinking green behind, lit by day too, and the
+  light underneath, on in the dark below 5 m while the motors run. Its pool lies on the
+  land, the roof or the water below the aircraft.
+- Automatic exposure (`sky/exposure.ts`, `core/exposureMeter.ts`): the view is drawn
+  small (64 × 36 pixels) into a corner of the canvas at the exposure of the time of day
+  and measured; only a view much darker or much brighter than usual is corrected, in
+  steps and within limits. While flying it is measured every twentieth picture and the
+  exposure follows smoothly; a picture asked for by the test hook is measured and
+  corrected at once. So the same view always gets the same exposure, and by day the
+  places look as their profiles say.
+- The measuring picture is an ordinary picture: shadow maps that are due are drawn for
+  it, and the real picture finds them drawn. `getStats()` reports the counts of one
+  picture with its shadow maps, measuring left out (`renderer.info.autoReset` is off and
+  `main.ts` resets the counts itself). Draw nothing with the renderer outside
+  `drawPicture` without thinking of those counts.
+- Whatever keeps a size on the screen (lamps) must take the height of the picture from
+  the renderer's current viewport, not from the canvas: in the measuring picture it
+  would otherwise be twenty times too big and fool the meter.
+- At night a place's picture has the moon's shadows in it. The view by itself (no
+  shadow map) is counted at blue hour, when neither sun nor moon lights the land; the
+  "from high up" tests do that.
+- Not there yet: lamps that light walls and things, bloom (Step 20), clouds over the
+  moon (Step 19).
 
 ## Sound
 

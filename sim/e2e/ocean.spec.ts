@@ -192,9 +192,10 @@ test.describe('ocean', () => {
 
     await settled(page);
     // The frame budget, as far as it can be checked without a graphics card: what is drawn.
-    // First the view by itself: at night no shadow map is drawn.
+    // First the view by itself: at dusk, when neither sun nor moon casts a shadow, no
+    // shadow map is drawn.
     const view = await page.evaluate(() => {
-      window.__sim?.setTime('night');
+      window.__sim?.setTime('blue');
       return window.__sim?.getStats();
     });
     expect(view?.triangles).toBeLessThan(450_000);

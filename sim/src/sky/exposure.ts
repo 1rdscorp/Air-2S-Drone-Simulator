@@ -26,7 +26,7 @@ export const AUTO_EXPOSURE = {
   /** While flying, the exposure follows with this many seconds of delay. */
   seconds: 0.9,
   /** While flying, the picture is measured every so many pictures. */
-  everyFrames: 10,
+  everyFrames: 20,
 } as const;
 
 /**

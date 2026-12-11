@@ -155,7 +155,10 @@ const SKY_LIGHT_SHARE: Curve<number> = [
   [12, 1],
 ];
 
-/** TODO(step-18): exposure that follows what is in the picture. */
+/**
+ * How bright the picture is made, by the sun's height. Automatic exposure corrects this
+ * by what is in view (`exposure.ts`).
+ */
 const EXPOSURE: Curve<number> = [
   [-18, 1.6],
   [-12, 1.5],

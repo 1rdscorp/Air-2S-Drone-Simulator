@@ -157,4 +157,11 @@ describe('parseParams', () => {
     expect(parseParams('?timespeed=-1').params.timeSpeed).toBe(0);
     expect(parseParams('?timespeed=fast').warnings).toHaveLength(1);
   });
+
+  it('has automatic exposure on unless the address switches it off', () => {
+    expect(parseParams('').params.autoExposure).toBe(true);
+    expect(parseParams('?autoexposure=0').params.autoExposure).toBe(false);
+    expect(parseParams('?autoexposure=1').params.autoExposure).toBe(true);
+    expect(parseParams('?autoexposure=maybe').warnings).toHaveLength(1);
+  });
 });
