@@ -20,6 +20,7 @@ import {
   DEFAULT_DETAIL,
   nodeKey,
   nodeSize,
+  scaledDetail,
   selectChunks,
   type TerrainDetail,
 } from './quadtree';
@@ -47,6 +48,8 @@ export interface TerrainOptions {
   root: Object3D;
   builder: ChunkBuilder;
   detail?: TerrainDetail;
+  /** Land stays fine this many times as far from the viewer: the graphics quality. Left out: 1. */
+  land?: number | undefined;
   /**
    * Real time in milliseconds. Only used to pace the work (how many tiles are taken in
    * per frame, when unused ones are thrown away); what is drawn once everything is built
@@ -104,7 +107,7 @@ export class Terrain {
   private onArrival: (() => void) | null = null;
 
   constructor(options: TerrainOptions) {
-    this.detail = options.detail ?? DEFAULT_DETAIL;
+    this.detail = scaledDetail(options.detail ?? DEFAULT_DETAIL, options.land);
     checkDetail(this.detail);
     this.field = createHeightField(options.shape);
     this.root = options.root;

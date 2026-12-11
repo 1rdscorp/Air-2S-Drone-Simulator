@@ -34,6 +34,8 @@ export interface DebugActions {
   openWorldMenu(): void;
   /** Open the time of day panel. */
   openTimeMenu(): void;
+  /** Open the graphics settings. */
+  openQualityMenu(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
   isPaused(): boolean;
@@ -106,6 +108,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyL':
         if (!event.repeat) {
           actions.openTimeMenu();
+        }
+        break;
+      case 'KeyG':
+        if (!event.repeat) {
+          actions.openQualityMenu();
         }
         break;
       case 'KeyN':

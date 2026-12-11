@@ -126,6 +126,7 @@ export class Mountains implements Environment {
       look: MOUNTAINS_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(site.shape),
+      land: ctx.detail?.land,
       detail: MOUNTAINS_DETAIL,
     });
     this.terrain = terrain;
@@ -148,10 +149,15 @@ export class Mountains implements Environment {
       look: LAKE_LOOK,
       lighting: LIGHTING,
       seed: ctx.seed,
+      detail: ctx.detail?.water,
     });
 
     this.forest = new Forest(terrain.field, TREES);
-    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+    this.forestView = new ForestView({
+      forest: this.forest,
+      root: ctx.root,
+      detail: ctx.detail?.trees,
+    });
 
     // Everything a pilot standing at the start can see, before the first frame.
     const view = { x: 0, y: ground + 2, z: 0 };

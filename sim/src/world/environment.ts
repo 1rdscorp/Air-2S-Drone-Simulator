@@ -1,3 +1,4 @@
+import type { PlaceDetail } from '../core/quality';
 import type { Object3D, WebGLRenderer } from 'three';
 import type { SceneLight } from '../sky/skyModel';
 import type { CollisionWorld, Gap, Vec3 } from './collision';
@@ -33,6 +34,11 @@ export interface WorldContext {
   seed: number;
   /** Tells the loading screen how far the loading is, 0 to 1. */
   progress(done: number): void;
+  /**
+   * How much of the place is drawn, by the graphics quality: land, trees and water as
+   * multiples of what the place is written for. Left out: exactly that.
+   */
+  detail?: PlaceDetail;
 }
 
 /** What an environment is told every frame. */

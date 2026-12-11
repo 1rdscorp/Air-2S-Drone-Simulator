@@ -130,6 +130,7 @@ export class Beach implements Environment {
       look: BEACH_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(site.shape),
+      land: ctx.detail?.land,
     });
     this.terrain = terrain;
 
@@ -153,6 +154,7 @@ export class Beach implements Environment {
       look: BEACH_SEA_LOOK,
       lighting: LIGHTING,
       seed: ctx.seed,
+      detail: ctx.detail?.water,
     });
     ctx.progress(0.2);
 
@@ -171,7 +173,11 @@ export class Beach implements Environment {
     this.marksView = new BeachMarksView(this.marks, SEA_LEVEL_M, ctx.root);
 
     this.forest = new Forest(terrain.field, PALMS);
-    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+    this.forestView = new ForestView({
+      forest: this.forest,
+      root: ctx.root,
+      detail: ctx.detail?.trees,
+    });
 
     // Everything a pilot standing at the start can see, before the first frame.
     const view = { x: 0, y: ground + 2, z: 0 };

@@ -144,6 +144,7 @@ export class City implements Environment {
       look: CITY_LOOK,
       root: ctx.root,
       builder: this.makeBuilder(plan.shape),
+      land: ctx.detail?.land,
     });
     this.terrain = terrain;
 
@@ -163,6 +164,7 @@ export class City implements Environment {
       look: RIVER_LOOK,
       lighting: LIGHTING,
       seed: ctx.seed,
+      detail: ctx.detail?.water,
       segments: RIVER_SEGMENTS,
       reach: RIVER_REACH_DRAWN_M,
     });
@@ -173,7 +175,11 @@ export class City implements Environment {
     ctx.progress(0.3);
 
     this.forest = new Forest(terrain.field, WOODS);
-    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+    this.forestView = new ForestView({
+      forest: this.forest,
+      root: ctx.root,
+      detail: ctx.detail?.trees,
+    });
 
     // Everything a pilot standing at the start can see, before the first frame.
     const view = { x: 0, y: ground + 2, z: 0 };

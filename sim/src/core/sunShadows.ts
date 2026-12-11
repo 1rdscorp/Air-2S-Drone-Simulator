@@ -48,7 +48,7 @@ export function castsFarShadow(object: Object3D): void {
  * 9 cm, 62 cm and 3.5 m wide: the aircraft's own shadow, trees and railings, buildings,
  * and mountains. The two widest hold a great deal of land and are costly to draw, so
  * they are drawn again only when needed, and never both for the same picture.
- * TODO(step-20): fewer and smaller maps on a low quality setting.
+ * The graphics quality chooses the size of the maps (`setMapSize`).
  */
 export const CASCADES: readonly Cascade[] = [
   { half: 8, follows: 'aircraft', every: 1 },
@@ -329,6 +329,30 @@ export class SunShadows {
       scene.add(light, light.target);
       this.lights.push(light);
     });
+  }
+
+  /** Width and height of every shadow map in pixels: the graphics quality chooses it. */
+  get mapSize(): number {
+    return this.lights[0]?.shadow.mapSize.x ?? SHADOW_MAP_PX;
+  }
+
+  /** Gives every shadow map another size. The old maps are freed; all are drawn anew. */
+  setMapSize(mapPx: number): void {
+    if (mapPx === this.mapSize) {
+      return;
+    }
+    CASCADES.forEach((cascade, index) => {
+      const shadow = this.lights[index]?.shadow;
+      if (!shadow) {
+        return;
+      }
+      shadow.mapSize.set(mapPx, mapPx);
+      shadow.normalBias = ((cascade.half * 2) / mapPx) * 1.5;
+      // The renderer makes a new map of the new size when it next draws one.
+      shadow.map?.dispose();
+      shadow.map = null;
+    });
+    this.refreshAll();
   }
 
   /** The colour and strength of the sunlight. */

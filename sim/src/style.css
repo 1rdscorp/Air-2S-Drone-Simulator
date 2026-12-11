@@ -116,6 +116,7 @@ body {
 #stick-label,
 #rc-label,
 #time-label,
+#quality-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -791,7 +792,8 @@ body {
 
 /* ---- Places to fly: the menu and the loading screen ---------------------------------- */
 
-#world-menu {
+#world-menu,
+#quality-menu {
   position: fixed;
   inset: 0;
   z-index: 2;
@@ -801,7 +803,8 @@ body {
   background: rgb(13 17 23 / 55%);
 }
 
-#world-menu[hidden] {
+#world-menu[hidden],
+#quality-menu[hidden] {
   display: none;
 }
 
@@ -868,6 +871,19 @@ body {
   font-size: 12px;
   font-weight: 600;
   content: 'you are here';
+}
+
+#quality-menu .wm-row.is-current .wm-name::after {
+  content: 'chosen';
+}
+
+#quality-menu .qm-dynamic {
+  width: 100%;
+  margin-top: 10px;
+}
+
+#quality-menu .qm-dynamic .wm-name::after {
+  content: none;
 }
 
 .wm-summary {

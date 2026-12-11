@@ -60,11 +60,20 @@ export function applyLight(base: BaseScene, light: SceneLight): void {
  * Gives the haze its colour for a picture drawn at this exposure. On a clear day that is
  * the colour of the horizon as it is; in fog and under an overcast sky it is that colour
  * as the sky shows it, so that land in the haze cannot be told from the sky behind it.
+ * @param beforeToneMapping true for a picture drawn for post-processing
  */
-export function applyHaze(base: BaseScene, light: SceneLight, exposure: number): void {
+export function applyHaze(
+  base: BaseScene,
+  light: SceneLight,
+  exposure: number,
+  beforeToneMapping = false,
+): void {
   const fog = base.scene.fog as Fog;
   const [r, g, b] = light.horizon;
-  const share = light.hazeAsSky;
+  // With post-processing the haze is mixed in before the brightness is brought into
+  // what a screen can show, as the sky is: there the colour of the horizon is right as
+  // it is, in any weather.
+  const share = beforeToneMapping ? 0 : light.hazeAsSky;
   if (share <= 0) {
     fog.color.setRGB(r, g, b);
     return;

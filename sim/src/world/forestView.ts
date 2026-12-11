@@ -38,6 +38,8 @@ export interface ForestViewOptions {
   /** Trees are drawn out to this distance, and in full shape out to `nearReach`, in metres. */
   reach?: number;
   nearReach?: number;
+  /** Both distances are this many times as long: the graphics quality. Left out: 1. */
+  detail?: number;
 }
 
 /** Squares of forest built per frame while flying. Building one takes about a millisecond. */
@@ -230,8 +232,9 @@ export class ForestView {
         `A forest tile of ${this.tile} m is not a whole number of ${spacing} m squares`,
       );
     }
-    this.reach = options.reach ?? 1000;
-    this.nearReach = options.nearReach ?? 260;
+    const detail = options.detail ?? 1;
+    this.reach = (options.reach ?? 1000) * detail;
+    this.nearReach = (options.nearReach ?? 260) * detail;
     this.material.name = 'trees';
   }
 

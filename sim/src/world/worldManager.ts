@@ -1,3 +1,4 @@
+import type { PlaceDetail } from '../core/quality';
 import { Group, type Scene } from 'three';
 import type { EnvId, Environment, EnvironmentInfo, FrameState } from './environment';
 
@@ -56,10 +57,11 @@ export class WorldManager {
   /**
    * Replaces the current place by another. The old one is freed first, so the two are
    * never in memory together.
+   * @param detail how much of the place is drawn, by the graphics quality
    * @returns true when the place is ready, false when it could not be built or the load
    *   was overtaken by a later one
    */
-  async load(id: EnvId, seed: number): Promise<boolean> {
+  async load(id: EnvId, seed: number, detail?: PlaceDetail): Promise<boolean> {
     const info = this.catalogue.find((entry) => entry.id === id);
     if (!info?.create) {
       this.events.onFailed?.(info?.name ?? id, 'This place has not been built yet.');
@@ -78,6 +80,7 @@ export class WorldManager {
       await environment.load({
         root,
         seed,
+        ...(detail ? { detail } : {}),
         progress: (done) => {
           if (load === this.loads) {
             this.events.onLoading?.(info.name, Math.min(Math.max(done, 0), 1));
