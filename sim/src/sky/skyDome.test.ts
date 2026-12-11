@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LightingProfile } from '../world/environment';
 import { MOON_DISC_DEG, SkyDome, STAR_GRID, STAR_SHARE, SUN_DISC_DEG } from './skyDome';
 import { sceneLight } from './skyModel';
+import { CLOUD_PERIOD, CLOUD_SCALE, WEATHERS } from './weather';
 
 const PROFILE: LightingProfile = {
   sky: [150, 190, 230],
@@ -101,5 +102,40 @@ describe('SkyDome', () => {
     expect(edge[0]).toBeLessThan(middle);
     expect(edge[1]).toBeGreaterThan(middle);
     expect(edge[1]).toBeLessThan(1);
+  });
+
+  it('has no clouds on a clear day and those of the weather otherwise', () => {
+    const dome = new SkyDome();
+    const uniforms = dome.mesh.material.uniforms;
+    const sun = { elevation: 0.7, azimuth: 2 };
+    dome.setLight(sceneLight(sun, PROFILE));
+    expect(uniforms.uCloudCover?.value).toBe(0);
+
+    const windy = sceneLight(sun, PROFILE, {}, WEATHERS.windy);
+    dome.setLight(windy);
+    expect(uniforms.uCloudCover?.value).toBe(WEATHERS.windy.cloud.cover);
+    expect((uniforms.uCloudLit?.value as Vector3).toArray()).toEqual([...windy.cloudLit]);
+    expect((uniforms.uCloudShade?.value as Vector3).toArray()).toEqual([...windy.cloudShade]);
+
+    dome.setLight(sceneLight(sun, PROFILE));
+    expect(uniforms.uCloudCover?.value).toBe(0);
+  });
+
+  it('moves the clouds by what it is told, and draws the pattern the drift is counted in', () => {
+    const dome = new SkyDome();
+    const { material } = dome.mesh;
+    dome.setCloudDrift(3.5, 60.25);
+    expect((material.uniforms.uCloudDrift?.value as { x: number; y: number }).x).toBe(3.5);
+    expect((material.uniforms.uCloudDrift?.value as { x: number; y: number }).y).toBe(60.25);
+    expect(material.defines.CLOUD_PERIOD).toBe(CLOUD_PERIOD.toFixed(1));
+    expect(Number(material.defines.CLOUD_SCALE)).toBe(CLOUD_SCALE);
+    // Every layer of the pattern repeats after a whole number of periods.
+    expect(material.fragmentShader).toContain('period *= 2.0');
+    expect(material.fragmentShader).toContain('- uCloudDrift');
+  });
+
+  it('does no work for clouds when there are none', () => {
+    const { fragmentShader } = new SkyDome().mesh.material;
+    expect(fragmentShader).toContain('if (uCloudCover > 0.0 && height > 0.0)');
   });
 });

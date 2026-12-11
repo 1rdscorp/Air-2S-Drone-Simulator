@@ -220,6 +220,9 @@ const LAMPS_FULL_DEG = -4;
 const CLOUD_LIT = { sun: 0.95, sky: 0.55, glow: 0.45, moon: 0.5 };
 const CLOUD_SHADE = { sun: 0.42, sky: 0.5, glow: 0.12, moon: 0.2 };
 const VEIL = { sun: 0.62, sky: 0.75, glow: 0.2 };
+/** The weather's extra light from the sky is there in full with the sun this high, and gone with it this low. */
+const SCATTER_FROM_DEG = -6;
+const SCATTER_FULL_DEG = 4;
 /** A heavy cloud is as dark as this share of a thin one's dark parts, in its bright and its dark parts. */
 const HEAVY_LIT = 0.9;
 const HEAVY_SHADE = 0.55;
@@ -371,6 +374,13 @@ export function sceneLight(
   const horizon = mix(clearHorizon, veil, weather.veil);
   const zenith = mix(clearZenith, veil, weather.veilUp);
 
+  // Cloud and haze scatter the sunlight about, so by day more light comes from the whole
+  // sky. By night there is no sunlight to scatter: the land gets what a veiled sky still
+  // gives, which is less than a clear night does, and never looks brighter than its sky.
+  const sunlit = smoothstep(SCATTER_FROM_DEG, SCATTER_FULL_DEG, degrees);
+  const byNight = lerp(1, VEIL.sky * weather.veilBright, weather.veilUp);
+  const skyLightShare = lerp(byNight, weather.skyLight, sunlit);
+
   const lightFrom = sunStrength > 0 ? 'sun' : moonStrength > 0 ? 'moon' : 'none';
 
   return {
@@ -384,7 +394,7 @@ export function sceneLight(
     disc: scale(sunColor, DISC_BRIGHTNESS * weather.disc),
     skyLightColor: mix(fromSky, hexToLinear(profile.skyLightColor), day),
     groundLightColor: hexToLinear(profile.groundLightColor),
-    skyLightStrength: profile.skyLightStrength * at(SKY_LIGHT_SHARE, degrees) * weather.skyLight,
+    skyLightStrength: profile.skyLightStrength * at(SKY_LIGHT_SHARE, degrees) * skyLightShare,
     hazeStart: profile.hazeStart * weather.hazeNear,
     hazeEnd: Math.min(profile.hazeEnd * weather.visibility, weather.visibilityMost),
     hazeAsSky: weather.veil,

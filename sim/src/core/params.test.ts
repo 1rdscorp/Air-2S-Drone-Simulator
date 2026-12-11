@@ -164,4 +164,39 @@ describe('parseParams', () => {
     expect(parseParams('?autoexposure=1').params.autoExposure).toBe(true);
     expect(parseParams('?autoexposure=maybe').warnings).toHaveLength(1);
   });
+
+  it('reads the weather, and has none asked for unless the address names one', () => {
+    expect(parseParams('').params.weather).toBeNull();
+    for (const weather of ['clear', 'hazy', 'overcast', 'windy', 'fog'] as const) {
+      const { params, warnings } = parseParams(`?weather=${weather}`);
+      expect(params.weather).toBe(weather);
+      expect(warnings).toEqual([]);
+    }
+    const storm = parseParams('?weather=storm');
+    expect(storm.params.weather).toBeNull();
+    expect(storm.warnings).toHaveLength(1);
+  });
+
+  it('reads a wind asked for by hand: speed, where it comes from and how gusty it is', () => {
+    const none = parseParams('').params;
+    expect([none.windSpeed, none.windFromDeg, none.windGusts]).toEqual([null, null, null]);
+
+    const { params, warnings } = parseParams('?wind=12.5&winddir=90&gusts=0.4');
+    expect(params.windSpeed).toBe(12.5);
+    expect(params.windFromDeg).toBe(90);
+    expect(params.windGusts).toBe(0.4);
+    expect(warnings).toEqual([]);
+
+    expect(parseParams('?wind=0').params.windSpeed).toBe(0);
+    expect(parseParams('?wind=40').params.windSpeed).toBe(40);
+    expect(parseParams('?gusts=1').params.windGusts).toBe(1);
+  });
+
+  it('leaves the wind alone when what was asked for makes no sense', () => {
+    for (const address of ['?wind=-3', '?wind=90', '?wind=strong', '?winddir=400', '?gusts=2']) {
+      const { params, warnings } = parseParams(address);
+      expect([params.windSpeed, params.windFromDeg, params.windGusts]).toEqual([null, null, null]);
+      expect(warnings).toHaveLength(1);
+    }
+  });
 });

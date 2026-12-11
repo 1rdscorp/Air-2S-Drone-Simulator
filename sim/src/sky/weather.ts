@@ -186,7 +186,11 @@ const CLOUD_WIND_LEAST = 5;
 export function cloudDrift(wind: Readonly<Wind>, time: number): { x: number; z: number } {
   const speed = wind.speed * CLOUD_WIND_FACTOR + CLOUD_WIND_LEAST;
   const along = (speed / CLOUD_HEIGHT_M) * CLOUD_SCALE * time;
-  const wrap = (value: number): number => value - Math.floor(value / CLOUD_PERIOD) * CLOUD_PERIOD;
+  const wrap = (value: number): number => {
+    const wrapped = value - Math.floor(value / CLOUD_PERIOD) * CLOUD_PERIOD;
+    // The smallest step below 0 would come out as a whole period, which is the same as 0.
+    return wrapped < CLOUD_PERIOD ? wrapped : 0;
+  };
   return {
     x: wrap(-Math.sin(wind.from) * along),
     z: wrap(Math.cos(wind.from) * along),
