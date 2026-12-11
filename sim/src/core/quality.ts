@@ -128,15 +128,18 @@ export function needsReload(from: QualitySettings, to: QualitySettings): boolean
 
 /**
  * The most a picture may cost in each quality: triangles and draw calls of one picture
- * with all four shadow maps, the costliest there is, in the heaviest views of the
- * places. A browser test draws such pictures and compares (`e2e/quality.spec.ts`); a
- * change that makes a quality much more costly fails there and has to be meant.
+ * with all four shadow maps, the costliest kind there is, of the Beach from 120 m above
+ * its start (land, palms, sea and things on the sand: everything a quality changes).
+ * A browser test draws that picture in every quality and compares
+ * (`e2e/quality.spec.ts`); a change that makes a quality much more costly fails there
+ * and has to be meant. Measured: 0.95, 1.34, 1.77 and 2.64 million triangles and 452,
+ * 585, 680 and 925 calls. The City and the Mountains cost up to half as much again.
  */
 export const QUALITY_BUDGETS: Record<QualityId, { triangles: number; calls: number }> = {
-  low: { triangles: 1_300_000, calls: 420 },
-  medium: { triangles: 2_000_000, calls: 520 },
-  high: { triangles: 3_200_000, calls: 700 },
-  ultra: { triangles: 5_500_000, calls: 1000 },
+  low: { triangles: 1_100_000, calls: 520 },
+  medium: { triangles: 1_500_000, calls: 670 },
+  high: { triangles: 2_000_000, calls: 780 },
+  ultra: { triangles: 3_000_000, calls: 1060 },
 };
 
 /** The label in the corner: which quality, and how to change it. */

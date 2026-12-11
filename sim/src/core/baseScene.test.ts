@@ -158,3 +158,22 @@ describe('applyHaze', () => {
     }
   });
 });
+
+describe('applyHaze for a post-processed picture', () => {
+  const sun = { elevation: 50 * DEG, azimuth: 120 * DEG };
+
+  it('leaves fog the colour of the horizon: sky and haze are shown through the same curve', () => {
+    const base = createBaseScene(64);
+    const light = sceneLight(sun, PROFILE, {}, WEATHERS.fog);
+    applyLight(base, light);
+    applyHaze(base, light, 1.6, true);
+
+    const haze = (base.scene.fog as Fog).color.toArray();
+    for (let i = 0; i < 3; i++) {
+      expect(haze[i]).toBeCloseTo(light.horizon[i] ?? Number.NaN, 6);
+    }
+    // Drawn straight to the screen, the same fog is given the colour as it is shown.
+    applyHaze(base, light, 1.6);
+    expect((base.scene.fog as Fog).color.toArray()[0]).not.toBeCloseTo(light.horizon[0], 3);
+  });
+});

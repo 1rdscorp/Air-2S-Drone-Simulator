@@ -9,6 +9,7 @@ import {
   nodeKey,
   nodeSize,
   rootsAround,
+  scaledDetail,
   selectChunks,
   type TerrainDetail,
   type View,
@@ -286,5 +287,32 @@ describe('other levels of detail', () => {
     };
 
     expect(finestReach(wide)).toBeGreaterThan(finestReach(DETAIL));
+  });
+});
+
+describe('detail by graphics quality', () => {
+  const flying: View = { x: 37, y: 60, z: -112, ground: 0 };
+
+  it('is the detail itself at 1: Medium changes nothing', () => {
+    expect(scaledDetail(DETAIL)).toBe(DETAIL);
+    expect(scaledDetail(DETAIL, 1)).toBe(DETAIL);
+  });
+
+  it('keeps land fine further out for more, nearer for less, with the same finest tiles', () => {
+    const count = (land: number): number =>
+      selectChunks(flying, scaledDetail(DETAIL, land), everythingBuilt).draw.length;
+
+    expect(scaledDetail(DETAIL, 1.8).splitFactor).toBeCloseTo(DETAIL.splitFactor * 1.8, 9);
+    expect(count(0.75)).toBeLessThan(count(1));
+    expect(count(1.35)).toBeGreaterThan(count(1));
+    expect(count(1.8)).toBeGreaterThan(count(1.35));
+    for (const land of [0.75, 1.35, 1.8]) {
+      const detail = scaledDetail(DETAIL, land);
+      expect(detail.maxLevel).toBe(DETAIL.maxLevel);
+      expect(detail.cells).toBe(DETAIL.cells);
+      expect(() => {
+        checkDetail(detail);
+      }).not.toThrow();
+    }
   });
 });
