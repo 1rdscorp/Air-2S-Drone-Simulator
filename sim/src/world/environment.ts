@@ -1,11 +1,15 @@
 import type { Object3D, WebGLRenderer } from 'three';
+import type { SceneLight } from '../sky/skyModel';
 import type { CollisionWorld, Vec3 } from './collision';
 
 /** The places to fly. `test` is the plain test field, `hills` the terrain engine's own place. */
 export const ENV_IDS = ['test', 'hills', 'mountains', 'city', 'ocean', 'beach'] as const;
 export type EnvId = (typeof ENV_IDS)[number];
 
-/** Light and haze of a place. TODO(step-17): the sky and time of day take this over. */
+/**
+ * Light and haze of a place on a clear day, with the sun well up. The time of day makes
+ * the light of the moment from it (`sim/src/sky/skyModel.ts`).
+ */
 export interface LightingProfile {
   /** Colour of the sky as [red, green, blue], 0 to 255. The haze fades into it. */
   sky: readonly [number, number, number];
@@ -37,6 +41,8 @@ export interface FrameState {
   simTime: number;
   camera: Vec3;
   aircraft: Vec3;
+  /** The light of the moment, for what does its own lighting (the water). */
+  light?: SceneLight;
 }
 
 /** Numbers a place reports about itself, for the debug overlay and for tests. */

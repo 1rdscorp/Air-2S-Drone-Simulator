@@ -151,4 +151,35 @@ describe('the land material', () => {
     expect(a.customProgramCacheKey()).toBe('terrain');
     expect(new MeshStandardMaterial().customProgramCacheKey()).not.toBe('terrain');
   });
+
+  it('makes ground wet and shining below a height, only for a look that asks for it', () => {
+    const dry = createTerrainMaterial(LOOK, createDetailTexture(1));
+    const wet = createTerrainMaterial(
+      { ...LOOK, wet: { color: 0x998866, below: 0.5, blend: 0.6 } },
+      createDetailTexture(1),
+    );
+    const target = {
+      ...shader(),
+      fragmentShader:
+        'D\n#include <common>\nE\n#include <map_fragment>\nF\n#include <roughnessmap_fragment>\nG',
+    };
+
+    (wet.onBeforeCompile as unknown as Compile)(target, null);
+
+    expect(dry.defines?.TERRAIN_WET).toBeUndefined();
+    expect(wet.defines?.TERRAIN_WET).toBe('');
+    expect(wet.userData.uniforms.uTerrainWet.value.getHexString()).toBe('998866');
+    expect(wet.userData.uniforms.uTerrainWetHeights.value.toArray()).toEqual([0.5, 0.6]);
+    expect(target.fragmentShader).toMatch(
+      /#include <roughnessmap_fragment>\n[\s\S]*roughnessFactor = mix\([\s\S]*\nG$/,
+    );
+    expect(wet.customProgramCacheKey()).not.toBe(dry.customProgramCacheKey());
+    // Dry land does not need the renderer to have anything about roughness to build on.
+    expect(() => {
+      (dry.onBeforeCompile as unknown as Compile)(shader(), null);
+    }).not.toThrow();
+    expect(() => {
+      (wet.onBeforeCompile as unknown as Compile)(shader(), null);
+    }).toThrow(/roughnessmap_fragment/);
+  });
 });

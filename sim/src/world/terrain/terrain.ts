@@ -11,6 +11,7 @@ import {
 } from 'three';
 import type { Hit, Vec3 } from '../collision';
 import type { ChunkBuilder } from './chunkBuilder';
+import { castsFarShadow } from '../../core/sunShadows';
 import type { ChunkData } from './chunkData';
 import { createHeightField, type HeightField, type TerrainShape } from './heightField';
 import {
@@ -338,6 +339,9 @@ export class Terrain {
     mesh.position.set(node.ix * size, 0, node.iz * size);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
+    // Hills shade the land behind them, far away too.
+    mesh.castShadow = true;
+    castsFarShadow(mesh);
     mesh.receiveShadow = true;
     mesh.visible = false;
     this.root.add(mesh);

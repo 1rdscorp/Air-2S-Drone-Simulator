@@ -1,5 +1,6 @@
-import { Group, type Mesh, type ShaderMaterial } from 'three';
+import { Group, type Mesh, type ShaderMaterial, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { defaultLight, lightAt } from '../../sky/timeOfDay';
 import type { LightingProfile } from '../environment';
 import { measureDepths, Water } from './water';
 import type { WaterLook } from './waterMaterial';
@@ -167,8 +168,8 @@ describe('Water', () => {
     const uses = shader.match(new RegExp(String.raw`[+\-*/]\s*${drift}[^,;)]*`, 'g')) ?? [];
     const after = new RegExp(String.raw`^[+-]\s*${drift}\s*(?:\*\s*${number})?\s*$`);
 
-    // Grain (twice), foam (twice), streaks (twice) and the patches of whitecaps.
-    expect(uses).toHaveLength(7);
+    // Grain, foam, surf and streaks (twice each) and the patches of whitecaps.
+    expect(uses).toHaveLength(9);
     for (const use of uses) {
       const factor = after.exec(use);
       expect(factor, use).not.toBeNull();
@@ -270,5 +271,111 @@ describe('the depth of a sea', () => {
     const { uniforms } = makePond();
 
     expect(uniforms.uCaps?.value).toMatchObject({ x: 0 });
+  });
+});
+
+describe('the sea off a straight coast', () => {
+  // Land to the north, falling evenly into the sea: 1 m deeper for every 20 m south.
+  const shore = (_x: number, z: number): number => -z / 20;
+  const make = (look: WaterLook = LOOK) => {
+    const root = new Group();
+    const water = new Water({
+      root,
+      level: 0,
+      waves,
+      look,
+      lighting: LIGHTING,
+      seed: 3,
+      bed: shore,
+      depthArea: { x: 0, z: 400, side: 1024, beyond: 'edge' },
+      depthMapPx: 512,
+    });
+    const uniforms = ((root.getObjectByName('water') as Mesh).material as ShaderMaterial).uniforms;
+    return { water, uniforms };
+  };
+
+  it('is measured as finely as asked, and carries on beyond its square as at the edge', () => {
+    const { water, uniforms } = make();
+    const map = uniforms.uDepthMap?.value as { image: { width: number } };
+
+    expect(map.image.width).toBe(512);
+    expect(uniforms.uDepthArea?.value).toMatchObject({ x: -512, y: -112, z: 1 / 1024, w: 2 });
+    water.dispose();
+  });
+
+  it('does not measure land that stands high and dry, pixel by pixel', () => {
+    let asked = 0;
+    const depths = measureDepths(
+      { x0: -512, z0: -1000, side: 1024 },
+      256,
+      0,
+      (x, z) => {
+        asked++;
+        return shore(x, z);
+      },
+      true,
+    );
+
+    // Everything north of z = -120 is more than 6 m above the sea: most of this square.
+    expect(asked).toBeLessThan((256 * 256) / 4);
+    expect(Math.min(...depths)).toBe(-6);
+    expect(depths.at(-1)).toBeCloseTo(-shore(0, -1000 + 1024 - 2), 6); // the last pixel: in the sea
+  });
+
+  it('has lines of surf only when its look asks for them, timed in simulated seconds', () => {
+    const plain = make();
+    const surfed = make({ ...LOOK, surf: { depth: 2, lines: 3, period: 8 } });
+
+    expect(plain.uniforms.uSurf?.value).toMatchObject({ x: 0 });
+    expect(surfed.uniforms.uSurf?.value).toMatchObject({ x: 2, y: 3 });
+    surfed.water.update(2, { x: 0, y: 10, z: 0 });
+    expect(surfed.uniforms.uSurfTurn?.value).toBeCloseTo(0.25, 9);
+    surfed.water.update(10, { x: 0, y: 10, z: 0 });
+    expect(surfed.uniforms.uSurfTurn?.value).toBeCloseTo(0.25, 9);
+    plain.water.dispose();
+    surfed.water.dispose();
+  });
+  it('mirrors a clear morning until it is told the time of day', () => {
+    const { water, uniforms } = makePond();
+    const morning = defaultLight(LIGHTING);
+    const value = (name: string): number[] => (uniforms[name]?.value as Vector3).toArray();
+
+    expect(value('uSky')).toEqual([...morning.horizon]);
+    expect(value('uZenith')).toEqual([...morning.zenith]);
+    expect(value('uSunDirection')[1]).toBeCloseTo(morning.sunDirection.y, 9);
+    expect(value('uSunLight')[0]).toBeCloseTo(morning.sunColor[0] * morning.sunStrength, 9);
+    expect(value('uBodyLight')[1]).toBeGreaterThan(0.5);
+    water.dispose();
+  });
+
+  it('takes its sky, its sun and the light on it from the light of the moment', () => {
+    const { water, uniforms } = makePond();
+    const value = (name: string): number[] => (uniforms[name]?.value as Vector3).toArray();
+    const noon = value('uBodyLight');
+
+    const sunset = lightAt({ hour: 19.6, day: 172, latitudeDeg: 45 }, LIGHTING);
+    water.update(0, { x: 0, y: 10, z: 0 }, sunset);
+    expect(value('uSky')).toEqual([...sunset.horizon]);
+    expect(value('uZenith')).toEqual([...sunset.zenith]);
+    expect(value('uSunDirection')).toEqual([
+      sunset.sunDirection.x,
+      sunset.sunDirection.y,
+      sunset.sunDirection.z,
+    ]);
+    // A low, red sun: far less light on the water, and less blue in it than red.
+    expect(value('uBodyLight')[1]).toBeLessThan((noon[1] ?? 0) * 0.5);
+    expect(value('uSunLight')[2]).toBeLessThan((value('uSunLight')[0] ?? 0) * 0.5);
+
+    const night = lightAt({ hour: 0, day: 172, latitudeDeg: 45 }, LIGHTING);
+    water.update(0, { x: 0, y: 10, z: 0 }, night);
+    expect(value('uSunLight')).toEqual([0, 0, 0]);
+    // Light from the sky only, and little of it.
+    expect(value('uBodyLight')[2]).toBeGreaterThan(0);
+    expect(value('uBodyLight')[2]).toBeLessThan((noon[2] ?? 0) * 0.3);
+
+    // Without a light, it keeps the last one.
+    water.update(1, { x: 0, y: 10, z: 0 });
+    expect(value('uSunLight')).toEqual([0, 0, 0]);
+    water.dispose();
   });
 });

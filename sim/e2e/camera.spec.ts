@@ -27,7 +27,7 @@ async function flyToFixedMoment(page: Page): Promise<void> {
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -159,6 +159,8 @@ test.describe('camera pictures', () => {
     test(`the ${mode} view of a fixed moment of flight`, async ({ page }) => {
       await open(page, `?paused=1&camera=${mode}`);
       await flyToFixedMoment(page);
+      // A step of nothing draws the picture with every shadow in its place.
+      await page.evaluate(() => window.__sim?.step(0));
       await hideOverlays(page);
 
       await expect(page).toHaveScreenshot(`${mode}-view.png`);

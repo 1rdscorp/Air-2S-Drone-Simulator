@@ -9,14 +9,25 @@ import {
   CameraRig,
   VIEW_FOV_DEG,
 } from './camera/cameraRig';
-import { aimSunAt, applyLighting, createBaseScene } from './core/baseScene';
+import { aimSun, applyLight, createBaseScene } from './core/baseScene';
 import { FrameStats } from './core/frameStats';
-import { GameLoop } from './core/gameLoop';
+import { GameLoop, SIM_DT } from './core/gameLoop';
 import { parseParams } from './core/params';
+import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
 import { installTestHook, type ScriptedControls } from './core/testHook';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
+import type { SceneLight } from './sky/skyModel';
+import { sunPosition } from './sky/sunPosition';
+import {
+  DayClock,
+  defaultLight,
+  formatClock,
+  lightAt,
+  TIME_PRESET_IDS,
+  wrapHour,
+} from './sky/timeOfDay';
 import { GamepadSource } from './input/gamepadSource';
 import { InputManager } from './input/inputManager';
 import { djiRcDebugText, djiRcLabelText, DjiRcLink } from './input/djiRcLink';
@@ -35,10 +46,12 @@ import { Hud } from './ui/hud';
 import { JoystickSetupScreen } from './ui/joystickSetup';
 import { hudValues } from './ui/hudValues';
 import { StickMonitor } from './ui/stickMonitor';
+import { timeLabelText, TimeMenu } from './ui/timeMenu';
 import { ToastList } from './ui/toasts';
 import { WorldMenu, worldLabelText } from './ui/worldMenu';
 import { ENVIRONMENTS, environmentInfo } from './world/catalogue';
 import type { EnvId } from './world/environment';
+import { TEST_FIELD_LIGHTING } from './world/testField';
 import { WorldManager } from './world/worldManager';
 
 const MAX_PIXEL_RATIO = 2;
@@ -84,7 +97,41 @@ function start(): void {
 
   // The empty stage. The ground and everything on it comes with the place that is loaded.
   const base = createBaseScene();
-  const { scene, sun } = base;
+  const { scene } = base;
+
+  // The time of day. The clock moves with simulated time only; the light of the moment
+  // is made from it and from the place, whenever one of them changes.
+  const clock = new DayClock({
+    ...(params.timeOfDay !== null ? { hour: params.timeOfDay } : {}),
+    ...(params.dayOfYear !== null ? { day: params.dayOfYear } : {}),
+    ...(params.latitude !== null ? { latitudeDeg: params.latitude } : {}),
+    speed: params.timeSpeed,
+  });
+  let light: SceneLight = defaultLight(TEST_FIELD_LIGHTING);
+  /** What `light` was made from; null when it has to be made again. */
+  let lightOf: { hour: number; day: number; latitudeDeg: number; place: string | null } | null =
+    null;
+  const refreshLight = (): void => {
+    const place = worlds.current;
+    if (
+      lightOf?.hour === clock.hour &&
+      lightOf.day === clock.day &&
+      lightOf.latitudeDeg === clock.latitudeDeg &&
+      lightOf.place === (place?.id ?? null)
+    ) {
+      return;
+    }
+    lightOf = {
+      hour: clock.hour,
+      day: clock.day,
+      latitudeDeg: clock.latitudeDeg,
+      place: place?.id ?? null,
+    };
+    light = lightAt(clock, place?.lighting ?? TEST_FIELD_LIGHTING);
+    applyLight(base, light);
+    renderer.toneMappingExposure = light.exposure;
+  };
+  const viewDirection = new Vector3();
   const drone = createDroneModel();
   scene.add(drone.root);
 
@@ -183,6 +230,7 @@ function start(): void {
     step: (dt, tick) => {
       // The water is where it will be at the end of the step, which is what is drawn next.
       sim.step(dt, currentControls(), (tick + 1) * dt);
+      clock.advance(dt);
       sim.drainEvents((event) => {
         toasts.push(flightMessage(event), (tick + 1) * dt);
         const tone = toneForEvent(event);
@@ -198,8 +246,17 @@ function start(): void {
       // The drone camera looks out of the camera pod, so the pod itself must not be drawn.
       drone.gimbal.visible = cameraRig.mode !== 'fpv';
       cameraRig.update(camera, pose, frameSeconds);
-      aimSunAt(sun, pose.x, pose.y, pose.z, sim.state.groundY);
-      worlds.update({ simTime: loop.simTime, camera: camera.position, aircraft: pose });
+      refreshLight();
+      camera.getWorldDirection(viewDirection);
+      aimSun(base, {
+        sunDirection: sunlightDirection(light.sunDirection),
+        aircraft: pose,
+        ground: sim.state.groundY,
+        camera: camera.position,
+        view: viewDirection,
+        moment: loop.simTime + alpha * SIM_DT,
+      });
+      worlds.update({ simTime: loop.simTime, camera: camera.position, aircraft: pose, light });
       renderer.render(scene, camera);
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
       audio.setPaused(loop.paused);
@@ -231,6 +288,11 @@ function start(): void {
       inputSource: scripted ? 'Test script' : input.activeSource.label,
       camera: CAMERA_MODE_NAMES[cameraRig.mode],
       world: { name: worlds.current?.name ?? null, stats: worlds.current?.stats?.() ?? {} },
+      sky: {
+        clock: formatClock(clock.hour),
+        sunElevationDeg: light.sunElevationDeg,
+        timeSpeed: clock.speed,
+      },
       djiRc: rcLinkInUse() ? djiRcDebugText(rcLink.status(performance.now())) : null,
       drone: {
         phase: state.phase,
@@ -260,10 +322,19 @@ function start(): void {
   };
   refreshStatus();
 
-  /** Draws a frame right away, with every camera settled in its place. */
-  const drawNow = (): void => {
+  /**
+   * Draws a frame right away, with every camera settled in its place. Every shadow map is
+   * drawn for it, also those that are only drawn now and then; `shadows: 'due'` draws
+   * only those that no longer fit, which is far less work.
+   */
+  const drawNow = (shadows: 'all' | 'due' = 'all'): void => {
     cameraRig.snap();
     frameSeconds = 0;
+    if (shadows === 'all') {
+      base.sun.refreshAll();
+    } else {
+      base.sun.refreshDue();
+    }
     loop.frame(0);
   };
 
@@ -294,7 +365,6 @@ function start(): void {
       loadingScreen.hidden = false;
     },
     onReady: (environment) => {
-      applyLighting(base, environment.lighting);
       // The view reaches as far as the haze of the place lets anything be seen.
       camera.far = Math.max(MIN_VIEW_DISTANCE_M, environment.lighting.hazeEnd * 1.1);
       camera.updateProjectionMatrix();
@@ -342,6 +412,40 @@ function start(): void {
     refreshStatus();
   };
 
+  // The time of day panel. The view behind it keeps being drawn, so every move shows.
+  const timeLabel = requireElement('#time-label');
+  let shownTimeLabel = '';
+  const refreshTimeLabel = (): void => {
+    const text = timeLabelText(clock.hour);
+    if (text !== shownTimeLabel) {
+      shownTimeLabel = text;
+      timeLabel.textContent = text;
+    }
+  };
+  /** Sets the clock and has every shadow drawn again for the next picture. */
+  const setHour = (hour: number): void => {
+    clock.hour = wrapHour(hour);
+    base.sun.refreshAll();
+    overlay.refreshSoon();
+  };
+  const timeMenu = new TimeMenu(requireElement('#time-menu'), {
+    hour: () => clock.hour,
+    day: () => clock.day,
+    latitudeDeg: () => clock.latitudeDeg,
+    speed: () => clock.speed,
+    setHour,
+    setSpeed: (speed) => {
+      clock.speed = speed;
+    },
+    onOpenChange: onScreenOpenChange,
+  });
+  const openTimeMenu = (): void => {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !worlds.loading) {
+      timeMenu.show();
+    }
+  };
+  timeLabel.addEventListener('click', openTimeMenu);
+
   const worldMenu = new WorldMenu(requireElement('#world-menu'), ENVIRONMENTS, {
     current: () => worlds.current?.id ?? null,
     onChoose: (id) => {
@@ -351,6 +455,7 @@ function start(): void {
   });
   const openWorldMenu = (): void => {
     if (!joystickSetup.isOpen && !worlds.loading) {
+      timeMenu.close();
       worldMenu.show();
     }
   };
@@ -377,6 +482,7 @@ function start(): void {
   });
   const openJoystickSetup = (): void => {
     if (!worldMenu.isOpen) {
+      timeMenu.close();
       joystickSetup.open(performance.now());
     }
   };
@@ -394,6 +500,7 @@ function start(): void {
       const taken =
         joystickSetup.handleKey(event.code, performance.now()) ||
         worldMenu.handleKey(event.code) ||
+        timeMenu.handleKey(event.code) ||
         worlds.loading;
       if (taken) {
         event.stopImmediatePropagation();
@@ -505,6 +612,7 @@ function start(): void {
     },
     openJoystickSetup,
     openWorldMenu,
+    openTimeMenu,
     connectDjiRc,
     isPaused: () => loop.paused,
   });
@@ -538,7 +646,9 @@ function start(): void {
     },
     step: (count = 1) => {
       loop.advance(count);
-      drawNow();
+      // A step forward is drawn as the flight would draw it. A step of nothing is the
+      // way to ask for a picture with everything in its place.
+      drawNow(count > 0 ? 'due' : 'all');
       refreshStatus();
     },
     reset: (options) => {
@@ -607,6 +717,37 @@ function start(): void {
       }));
     },
     setEnvironment: loadWorld,
+    getSky: () => {
+      refreshLight();
+      const sun = sunPosition(clock.hour, clock.day, clock.latitudeDeg);
+      return {
+        hour: clock.hour,
+        clock: formatClock(clock.hour),
+        day: clock.day,
+        latitudeDeg: clock.latitudeDeg,
+        timeSpeed: clock.speed,
+        preset: clock.preset,
+        sunElevationDeg: light.sunElevationDeg,
+        sunBearingDeg: (sun.azimuth * 180) / Math.PI,
+        sunStrength: light.sunStrength,
+        skyLightStrength: light.skyLightStrength,
+        exposure: light.exposure,
+        horizon: light.horizon,
+        menuOpen: timeMenu.isOpen,
+      };
+    },
+    setTime: (time) => {
+      if (typeof time === 'number') {
+        setHour(time);
+      } else if (TIME_PRESET_IDS.includes(time)) {
+        clock.setPreset(time);
+        base.sun.refreshAll();
+      }
+      drawNow();
+    },
+    setTimeSpeed: (speed) => {
+      clock.speed = Math.max(0, speed);
+    },
     getJoystick: () => ({
       status: joystick.status,
       mapping: joystick.mapping,
@@ -645,6 +786,7 @@ function start(): void {
     refreshSoundLabel();
     refreshStickLabel();
     refreshRcLabel();
+    refreshTimeLabel();
     joystickSetup.update(timeMs);
     overlay.update(elapsed, debugInfo);
 

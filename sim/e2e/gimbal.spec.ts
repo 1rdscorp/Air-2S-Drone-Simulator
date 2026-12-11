@@ -48,7 +48,7 @@ async function openHovering(page: Page, query = ''): Promise<void> {
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -165,6 +165,8 @@ test.describe('gimbal pictures', () => {
       await run(page, seconds, { gimbal: -1 });
       await run(page, 3, { pitch: 0.8, roll: 0.35, yaw: 0.25 });
       expect(Math.abs((await tiltDeg(page)) - degrees)).toBeLessThan(1);
+      // A step of nothing draws the picture with every shadow in its place.
+      await page.evaluate(() => window.__sim?.step(0));
       await hideOverlays(page);
 
       await expect(page).toHaveScreenshot(`${name}.png`);

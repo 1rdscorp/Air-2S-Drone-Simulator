@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROWN_STARTS_AT, Forest, type TreeRules } from './forest';
+import { CROWN_STARTS_AT, Forest, PALM_DROOP, type TreeRules } from './forest';
 import type { CoverRules } from './terrain/cover';
 import { createHeightField, type TerrainShape } from './terrain/heightField';
 
@@ -163,5 +163,26 @@ describe('a tree as something to fly into', () => {
         each.ground + each.height * CROWN_STARTS_AT,
       );
     }
+  });
+});
+
+describe('a palm as something to fly into', () => {
+  const palms = new Forest(createHeightField(LAND), { ...TREES, kind: 'palm', crownShare: 0.3 });
+  const palm = palms.treesIn(-1500, -1500, 3000)[0];
+  if (!palm) {
+    throw new Error('no palm to test with');
+  }
+
+  it('is as high as the palm at its trunk', () => {
+    expect(palms.topAt(palm.x, palm.z)).toBeCloseTo(palm.ground + palm.height, 9);
+  });
+
+  it('is a shallow dome: its fronds droop a little towards their tips, not down to the ground', () => {
+    const half = palms.topAt(palm.x + palm.radius / 2, palm.z) ?? Number.NaN;
+    const tip = palms.topAt(palm.x, palm.z + palm.radius * 0.999) ?? Number.NaN;
+
+    expect(half).toBeCloseTo(palm.ground + palm.height * (1 - PALM_DROOP / 4), 6);
+    expect(tip).toBeCloseTo(palm.ground + palm.height * (1 - PALM_DROOP), 1);
+    expect(palms.topAt(palm.x + palm.radius + 0.01, palm.z)).toBeNull();
   });
 });

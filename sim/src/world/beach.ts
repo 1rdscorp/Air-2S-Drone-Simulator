@@ -1,0 +1,272 @@
+import type { WebGLRenderer } from 'three';
+import { type BeachSite, beachSite, SEA_LEVEL_M } from './beachLand';
+import { BeachMarks } from './beachMarks';
+import { BeachMarksView } from './beachMarksView';
+import type { Hit, Vec3 } from './collision';
+import { disposeTree } from './dispose';
+import type {
+  Environment,
+  FrameState,
+  LightingProfile,
+  WorldContext,
+  WorldStats,
+} from './environment';
+import { Forest, type TreeRules } from './forest';
+import { ForestView } from './forestView';
+import { landingMark } from './landingMark';
+import type { ChunkBuilder } from './terrain/chunkBuilder';
+import type { TerrainShape } from './terrain/heightField';
+import { Terrain } from './terrain/terrain';
+import type { TerrainLook } from './terrain/terrainMaterial';
+import { createChunkBuilder } from './terrain/workerBuilder';
+import { AIRCRAFT_MARGIN_M } from './testField';
+import { Water } from './water/water';
+import type { WaterLook } from './water/waterMaterial';
+import { makeWaves, type WaveRules } from './water/waves';
+
+/** Radius of the landing mark at the start, in metres. */
+const PAD_RADIUS_M = 1.5;
+
+/**
+ * Pale sand from the sea bed up to the dunes, darker and shining where the waves have
+ * just been; scrubby green on the land behind, and bare sand again on steep dune faces.
+ */
+export const BEACH_LOOK: TerrainLook = {
+  low: 0xe6d6ab,
+  mid: 0x8fa456,
+  high: 0xa7a468,
+  steep: 0xd9c797,
+  lowBelow: 4.6,
+  lowBlend: 3.2,
+  highAbove: 60,
+  highBlend: 30,
+  steepFrom: 19,
+  steepTo: 30,
+  borderWander: 1.6,
+  grain: 0.22,
+  cover: 0x4f7a3c,
+  wet: { color: 0xb7a27a, below: 0.5, blend: 0.55 },
+};
+
+/** A hot, bright day by the sea, with haze over the horizon. */
+const LIGHTING: LightingProfile = {
+  sky: [132, 190, 234],
+  hazeStart: 450,
+  hazeEnd: 9500,
+  sunColor: 0xfff1d6,
+  sunStrength: 3,
+  skyLightColor: 0xd6e8ff,
+  groundLightColor: 0x8a7f62,
+  skyLightStrength: 1.3,
+};
+
+/** Palms, 6.5 to 11 m tall, one to every 11 m at the thickest. */
+const PALMS: TreeRules = { kind: 'palm', spacing: 11, smallest: 6.5, tallest: 11, crownShare: 0.3 };
+
+/**
+ * Warm, clear water: turquoise over the sand of the shallows, blue further out, lines of
+ * surf running in, and foam where the water is thin over the sand.
+ */
+export const BEACH_SEA_LOOK: WaterLook = {
+  shallow: 0x2cc4cb,
+  deep: 0x0f5384,
+  foam: 0xf4f7f4,
+  depthFade: 4.2,
+  clarity: 4.4,
+  foamDepth: 0.35,
+  surf: { depth: 1.9, lines: 3, period: 9 },
+};
+
+/**
+ * A gentle swell that comes in to the land: it lifts the sea by half a metre at the
+ * most, and on the flat sand that carries the edge of the water many metres up and back.
+ */
+export const BEACH_WAVES: Omit<WaveRules, 'headingDeg'> = {
+  spreadDeg: 20,
+  height: 0.5,
+  longest: 64,
+  shortest: 8,
+  count: 6,
+  ripple: 0.1,
+  rippleLongest: 2.2,
+  rippleShortest: 0.3,
+};
+
+/** The sea's depth is measured at this many spots along each side of its square. */
+const DEPTH_MAP_PX = 2048;
+
+/**
+ * Beach: a long shore of pale sand with dunes and palms behind it, a pier, a lifeguard
+ * tower and rows of umbrellas. The start is a landing pad on the dry sand, looking out
+ * to sea. Dunes, bays and palms are different for every seed.
+ */
+export class Beach implements Environment {
+  readonly id = 'beach';
+  readonly name = 'Beach';
+  readonly lighting = LIGHTING;
+  readonly spawn = { position: { x: 0, y: 0, z: 0 }, headingDeg: 0 };
+
+  private site: BeachSite | null = null;
+  private terrain: Terrain | null = null;
+  private forest: Forest | null = null;
+  private forestView: ForestView | null = null;
+  private water: Water | null = null;
+  private marks: BeachMarks | null = null;
+  private marksView: BeachMarksView | null = null;
+  private root: WorldContext['root'] | null = null;
+
+  /** @param makeBuilder how land is built; tests build it on their own thread */
+  constructor(
+    private readonly makeBuilder: (shape: TerrainShape) => ChunkBuilder = createChunkBuilder,
+  ) {}
+
+  async load(ctx: WorldContext): Promise<void> {
+    this.root = ctx.root;
+    const site = beachSite(ctx.seed);
+    this.site = site;
+    const terrain = new Terrain({
+      shape: site.shape,
+      look: BEACH_LOOK,
+      root: ctx.root,
+      builder: this.makeBuilder(site.shape),
+    });
+    this.terrain = terrain;
+
+    const ground = terrain.heightAt(0, 0);
+    this.spawn.position.y = ground;
+    this.spawn.headingDeg = site.headingDeg;
+    const pad = landingMark(0, ground, 0, PAD_RADIUS_M);
+    pad.rotation.y = (-site.headingDeg * Math.PI) / 180; // the H lines up with the aircraft
+    ctx.root.add(pad);
+    ctx.progress(0.05);
+
+    // The sea. Its depth is measured where the shore has bays; beyond, the shore is straight.
+    const waves = makeWaves(ctx.seed, { ...BEACH_WAVES, headingDeg: site.swellHeadingDeg });
+    this.water = new Water({
+      root: ctx.root,
+      level: SEA_LEVEL_M,
+      bed: (x, z) => terrain.field.sample(x, z),
+      depthArea: site.depthArea,
+      depthMapPx: DEPTH_MAP_PX,
+      waves,
+      look: BEACH_SEA_LOOK,
+      lighting: LIGHTING,
+      seed: ctx.seed,
+    });
+    ctx.progress(0.2);
+
+    this.marks = new BeachMarks(
+      {
+        pier: site.pier,
+        tower: { ...site.tower, ground: terrain.heightAt(site.tower.x, site.tower.z) },
+        umbrellas: site.umbrellas.map((umbrella) => ({
+          ...umbrella,
+          ground: terrain.heightAt(umbrella.x, umbrella.z),
+        })),
+      },
+      SEA_LEVEL_M,
+      AIRCRAFT_MARGIN_M,
+    );
+    this.marksView = new BeachMarksView(this.marks, SEA_LEVEL_M, ctx.root);
+
+    this.forest = new Forest(terrain.field, PALMS);
+    this.forestView = new ForestView({ forest: this.forest, root: ctx.root });
+
+    // Everything a pilot standing at the start can see, before the first frame.
+    const view = { x: 0, y: ground + 2, z: 0 };
+    await terrain.prepare(view, (done) => {
+      ctx.progress(0.2 + done * 0.75);
+    });
+    this.forestView.prepare(view);
+    ctx.progress(1);
+  }
+
+  update(frame: FrameState): void {
+    this.terrain?.update(frame.camera);
+    this.forestView?.update(frame.camera);
+    this.water?.update(frame.simTime, frame.camera, frame.light);
+  }
+
+  dispose(): void {
+    this.forestView?.dispose();
+    this.forestView = null;
+    this.forest = null;
+    this.water?.dispose();
+    this.water = null;
+    this.terrain?.dispose();
+    this.terrain = null;
+    this.marksView?.dispose();
+    this.marksView = null;
+    this.marks = null;
+    this.site = null;
+    if (this.root) {
+      disposeTree(this.root); // what is left: the landing mark, pier, tower and umbrellas
+      this.root = null;
+    }
+  }
+
+  /** What a camera must stay above: the land, or the sea where the land lies under it. */
+  landAt(x: number, z: number): number {
+    const { terrain, water } = this;
+    if (!terrain || !water) {
+      return 0;
+    }
+    return Math.max(terrain.heightAt(x, z), water.level + water.crest);
+  }
+
+  /**
+   * What is solid: the land (under the sea, its bed), the top of a palm, or the top of
+   * the pier, the tower or an umbrella. Nothing can be flown under, the pier included.
+   */
+  heightAt(x: number, z: number): number {
+    let top = this.terrain?.heightAt(x, z) ?? 0;
+    const palm = this.forest?.topAt(x, z) ?? null;
+    if (palm !== null) {
+      top = Math.max(top, palm);
+    }
+    const mark = this.marks?.topAt(x, z) ?? null;
+    return mark === null ? top : Math.max(top, mark);
+  }
+
+  /** The surface of the sea, waves included. Where sand stands out of it, the sand is higher. */
+  waterAt(x: number, z: number, time: number): number | null {
+    return this.water?.heightAt(x, z, time) ?? null;
+  }
+
+  probeWater(renderer: WebGLRenderer, x: number, z: number, time: number): number | null {
+    return this.water?.probe(renderer, x, z, time) ?? null;
+  }
+
+  /** TODO(step-27): rays see the land, not yet the palms, the sea or what stands on the beach. */
+  raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {
+    return this.terrain?.raycast(origin, direction, maxDistance) ?? null;
+  }
+
+  stats(): WorldStats {
+    if (!this.terrain || !this.forestView || !this.site || !this.marks) {
+      return {};
+    }
+    const land = this.terrain.stats();
+    const trees = this.forestView.stats();
+    const landing = this.marks.pierLanding();
+    const { pier, tower } = this.marks.layout;
+    return {
+      ...land,
+      ...trees,
+      waiting: land.waiting + trees.treesWaiting,
+      settled: land.settled && trees.treesWaiting === 0,
+      // Where things are, for tests that fly there.
+      pierX: pier.x,
+      pierZ: pier.z,
+      pierHeadX: landing.x,
+      pierHeadZ: landing.z,
+      pierDeck: landing.y,
+      towerX: tower.x,
+      towerZ: tower.z,
+      towerGround: tower.ground,
+      umbrellas: this.marks.layout.umbrellas.length,
+      umbrellaX: this.marks.layout.umbrellas[0]?.x ?? 0,
+      umbrellaZ: this.marks.layout.umbrellas[0]?.z ?? 0,
+    };
+  }
+}

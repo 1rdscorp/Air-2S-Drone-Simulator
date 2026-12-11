@@ -15,6 +15,8 @@ import {
   Vector3,
   Vector4,
 } from 'three';
+import type { SceneLight } from '../../sky/skyModel';
+import { defaultLight } from '../../sky/timeOfDay';
 import type { LightingProfile } from '../environment';
 import { createRandom } from '../terrain/noise';
 import { WAVE_HEIGHT_GLSL, WAVE_SLOTS, type WaveUniforms } from './waveShader';
@@ -43,6 +45,12 @@ export interface WaterLook {
    * white horses, 0.8 only a few. Left out: none.
    */
   whitecaps?: number;
+  /**
+   * Surf: lines of foam that run in to the shore over shallow water, one behind the
+   * other. They begin where the water is `depth` metres deep; `lines` of them are on
+   * their way at a time, and a new one sets out every `period` seconds. Left out: none.
+   */
+  surf?: { depth: number; lines: number; period: number };
 }
 
 /** Side of the texture that breaks up ripples and foam, in pixels. */
@@ -140,6 +148,8 @@ uniform vec4 uDrift;
 uniform vec2 uCapDrift;
 uniform float uLap;
 uniform vec2 uCaps;
+uniform vec2 uSurf;
+uniform float uSurfTurn;
 varying vec3 vWorld;
 
 void main() {
@@ -147,10 +157,13 @@ void main() {
   // A lake ends at its rim; the sea (radius 0) does not end.
   if (uBody.z > 0.0 && distance(place, uBody.xy) > uBody.z) discard;
 
-  // The depth is measured over a square; beyond it the water is simply deep.
+  // The depth is measured over a square. Beyond it the water is simply deep, or (for a
+  // coast that runs on straight) as deep as at the nearest edge of the square.
   float depth = uOpenDepth;
   vec2 mapped = (place - uDepthArea.xy) * uDepthArea.z;
-  if (uDepthArea.w > 0.5 && mapped.x > 0.0 && mapped.x < 1.0 && mapped.y > 0.0 && mapped.y < 1.0) {
+  if (uDepthArea.w > 1.5) {
+    depth = texture2D(uDepthMap, clamp(mapped, 0.0, 1.0)).r;
+  } else if (uDepthArea.w > 0.5 && mapped.x > 0.0 && mapped.x < 1.0 && mapped.y > 0.0 && mapped.y < 1.0) {
     depth = texture2D(uDepthMap, mapped).r;
   }
 
@@ -232,6 +245,25 @@ void main() {
     alpha = max(alpha, foam * 0.92);
   }
 
+  // Surf: lines of foam that follow the bed and run in to the shore, each with a sharp
+  // front and a lacy trail behind it.
+  if (uSurf.x > 0.0) {
+    float offshore = clamp(depth / uSurf.x, 0.0, 1.0);
+    // The lines are not ruled: each stretch of shore is a little ahead or behind.
+    float ragged = texture2D(uNoise, place * 0.0031).r * 1.6
+      + texture2D(uNoise, place * 0.017).g * 0.3;
+    float run = fract(offshore * uSurf.y + uSurfTurn + ragged);
+    float front = pow(1.0 - run, 3.0);
+    float lace = texture2D(uNoise, place * 0.21 + uDrift.zw).b * 0.55
+      + texture2D(uNoise, place * 0.057 - uDrift.zw).r * 0.45;
+    float surf = smoothstep(0.52, 0.72, lace * 0.55 + front * 0.62);
+    // None in deep water, most where the waves break, and the last of it dies on the sand.
+    surf *= (1.0 - smoothstep(0.75, 1.0, offshore)) * smoothstep(-0.25, 0.1, depth + lift);
+    surf = mix(surf, front * 0.5 * (1.0 - smoothstep(0.75, 1.0, offshore)), smoothstep(2.0, 8.0, footprint));
+    colour = mix(colour, uFoam * uBodyLight, surf * 0.92);
+    alpha = max(alpha, surf * 0.9);
+  }
+
   // Whitecaps: the highest crests break into streaks of foam that the wind draws out.
   if (uCaps.x > 0.0) {
     // A crest breaks where a short wave rides on top of a high swell.
@@ -265,11 +297,16 @@ export interface WaterMaterialOptions {
   /** A lake: its centre and radius. Left out for water without an end. */
   bounds?: { x: number; z: number; radius: number };
   /** Depth of the water over its bed, as a texture over a square. Left out: `openDepth` everywhere. */
-  depthMap?: { texture: Texture; x0: number; z0: number; side: number };
+  depthMap?: {
+    texture: Texture;
+    x0: number;
+    z0: number;
+    side: number;
+    /** Outside the square: `'open'` (the default) is `openDepth`, `'edge'` as at its nearest edge. */
+    beyond?: 'open' | 'edge';
+  };
   /** Depth where there is no depth map, in metres. */
   openDepth: number;
-  /** Unit vector towards the sun. */
-  sunDirection: { x: number; y: number; z: number };
   /** Width of a square of the grid divided by its distance from the viewer. */
   cellPerDistance: number;
   /** The highest the waves lift the surface, in metres; whitecaps are judged against it. */
@@ -289,6 +326,13 @@ export interface WaterUniforms extends WaveUniforms {
   /** The patches of sea where whitecaps break, as parts of a turn of the noise. */
   uCapDrift: { value: Vector2 };
   uLap: { value: number };
+  /** Where the lines of surf are on their way in, in turns: 0 to 1 while one line takes the place of the next. */
+  uSurfTurn: { value: number };
+  uSky: { value: Vector3 };
+  uZenith: { value: Vector3 };
+  uSunDirection: { value: Vector3 };
+  uSunLight: { value: Vector3 };
+  uBodyLight: { value: Vector3 };
 }
 
 /**
@@ -296,14 +340,7 @@ export interface WaterUniforms extends WaveUniforms {
  * and clearness by depth, foam at the shore, and the haze of the place.
  */
 export function createWaterMaterial(options: WaterMaterialOptions): ShaderMaterial {
-  const { look, lighting, bounds, depthMap, sunDirection } = options;
-  const [red, green, blue] = lighting.sky;
-  const sky = new Color().setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace);
-  const sun = new Color().setHex(lighting.sunColor, SRGBColorSpace);
-  const skyLight = new Color().setHex(lighting.skyLightColor, SRGBColorSpace);
-  // Light that falls on a level surface: the sun by its height, and the sky.
-  const sunShare = (lighting.sunStrength * Math.max(sunDirection.y, 0)) / Math.PI;
-  const skyShare = lighting.skyLightStrength / Math.PI;
+  const { look, lighting, bounds, depthMap } = options;
   const mirror = look.mirror;
 
   const material = new ShaderMaterial({
@@ -324,7 +361,12 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uDepthMap: { value: depthMap?.texture ?? options.noise },
       uDepthArea: {
         value: depthMap
-          ? new Vector4(depthMap.x0, depthMap.z0, 1 / depthMap.side, 1)
+          ? new Vector4(
+              depthMap.x0,
+              depthMap.z0,
+              1 / depthMap.side,
+              depthMap.beyond === 'edge' ? 2 : 1,
+            )
           : new Vector4(0, 0, 1, 0),
       },
       uOpenDepth: { value: options.openDepth },
@@ -334,9 +376,9 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uDepthFade: { value: look.depthFade },
       uClarity: { value: look.clarity },
       uFoamDepth: { value: look.foamDepth },
-      // TODO(step-17): the sky and the time of day decide these.
-      uSky: { value: new Vector3(sky.r, sky.g, sky.b) },
-      uZenith: { value: new Vector3(sky.r * 0.5, sky.g * 0.66, sky.b * 0.92) },
+      // The sky, the sun and the light on the water: `setWaterLight` fills these in.
+      uSky: { value: new Vector3() },
+      uZenith: { value: new Vector3() },
       uMirror: {
         value: mirror
           ? new Vector4(
@@ -345,23 +387,39 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
             )
           : new Vector4(0, 0, 0, 0),
       },
-      uSunDirection: { value: new Vector3(sunDirection.x, sunDirection.y, sunDirection.z) },
-      uSunLight: {
-        value: new Vector3(sun.r, sun.g, sun.b).multiplyScalar(lighting.sunStrength),
-      },
-      uBodyLight: {
-        value: new Vector3(
-          sun.r * sunShare + skyLight.r * skyShare,
-          sun.g * sunShare + skyLight.g * skyShare,
-          sun.b * sunShare + skyLight.b * skyShare,
-        ),
-      },
+      uSunDirection: { value: new Vector3(0, 1, 0) },
+      uSunLight: { value: new Vector3() },
+      uBodyLight: { value: new Vector3() },
       uNoise: { value: options.noise },
       uDrift: { value: new Vector4() },
       uCapDrift: { value: new Vector2() },
       uLap: { value: 0 },
       uCaps: { value: new Vector2(look.whitecaps ?? 0, Math.max(options.crest, 0.001)) },
+      uSurf: { value: new Vector2(look.surf?.depth ?? 0, look.surf?.lines ?? 0) },
+      uSurfTurn: { value: 0 },
     },
   });
+  // Until the place is told the time of day: a clear morning.
+  setWaterLight(material.uniforms as unknown as WaterUniforms, defaultLight(lighting));
   return material;
+}
+
+/**
+ * Gives the water the light of a moment: the sky it mirrors, the sun that glitters on it,
+ * and the light that falls on it.
+ */
+export function setWaterLight(uniforms: WaterUniforms, light: SceneLight): void {
+  const { sunDirection, sunColor, sunStrength, skyLightColor } = light;
+  uniforms.uSky.value.set(...light.horizon);
+  uniforms.uZenith.value.set(...light.zenith);
+  uniforms.uSunDirection.value.set(sunDirection.x, sunDirection.y, sunDirection.z);
+  uniforms.uSunLight.value.set(...sunColor).multiplyScalar(sunStrength);
+  // Light that falls on a level surface: the sun by its height, and the sky.
+  const sunShare = (sunStrength * Math.max(sunDirection.y, 0)) / Math.PI;
+  const skyShare = light.skyLightStrength / Math.PI;
+  uniforms.uBodyLight.value.set(
+    sunColor[0] * sunShare + skyLightColor[0] * skyShare,
+    sunColor[1] * sunShare + skyLightColor[1] * skyShare,
+    sunColor[2] * sunShare + skyLightColor[2] * skyShare,
+  );
 }

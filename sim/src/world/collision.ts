@@ -141,7 +141,7 @@ export class BoxWorld implements CollisionWorld {
  * the two faces, and the ray is inside the box between the latest entry and the earliest
  * exit. Null when it misses or starts inside.
  */
-function rayIntoBox(
+export function rayIntoBox(
   origin: Vec3,
   direction: Vec3,
   box: Box,

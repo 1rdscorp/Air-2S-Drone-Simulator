@@ -1,7 +1,13 @@
-import { Group, type InstancedMesh, Matrix4, Vector3 } from 'three';
+import { DoubleSide, Group, type InstancedMesh, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CROWN_STARTS_AT, Forest } from './forest';
-import { createFarTreeGeometry, createTreeGeometry, ForestView } from './forestView';
+import { CROWN_STARTS_AT, Forest, PALM_DROOP } from './forest';
+import {
+  createFarPalmGeometry,
+  createFarTreeGeometry,
+  createPalmGeometry,
+  createTreeGeometry,
+  ForestView,
+} from './forestView';
 import { createHeightField, type TerrainShape } from './terrain/heightField';
 
 const LAND: TerrainShape = {
@@ -198,5 +204,58 @@ describe('ForestView', () => {
     const { forest, root } = make();
 
     expect(() => new ForestView({ forest, root, tile: 95 })).toThrow(/whole number/);
+  });
+});
+
+describe('the palm shapes', () => {
+  it('stand on the ground, one unit high at the crown, with fronds one unit long that droop', () => {
+    const palm = createPalmGeometry();
+    const full = extent(palm);
+    const at = palm.getAttribute('position');
+    let tips = -Infinity;
+    for (let i = 0; i < at.count; i++) {
+      if (Math.hypot(at.getX(i), at.getZ(i)) > 0.99) {
+        tips = Math.max(tips, at.getY(i));
+      }
+    }
+
+    expect(full.low).toBeCloseTo(0, 6);
+    expect(full.high).toBeGreaterThan(1);
+    expect(full.high).toBeLessThan(1.08); // the fronds rise a little before they bend over
+    expect(full.radius).toBeCloseTo(1, 2);
+    expect(tips).toBeCloseTo(1 - PALM_DROOP, 6);
+    expect(palm.getAttribute('color').count).toBe(at.count);
+  });
+
+  it('the simple one for far away is as big, and far lighter to draw', () => {
+    const triangles = (geometry: ReturnType<typeof createPalmGeometry>): number =>
+      geometry.getAttribute('position').count / 3;
+    const full = createPalmGeometry();
+    const far = createFarPalmGeometry();
+
+    expect(extent(far).radius).toBeCloseTo(1, 2);
+    expect(extent(far).high).toBeGreaterThan(1);
+    expect(triangles(far)).toBeLessThanOrEqual(40);
+    expect(triangles(full)).toBeGreaterThan(triangles(far) * 3);
+  });
+
+  it('are what a forest of palms is drawn with, seen from above and from below', () => {
+    const forest = new Forest(createHeightField(LAND), {
+      kind: 'palm',
+      spacing: 10,
+      smallest: 7,
+      tallest: 11,
+      crownShare: 0.3,
+    });
+    const root = new Group();
+    const view = new ForestView({ forest, root, tile: 100, reach: 500, nearReach: 150 });
+    view.prepare({ x: 0, y: 30, z: 0 });
+    const tiles = root.children as InstancedMesh[];
+
+    expect(tiles.length).toBeGreaterThan(10);
+    expect(tiles.map((tile) => tile.geometry.name).sort()).toContain('palm');
+    expect(tiles.map((tile) => tile.geometry.name).sort()).toContain('far-palm');
+    expect((tiles[0]?.material as { side: number }).side).toBe(DoubleSide);
+    view.dispose();
   });
 });

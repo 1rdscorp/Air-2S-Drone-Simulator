@@ -34,14 +34,14 @@ airplane and a helicopter.
 
 Change these first if any of them is wrong — everything else depends on them.
 
-| # | Decision | Choice | Why | Alternative |
-|---|----------|--------|-----|-------------|
-| 1 | Platform | Web app: TypeScript + Three.js + Vite, in Chrome | No install. Web Bluetooth is built in. An AI coding session can build *and* test it (headless Chromium). Runs on Windows, macOS, Linux, ChromeOS. | Unity or Godot: higher graphics ceiling, but cannot be built or tested in a cloud session and needs a Bluetooth plugin. |
-| 2 | Where the simulator runs | PC / laptop (or a TV connected to it) | "Drone on the screen", strong GPU. | On the controller's own screen: weak GPU, old Android. |
-| 3 | Controller link | A small Android "RC Bridge" app on the Smart Controller sends stick data over Bluetooth LE to the browser | The controller is not a Bluetooth gamepad by itself (section 3). | See the fallback ladder in section 3. |
-| 4 | World content | Procedural (generated from a seed) | No licence problems, small download, easy to vary. | Bought or hand-made 3D assets. |
-| 5 | Flight physics | Our own flight model, no physics engine | A camera drone is driven by its flight controller; a small custom model is simple, deterministic and testable. | Rapier / cannon-es rigid bodies. |
-| 6 | Repository layout | `sim/` (web app), `rc-bridge/` (Android app), `docs/` | Two apps, one shared protocol document. | — |
+| #   | Decision                 | Choice                                                                                                    | Why                                                                                                                                               | Alternative                                                                                                             |
+| --- | ------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1   | Platform                 | Web app: TypeScript + Three.js + Vite, in Chrome                                                          | No install. Web Bluetooth is built in. An AI coding session can build _and_ test it (headless Chromium). Runs on Windows, macOS, Linux, ChromeOS. | Unity or Godot: higher graphics ceiling, but cannot be built or tested in a cloud session and needs a Bluetooth plugin. |
+| 2   | Where the simulator runs | PC / laptop (or a TV connected to it)                                                                     | "Drone on the screen", strong GPU.                                                                                                                | On the controller's own screen: weak GPU, old Android.                                                                  |
+| 3   | Controller link          | A small Android "RC Bridge" app on the Smart Controller sends stick data over Bluetooth LE to the browser | The controller is not a Bluetooth gamepad by itself (section 3).                                                                                  | See the fallback ladder in section 3.                                                                                   |
+| 4   | World content            | Procedural (generated from a seed)                                                                        | No licence problems, small download, easy to vary.                                                                                                | Bought or hand-made 3D assets.                                                                                          |
+| 5   | Flight physics           | Our own flight model, no physics engine                                                                   | A camera drone is driven by its flight controller; a small custom model is simple, deterministic and testable.                                    | Rapier / cannon-es rigid bodies.                                                                                        |
+| 6   | Repository layout        | `sim/` (web app), `rc-bridge/` (Android app), `docs/`                                                     | Two apps, one shared protocol document.                                                                                                           | —                                                                                                                       |
 
 ---
 
@@ -93,19 +93,19 @@ was tried on the hardware):
 
 1. Does the SDK deliver stick values while the drone is powered **off**? (Expected yes:
    the SDK has an "only remote controller connected" state. Not confirmed on this hardware.)
-2. Does the RM500's Bluetooth chip support BLE *peripheral* mode (advertising)? Android 7.1
+2. Does the RM500's Bluetooth chip support BLE _peripheral_ mode (advertising)? Android 7.1
    has the API, but support depends on the hardware.
 3. Are the sticks perhaps visible to Android as a normal input device? Unlikely, but if
    yes the bridge app needs no DJI SDK at all.
 
 ### Fallback ladder (first one that works wins)
 
-| Order | Link | Controller side | Simulator side | Note |
-|-------|------|-----------------|----------------|------|
-| 1 | Bluetooth LE | GATT server in the bridge app | Web Bluetooth | Preferred. |
-| 2 | Bluetooth Classic (serial) | RFCOMM server in the bridge app | Web Serial over Bluetooth (Chrome desktop) | Still Bluetooth. Chrome and Edge 117 or newer on a PC; the controller has to be paired with the PC first. |
-| 3 | Wi-Fi | WebSocket server in the bridge app | `WebSocket` to the controller's IP | Lowest risk, not Bluetooth. A page loaded over https may not open a plain connection to a device on the home network, so with this link the simulator has to be opened from `localhost` instead of the published site. |
-| 4 | USB cable | none | Web Serial + DJI's serial protocol | Community tools do this for the RC-N1; unconfirmed for the RM500. |
+| Order | Link                       | Controller side                    | Simulator side                             | Note                                                                                                                                                                                                                   |
+| ----- | -------------------------- | ---------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Bluetooth LE               | GATT server in the bridge app      | Web Bluetooth                              | Preferred.                                                                                                                                                                                                             |
+| 2     | Bluetooth Classic (serial) | RFCOMM server in the bridge app    | Web Serial over Bluetooth (Chrome desktop) | Still Bluetooth. Chrome and Edge 117 or newer on a PC; the controller has to be paired with the PC first.                                                                                                              |
+| 3     | Wi-Fi                      | WebSocket server in the bridge app | `WebSocket` to the controller's IP         | Lowest risk, not Bluetooth. A page loaded over https may not open a plain connection to a device on the home network, so with this link the simulator has to be opened from `localhost` instead of the published site. |
+| 4     | USB cable                  | none                               | Web Serial + DJI's serial protocol         | Community tools do this for the RC-N1; unconfirmed for the RM500.                                                                                                                                                      |
 
 If the sticks cannot be read at all, the simulator still works with any standard gamepad.
 
@@ -126,16 +126,16 @@ allow a simpler link. Say which model you have when running Step 04.
 
 ### Simulator modules (`sim/src/`)
 
-| Module | Job |
-|--------|-----|
-| `core/` | Game loop (fixed 120 Hz simulation step, interpolated rendering), event bus, settings, URL parameters, test hook. |
-| `input/` | Control sources (keyboard, gamepad, Bluetooth bridge, mock), stick-mode mapping, deadzone, expo. Produces one `ControlFrame` per step. |
-| `drone/` | Flight model, flight controller (modes, take-off / landing states, RTH), battery, obstacle sensing, gimbal. All Air 2S numbers live in one config file. |
-| `world/` | `Environment` interface, world manager (switching, loading, cleanup), terrain engine, water, the four environments, collision queries. |
-| `sky/` | Time of day, sun and moon, sky dome, stars, lights, shadows, fog, weather, wind. |
-| `camera/` | Gimbal (FPV) camera, chase camera, free spectator camera. |
-| `ui/` | HUD, menus, settings, connection screens. Original design; no DJI logos or artwork. |
-| `audio/` | Motor, wind, warnings, ambient sound. |
+| Module    | Job                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/`   | Game loop (fixed 120 Hz simulation step, interpolated rendering), event bus, settings, URL parameters, test hook.                                       |
+| `input/`  | Control sources (keyboard, gamepad, Bluetooth bridge, mock), stick-mode mapping, deadzone, expo. Produces one `ControlFrame` per step.                  |
+| `drone/`  | Flight model, flight controller (modes, take-off / landing states, RTH), battery, obstacle sensing, gimbal. All Air 2S numbers live in one config file. |
+| `world/`  | `Environment` interface, world manager (switching, loading, cleanup), terrain engine, water, the four environments, collision queries.                  |
+| `sky/`    | Time of day, sun and moon, sky dome, stars, lights, shadows, fog, weather, wind.                                                                        |
+| `camera/` | Gimbal (FPV) camera, chase camera, free spectator camera.                                                                                               |
+| `ui/`     | HUD, menus, settings, connection screens. Original design; no DJI logos or artwork.                                                                     |
+| `audio/`  | Motor, wind, warnings, ambient sound.                                                                                                                   |
 
 ### The contracts between modules
 
@@ -145,33 +145,35 @@ break them.
 ```ts
 // input/ — what the flight controller receives every simulation step
 interface ControlFrame {
-  t: number;                                   // ms timestamp of the sample
-  roll: number; pitch: number;                 // -1..1 after mapping, deadzone, expo
-  yaw: number; throttle: number;               // -1..1
-  gimbal: number;                              // -1..1 gimbal dial deflection
-  mode: 'C' | 'N' | 'S';                       // Cine / Normal / Sport
-  buttons: Record<ButtonId, boolean>;          // rth, pause, record, shutter, c1, c2, ...
-  connected: boolean;                          // false => failsafe behaviour
+  t: number; // ms timestamp of the sample
+  roll: number;
+  pitch: number; // -1..1 after mapping, deadzone, expo
+  yaw: number;
+  throttle: number; // -1..1
+  gimbal: number; // -1..1 gimbal dial deflection
+  mode: "C" | "N" | "S"; // Cine / Normal / Sport
+  buttons: Record<ButtonId, boolean>; // rth, pause, record, shutter, c1, c2, ...
+  connected: boolean; // false => failsafe behaviour
 }
 interface ControlSource {
-  readonly id: string;                         // 'keyboard' | 'gamepad' | 'ble-bridge' | 'mock'
-  readonly label: string;                      // name shown to the pilot
+  readonly id: string; // 'keyboard' | 'gamepad' | 'ble-bridge' | 'mock'
+  readonly label: string; // name shown to the pilot
   readonly connected: boolean;
-  readonly deadzone: number;                   // stick travel around the centre that counts as zero
-  poll(now: number): RawControls | null;       // the physical sticks, before mapping
+  readonly deadzone: number; // stick travel around the centre that counts as zero
+  poll(now: number): RawControls | null; // the physical sticks, before mapping
 }
 
 // world/ — what every environment must provide
 interface Environment {
-  readonly id: 'test' | 'hills' | 'mountains' | 'city' | 'ocean' | 'beach';
-  readonly name: string;                       // name shown to the pilot
-  load(ctx: WorldContext): Promise<void>;      // build the scenery under ctx.root
-  update(frame: FrameState): void;             // every drawn frame: simulated time, camera, aircraft
-  dispose(): void;                             // free every geometry, material, texture
-  heightAt(x: number, z: number): number;      // ground, roof or water surface
+  readonly id: "test" | "hills" | "mountains" | "city" | "ocean" | "beach";
+  readonly name: string; // name shown to the pilot
+  load(ctx: WorldContext): Promise<void>; // build the scenery under ctx.root
+  update(frame: FrameState): void; // every drawn frame: simulated time, camera, aircraft
+  dispose(): void; // free every geometry, material, texture
+  heightAt(x: number, z: number): number; // ground, roof or water surface
   raycast(origin: Vec3, dir: Vec3, maxDist: number): Hit | null;
   readonly spawn: { position: Vec3; headingDeg: number };
-  readonly lighting: LightingProfile;          // per-environment sky / fog tweaks
+  readonly lighting: LightingProfile; // per-environment sky / fog tweaks
 }
 ```
 
@@ -202,25 +204,25 @@ All of these live in `sim/src/drone/air2s.config.ts`, each with its source. They
 checked in Step 05 through web search of DJI's support page, product page and user manual;
 the pages themselves could not be opened from the build session.
 
-| Value | Cine (C) | Normal (N) | Sport (S) |
-|-------|----------|------------|-----------|
-| Max horizontal speed | 5 m/s | 15 m/s | 19 m/s |
-| Max ascent speed | not published | 6 m/s | 6 m/s |
-| Max descent speed | not published | 6 m/s | 6 m/s |
-| Max yaw rate | 60°/s | 90°/s | 250°/s |
-| Max tilt angle | not published | 25° (35° in strong wind) | 35° |
+| Value                | Cine (C)      | Normal (N)               | Sport (S) |
+| -------------------- | ------------- | ------------------------ | --------- |
+| Max horizontal speed | 5 m/s         | 15 m/s                   | 19 m/s    |
+| Max ascent speed     | not published | 6 m/s                    | 6 m/s     |
+| Max descent speed    | not published | 6 m/s                    | 6 m/s     |
+| Max yaw rate         | 60°/s         | 90°/s                    | 250°/s    |
+| Max tilt angle       | not published | 25° (35° in strong wind) | 35°       |
 
-| Value | Number |
-|-------|--------|
-| Max flight time (no wind) | 31 min |
-| Max hover time | 30 min |
-| Max wind resistance | 10.7 m/s |
-| Take-off weight | 595 g |
-| Size unfolded | 183 × 253 × 77 mm |
-| Camera field of view | 88° (22 mm equivalent, f/2.8) |
-| Gimbal tilt range | −90° to 0°, extended to +24°; up to 100°/s |
-| Obstacle sensing | forward 0.38–23.8 m, backward 0.37–23.4 m, upward 0.34–28.6 m, downward 0.1–8 m; none to the sides |
-| Battery | 3500 mAh, 11.55 V, 40.42 Wh |
+| Value                     | Number                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Max flight time (no wind) | 31 min                                                                                             |
+| Max hover time            | 30 min                                                                                             |
+| Max wind resistance       | 10.7 m/s                                                                                           |
+| Take-off weight           | 595 g                                                                                              |
+| Size unfolded             | 183 × 253 × 77 mm                                                                                  |
+| Camera field of view      | 88° (22 mm equivalent, f/2.8)                                                                      |
+| Gimbal tilt range         | −90° to 0°, extended to +24°; up to 100°/s                                                         |
+| Obstacle sensing          | forward 0.38–23.8 m, backward 0.37–23.4 m, upward 0.34–28.6 m, downward 0.1–8 m; none to the sides |
+| Battery                   | 3500 mAh, 11.55 V, 40.42 Wh                                                                        |
 
 Not published, so tuned by feel and by tests: how quickly the aircraft tilts, accelerates,
 brakes and turns in each mode, and the air drag. The drag value was chosen so that the
@@ -260,8 +262,8 @@ and add a line to the decision log (section 9) if something changed.
   - Done when: mapping, deadzone and expo are unit-tested; the monitor follows keyboard
     and gamepad.
 - [ ] **04 — Controller reality check (needs your hardware)** — the tools were built on
-  2026-11-23; **the check itself is waiting for you to run it** with the real controller,
-  following `docs/CONTROLLER_CHECK.md`. It must be done before Step 21.
+      2026-11-23; **the check itself is waiting for you to run it** with the real controller,
+      following `docs/CONTROLLER_CHECK.md`. It must be done before Step 21.
   - Part A, no code, 10 minutes: pair the controller with the PC over Bluetooth and
     look for a game controller; open a gamepad-tester page in the controller's own
     browser; connect by USB and look in Device Manager.
@@ -309,8 +311,8 @@ and add a line to the decision log (section 9) if something changed.
     angle, message toasts.
   - Done when: a Playwright test sees HUD values change with the simulation state.
 - [ ] **09a — Flight sticks** — added on 2026-11-23 at the owner's request, for a WINWING
-  Orion 2 stick with the F-16 grip. Built; **waiting for the owner to try it with the real
-  stick.**
+      Orion 2 stick with the F-16 grip. Built; **waiting for the owner to try it with the real
+      stick.**
   - Build: flight sticks, throttles and pedals as their own kind of device, also several
     at once; a setup screen that asks for each control and is answered by moving it; the
     setup saved in the browser; keyboard and stick usable together.
@@ -318,8 +320,8 @@ and add a line to the decision log (section 9) if something changed.
     the owner has flown with the real one.
 
 - [x] **09b — DJI RC-N1 by USB cable** — added on 2026-12-01 at the owner's request, who
-  has the RC-N1 that came with the aircraft. The owner flew with the real controller on
-  2026-12-02: it works.
+      has the RC-N1 that came with the aircraft. The owner flew with the real controller on
+      2026-12-02: it works.
   - Build: the simulator asks the controller for its sticks over its USB serial port
     (Web Serial, Chrome and Edge), the way open community tools do; a control source with
     both sticks and the camera dial; connect with N or the corner label; reconnect
@@ -335,16 +337,16 @@ and add a line to the decision log (section 9) if something changed.
     collision and crash handling (crash → reset at home).
   - Done when: switching environments ten times leaves GPU memory counts stable.
 - [x] **11 — Terrain engine** — shown and flown in a place of its own, "Hills". Whether a
-  flight at 19 m/s is free of stutter on a real graphics card is for the owner to see;
-  in the build session the land's own work was measured at under 5 ms per frame.
+      flight at 19 m/s is free of stutter on a real graphics card is for the owner to see;
+      in the build session the land's own work was measured at under 5 ms per frame.
   - Build: seeded procedural height field; chunks with distance-based level of detail
     and no cracks; generation in a Web Worker; material blended by height and slope;
     `heightAt`; drone-to-terrain collision.
   - Done when: `heightAt` is continuous across chunk borders (unit test); flying at
     19 m/s causes no visible stutter.
 - [x] **12 — Mountains** — the frame budget could not be measured on a real graphics
-  card in the build session; at the start the place draws about 275,000 triangles in
-  190 draw calls, well within what the plan's target machine handles.
+      card in the build session; at the start the place draws about 275,000 triangles in
+      190 draw calls, well within what the plan's target machine handles.
   - Build: high peaks and valleys, snow line, rock on steep slopes, alpine lake,
     instanced conifers below the tree line, a meadow helipad as spawn.
   - Done when: screenshots from three fixed viewpoints look right and the frame budget holds.
@@ -354,17 +356,23 @@ and add a line to the decision log (section 9) if something changed.
     touching water ends the flight with a clear message.
   - Done when: CPU and shader wave heights match at sample points (unit test).
 - [x] **14 — Ocean** — the frame budget could not be measured on a real graphics card in
-  the build session; the place draws about 315,000 triangles in 195 draw calls at the
-  start and fewer from high up, much like the Mountains. A browser test keeps it under
-  450,000 and 300.
+      the build session; the place draws about 315,000 triangles in 195 draw calls at the
+      start and fewer from high up, much like the Mountains. A browser test keeps it under
+      450,000 and 300.
   - Build: open sea with islands, a lighthouse, an anchored ship and buoys as targets,
     long swell, horizon haze.
   - Done when: screenshots and frame budget pass.
-- [ ] **15 — Beach**
+- [x] **15 — Beach** — the frame budget could not be measured on a real graphics card in
+      the build session; the place draws about 315,000 triangles in 150 draw calls at the
+      start and 365,000 in 105 from 200 m up, much like the Ocean. A browser test keeps it
+      under 450,000 and 300.
   - Build: shoreline from sea to wet sand, dry sand, dunes and vegetation; shore foam
     and wave run-up; palms, umbrellas, a pier, a lifeguard tower; turquoise shallows.
   - Done when: screenshots and frame budget pass.
-- [ ] **16 — City**
+- [x] **16 — City** — the frame budget could not be measured on a real graphics card in
+      the build session; the place draws about 350,000 triangles in 165 draw calls at the
+      start and 270,000 in 95 from 330 m up, with some 6,000 buildings in five of those
+      calls. A browser test keeps it under 450,000 and 250.
   - Build: seeded road grid, blocks and lots; building generator (downtown towers to
     low suburbs) with instancing; procedural window texture; park, river, bridge,
     landmark tower; box collisions through a spatial grid; landing on roofs works.
@@ -372,7 +380,10 @@ and add a line to the decision log (section 9) if something changed.
 
 ### Milestone 3 — Light, sky, day / night, weather
 
-- [ ] **17 — Time of day and sky**
+- [x] **17 — Time of day and sky** — the moon's place in the sky is worked out and
+      tested, but nothing of the moon is drawn yet: the moon, moonlight and stars are Step 18.
+      The frame rate with shadows could not be measured on a real graphics card in the build
+      session.
   - Build: time-of-day model (hour, date, latitude) giving sun and moon direction;
     sky dome; sun light with cascaded shadows; ambient light and fog colour taken from
     the sky; tone mapping and exposure; time slider, presets (sunrise, noon, golden
@@ -428,34 +439,34 @@ and add a line to the decision log (section 9) if something changed.
 ### Milestone 5 — Air 2S behaviour
 
 - [ ] **26 — Battery and Return-to-Home** — power model (31 min maximum, more drain
-  when climbing, fast or in wind), optional faster drain; low and critical warnings;
-  home point; smart RTH (climb, return, descend), cancel, landing on the pad.
+      when climbing, fast or in wind), optional faster drain; low and critical warnings;
+      home point; smart RTH (climb, return, descend), cancel, landing on the pad.
 - [ ] **27 — Obstacle sensing** — four sensing directions using `raycast`; brake,
-  bypass or off; disabled in Sport mode as on the real aircraft; HUD distance bars and beeps.
+      bypass or off; disabled in Sport mode as on the real aircraft; HUD distance bars and beeps.
 - [ ] **28 — Camera features** — photo capture, video recording to a file, exposure
-  compensation, digital zoom, grid lines, clean view without HUD.
+      compensation, digital zoom, grid lines, clean view without HUD.
 - [ ] **29 — Flight limits and signal** — height and distance limits; signal strength
-  from distance and line of sight; weak-signal warnings; failsafe RTH.
+      from distance and line of sight; weak-signal warnings; failsafe RTH.
 - [ ] **30 — Audio** — synthesised motor sound by thrust and distance, wind noise,
-  warning tones and spoken-style prompts, ambient sound per environment.
+      warning tones and spoken-style prompts, ambient sound per environment.
   - First part done on 2026-11-23, brought forward at the owner's request: motor sound by
     thrust and distance, air rushing past by speed, tones for flight events and warnings,
     sound on / off and loudness.
   - Still open: spoken-style prompts; sound of the surroundings (needs the environments,
     Steps 12 to 16); wind (Step 19); battery warnings (Step 26); obstacle beeps (Step 27).
 - [ ] **31 — Intelligent modes (optional)** — QuickShots-style automatic moves (pull
-  away, rocket, circle, helix), point-of-interest orbit, cruise control.
+      away, rocket, circle, helix), point-of-interest orbit, cruise control.
 
 ### Milestone 6 — Training and polish
 
 - [ ] **32 — Training missions** — mission framework (goals, triggers, timer, score)
-  and six missions, from "take off, hover, land" to "night landing in the city".
+      and six missions, from "take off, hover, land" to "night landing in the city".
 - [ ] **33 — Minimap, flight log, replay** — top-down map with home and heading;
-  recorded flights replayed with the free camera; export.
+      recorded flights replayed with the free camera; export.
 - [ ] **34 — Settings, onboarding, offline app** — full settings screen, first-run
-  tutorial, installable offline web app, loading screens.
+      tutorial, installable offline web app, loading screens.
 - [ ] **35 — Performance pass and release 1.0** — profiling per environment, lazy
-  loading per environment, user guide, version 1.0.
+      loading per environment, user guide, version 1.0.
 
 ### Milestone 7 — More aircraft (after release 1.0)
 
@@ -516,14 +527,14 @@ the gimbal, Return-to-Home, obstacle sensing — stays with the Air 2S.
 
 ## 8. Risks
 
-| Risk | Effect | Answer |
-|------|--------|--------|
-| Sticks cannot be read on the controller without a drone | No DJI controller input | Step 04 finds out early; fallback ladder; gamepad always works. |
-| RM500 cannot advertise over BLE | No Web Bluetooth link | Bluetooth Classic serial, then Wi-Fi. |
-| DJI Mobile SDK v4 is old and in maintenance | Build problems with new Android tools | Pin tool versions; keep the bridge app tiny. |
-| Browser 3D performance in the city at night | Low frame rate | Instancing, level of detail, quality presets, dynamic resolution (Steps 16, 18, 20). |
-| Scope creep | The project never finishes | One step per session; optional steps are marked. |
-| Trademarks | Problems if published | Original models and UI; "not affiliated with DJI" notice. |
+| Risk                                                    | Effect                                | Answer                                                                               |
+| ------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
+| Sticks cannot be read on the controller without a drone | No DJI controller input               | Step 04 finds out early; fallback ladder; gamepad always works.                      |
+| RM500 cannot advertise over BLE                         | No Web Bluetooth link                 | Bluetooth Classic serial, then Wi-Fi.                                                |
+| DJI Mobile SDK v4 is old and in maintenance             | Build problems with new Android tools | Pin tool versions; keep the bridge app tiny.                                         |
+| Browser 3D performance in the city at night             | Low frame rate                        | Instancing, level of detail, quality presets, dynamic resolution (Steps 16, 18, 20). |
+| Scope creep                                             | The project never finishes            | One step per session; optional steps are marked.                                     |
+| Trademarks                                              | Problems if published                 | Original models and UI; "not affiliated with DJI" notice.                            |
 
 ---
 
@@ -682,6 +693,41 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-06 — step 14 — `__sim.reset` takes `x` and `z` besides `height`: a hover over any spot, that high above the land or the water there. — Browser tests are slow without a graphics card; flying to the ship or the lighthouse first would cost minutes on GitHub's machines.
 - 2026-12-06 — step 14 — Not done: the scenery mirrored in the sea, a wake or foam round the ship and the buoys, the anchor chain as a real chain, birds, sounds of the sea (the plan gives surroundings' sounds to the environments, but none was built here), and rays for obstacle sensing that see the ship or the lighthouse (Step 27). — Kept to what the step names.
 - 2026-12-06 — step 14 (fix) — The patches of sea where whitecaps break have their own drift (`uCapDrift`, speeds `capsX` / `capsZ` in `DRIFT`), wrapped by itself. Before, the shader took 0.3 of the foam's wrapped drift, so the patches jumped by 0.3 of the pattern whenever the foam's drift wrapped (about every 59 s and every 83 s). — The other way, a whole factor and a slower foam drift, would have slowed the foam and the streaks too; this way nothing looks different until the first wrap, and the reference pictures stay. A unit test reads the shader and fails on any part of a drift.
+- 2026-12-06 — step 15 — The beach faces south for every seed, and near the start its waterline is dead straight; the bays begin 130 m along and end 1.4 km along, after which the shore is straight for good. — Pier, tower and umbrellas then always stand on the same sand, and a straight shore that runs east–west can be carried on for ever by repeating the edge of the sea's depth map (next line). What differs by seed: the bays, the dunes, the palms, where pier and tower stand, and which umbrellas are taken.
+- 2026-12-06 — step 15 — The land of a shore is a new, optional `coast` in the terrain shape: a cut across the shoreline (distance inland → height, and how much of the landscape's hills stays) laid along a line that swings in and out. — Noise alone gives hills, not a beach: a shore needs a known slope where the water meets it, smooth sand where things stand, and dunes only behind.
+- 2026-12-06 — step 15 — The sea's depth is measured over a 3 km square at 1.5 m a pixel, and beyond the square it is taken from the square's nearest edge. — Twice as fine as the Ocean's, because here the pilot looks at the water's edge from close by; and a beach has no end, so no square could hold it. Measuring takes about half a second; blocks of land well above the sea are now skipped like blocks of deep water.
+- 2026-12-06 — step 15 — The wave run-up is the swell itself: six waves that lift the sea by half a metre at the most, meeting sand that rises one metre in twenty, so the edge of the water travels several metres up and back. Nothing was added to the wave sum. — What the aircraft meets stays exactly what is drawn (checked on the graphics card at the waterline too), and it already looks like a wash. Real waves turn towards a shore, steepen and break; these do not.
+- 2026-12-06 — step 15 — The surf is foam only: lines that follow the depth of the bed from 1.9 m in to the shore, three on their way at a time, a new one every 9 s, with ragged fronts and lacy trails. They do not move the surface. The sand is darker and shinier below half a metre, as far up as the swell reaches.
+- 2026-12-06 — step 15 — Pier, tower, umbrellas and loungers are built in code from simple shapes, every size one number used by both the picture and the collisions (`beachMarks.ts`), as with the ship. The pier is 150 m long with a landing mark on its head; like everything in this world it cannot be flown under. An umbrella is solid as its canopy, which covers its two loungers.
+- 2026-12-06 — step 15 — Palms are the existing forest with a second kind of tree: a bowed trunk and nine drooping fronds close by, five flat ones far off, solid as a shallow dome. They stand upright; a leaning palm would not be where its solid shape is.
+- 2026-12-06 — step 15 — Not done: people, boats, beach huts, a road behind the dunes; waves that break; footprints and a splash; lamps on the pier that light up (Step 18); sounds of the surf (the plan gives surroundings their sounds with the places, but none has any yet).
+- 2026-12-06 — step 16 — The town is worked out from the seed as plain numbers before anything is drawn (`cityPlan.ts`): road lines, blocks, plots, every building, tree and paving stone. Drawing and collisions both read that one plan. — The same pattern as ship, pier and tower: one set of numbers, so what is seen is what is solid, and the plan can be tested without a browser.
+- 2026-12-06 — step 16 — The town stands on dead level ground in a broad valley, 5 m above a straight river, with hills and woods beyond. The start is a landing pad in the middle of a park, facing north up an avenue to the centre; the river is behind the pilot. — Level ground lets streets, pavements and buildings sit exactly on the land; the park gives a clear place to take off with the skyline in view.
+- 2026-12-06 — step 16 — Streets are a grid with blocks of 72 to 116 m; every third street is an avenue of 20 m with a double yellow line, the others are 12 m. How built-up a block is falls off from a centre north of the park (and a smaller one over the river): glass towers up to 200 m, then office blocks and flats, then houses with pitched roofs and gardens. About 1,400 larger buildings and 4,700 houses. — Enough variety to look like a town from above and from the street, and towers the pilot must fly round.
+- 2026-12-06 — step 16 — Every building is a stretched copy of one box, drawn with all others of its kind of wall in one call; house roofs and trees likewise. Windows come from a small picture made from numbers and repeated by the shader, which counts bays and storeys from each box's size. Three kinds of wall: all glass, single windows, bands of windows. — That is how six thousand buildings stay within a few dozen draw calls.
+- 2026-12-06 — step 16 — Collisions use a grid of 32 m squares that lists what stands in each (`solidGrid.ts`): boxes with a level or a pitched roof, and round things (the landmark's parts, tree crowns as domes). The height below the aircraft looks at one square, about twenty things at the most. — Asking six thousand boxes one by one, 120 times a second, would be far too slow.
+- 2026-12-06 — step 16 — Every level roof can be landed on; the highest one with room has a landing mark. The landmark is a slim tower of 262 m with a pod at 168 m whose roof has a landing mark too. Towers stop at 200 m so that the landmark is the tallest thing in town for every seed.
+- 2026-12-06 — step 16 — Two road bridges cross the river. They are solid down to the water: nothing can be flown under them. — The flight knows the world as one height per spot; flying under things needs more than that and is not in the plan before obstacle sensing (Step 27).
+- 2026-12-06 — step 16 — The river is the existing water with small waves and no foam; coming down into it ends the flight, as in the other places.
+- 2026-12-06 — step 16 — Streets, crossings and paving are flat paint 4 mm above the land, cut into pieces of 200 m at the most, each layer pulled a little further towards the viewer. — The rule found on the test field: paint on huge triangles flickers, and thin slabs show hairlines.
+- 2026-12-06 — step 16 — The browser tests in CI now run in three parts side by side instead of two. — One of the two halves already took 23 of its 30 minutes; the city adds six slow tests.
+- 2026-12-06 — step 16 — Not done: cars and people, street lamps and traffic lights, shop fronts, roofs with more than a machinery box and a mast; windows and lanterns that light up (Step 18); shadows of buildings (Step 17); obstacle sensing that sees the landmark, trees and roof pitches (Step 27); flying under bridges; sounds of the town. The frame rate was not measured on a real graphics card.
+- 2026-12-06 — step 17 — The time of day is local sun time: the sun is highest and due south at 12:00, with no time zones, no summer time and no longitude. Date and latitude can be given in the address (`date`, `lat`); the panel sets the hour only. — The pilot wants "morning" or "sunset", not a time zone; and a simple clock makes the unit tests simple (east, south at noon, west).
+- 2026-12-06 — step 17 — Without anything asked for it is 10:00 on 21 June at 45° north, and the time stands still. — That puts the sun 57° up in the south-east, almost where the fixed sun of the earlier steps stood, so the places look as they were tuned; and a clock that stands still keeps every flight and every test picture repeatable.
+- 2026-12-06 — step 17 — The clock moves only with simulated time, at a speed of its own (stopped, real time, 1 min, 10 min or 1 hour a second), separate from the simulation speed. — Pictures and tests stay repeatable, and a pause really stops everything.
+- 2026-12-06 — step 17 — Five of the six moments are named after the sun's height (sunrise +1.5°, golden hour +9°, sunset +1°, blue hour −5°), so their hour moves with date and latitude; noon is 12:00 and night 00:00. — "Sunset" must be a sunset in December as well.
+- 2026-12-06 — step 17 — A place's `LightingProfile` now means its clear day with the sun well up. Above 20° the light is exactly that; below, curves by the sun's height take over (`sky/skyModel.ts`): weaker and redder sunlight, the sky through sunset and dusk into night. — Six places were tuned by eye for the day; that work is kept, and one model gives all of them their evening.
+- 2026-12-06 — step 17 — The sky is a dome drawn round the camera before everything else, and its colour at the horizon is the colour of the haze. It is made brighter or darker with the rest of the picture (tone mapping). — Far land has to melt into the sky; with the flat background colour of before, sky and haze did not match once exposure changed.
+- 2026-12-06 — step 17 — Shadows over the whole view come from four shadow maps of 2048 pixels for areas of 16 m, 180 m, 1.3 km and 7.2 km: the first follows the aircraft's own shadow, the others what the camera looks at. Each is a directional light to the renderer; a small replacement in the renderer's shader text makes them one sun (light counted once, shadow from the sharpest map that holds the spot). — The library's own cascaded sun has two maps fitted to the view, too coarse for the aircraft's own shadow; one change in the shared shader text needs no work in any material. The price: no other directional light may be added (moonlight in Step 18 has to use the same lights), and the code throws if an update of Three.js changes that text.
+- 2026-12-06 — step 17 — The two widest shadow maps are drawn again only when the view has moved 12 % of their half width or the sun has moved (and after 90 and 360 pictures in any case), never both for the same picture; into the widest only land, buildings and towers are drawn, not trees. — Measured: drawn on a fixed beat they took a picture in the city from 680,000 triangles to 1.4 million several times a second, which stutters on a weak graphics card. An ordinary picture by day now draws the view and the two small maps: 400,000 to 680,000 triangles, against 310,000 to 400,000 without shadows.
+- 2026-12-06 — step 17 — The sunlight never comes in flatter than 0.7° and is gone 0.8° below the horizon. — Flatter light makes shadows without end, which no shadow map holds.
+- 2026-12-06 — step 17 — The darker it gets, the brighter the picture is made (exposure 1 by day up to 1.6 at night), and the light from the sky falls off far less than the real thing. — A fixed stand-in for a camera that opens up; automatic exposure is Step 18. Without it dusk and night were black.
+- 2026-12-06 — step 17 — The water takes its sky, its sun and the light on it from the light of the moment, handed to every place with each frame (`FrameState.light`). — The water does its own lighting in its own shader; without this it stayed at noon.
+- 2026-12-06 — step 17 — The time of day panel (L) sits along the bottom and the view behind it keeps being drawn while the simulation waits. — The pilot has to see what the slider does.
+- 2026-12-06 — step 17 — Not done: the moon, moonlight and stars (the moon's place is worked out and tested, nothing is drawn; Step 18); lights at night (Step 18); automatic exposure (Step 18); shadows on water (the water has its own shader); clouds and weather (Step 19); shadow maps chosen by quality setting (Step 20); soft blending where one shadow map hands over to the next. The frame rate with shadows was not measured on a real graphics card.
+- 2026-12-06 — step 17 — Browser tests now have 60 s by default instead of 30 s, and the keyboard tests of the stick monitor 120 s. — With shadows the software renderer draws fewer pictures a second; two keyboard tests that run in real time took 8 s on a developer's machine and ran out of their 30 s on GitHub's, which are about four times slower.
+- 2026-12-06 — step 17 — A step of the test hook draws only the shadow maps that need it, and the near maps rest while the flight stands still; `step(0)` still draws all four. — A paused page drew two shadow maps for every picture for nothing, and every step of a test drew all four. Measured afterwards: this is less to draw (test field, paused: 2,750 triangles instead of 4,466), but without a graphics card it is not faster; there the cost of shadows is the lookup for every pixel, about 40 % of a picture's time by day.
+- 2026-12-06 — step 17 — The browser tests in CI run in six parts instead of three, one test at a time on each machine, and tests of the heavy places have 360 s instead of 240 s. — By day a picture now takes about 40 % longer without a graphics card. GitHub's report showed the heavy tests at 200 to 250 s against 35 to 40 s here, right at their limit, and tests that run in real time starved next to them.
 
 ---
 

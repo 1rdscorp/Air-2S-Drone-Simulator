@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 // The hills: land made by the terrain engine. Without a graphics card it is drawn slowly,
 // so these tests step the simulation themselves and are given plenty of time.
-test.describe.configure({ timeout: 150_000 });
+test.describe.configure({ timeout: 240_000 });
 
 /** Opens the hills and waits until the land round the start is all there and drawn. */
 async function openHills(page: Page, query = ''): Promise<void> {
@@ -49,7 +49,7 @@ const fly = (page: Page, seconds: number, controls: Controls = {}) =>
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 

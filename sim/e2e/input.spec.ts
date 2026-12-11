@@ -69,6 +69,10 @@ const setPad = (page: Page, change: { connected?: boolean; axes?: number[]; pres
     }
   }, change);
 
+// These tests run in real time and wait, key by key, for pictures to be drawn. Without a
+// graphics card that is slow, so they get a long time limit.
+test.describe.configure({ timeout: 120_000 });
+
 test.describe('stick monitor', () => {
   test('is shown by default, hidden with ?sticks=0, and toggled with the I key', async ({
     page,

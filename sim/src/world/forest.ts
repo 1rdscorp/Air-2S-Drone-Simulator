@@ -19,6 +19,11 @@ export interface TreeRules {
   tallest: number;
   /** Widest part of the crown, as a share of the tree's height. */
   crownShare: number;
+  /**
+   * What kind of tree. A conifer (the default) is a cone from its tip down to the ground;
+   * a palm is a bare trunk with a crown of fronds on top that droop towards their tips.
+   */
+  kind?: 'conifer' | 'palm';
 }
 
 export interface Tree {
@@ -35,6 +40,8 @@ export interface Tree {
 
 /** Where the crown begins, as a share of the tree's height from the ground. */
 export const CROWN_STARTS_AT = 0.15;
+/** How far the tips of a palm's fronds hang below its top, as a share of its height. */
+export const PALM_DROOP = 0.2;
 
 /** A whole number that is thoroughly different for every cell and seed. */
 function hash(ix: number, iz: number, seed: number): number {
@@ -106,8 +113,9 @@ export class Forest {
   }
 
   /**
-   * The height of the top of the tree over a spot, or null where the sky is open. A tree
-   * is a cone: its tip at the trunk, falling away to the edge of the crown.
+   * The height of the top of the tree over a spot, or null where the sky is open. A
+   * conifer is a cone: its tip at the trunk, falling away to the edge of the crown. A
+   * palm is a shallow dome of fronds: highest at the trunk, drooping towards the tips.
    */
   topAt(x: number, z: number): number | null {
     const { spacing } = this.rules;
@@ -122,8 +130,12 @@ export class Forest {
         }
         const distance = Math.hypot(x - tree.x, z - tree.z);
         if (distance < tree.radius) {
-          const crown = tree.height * (1 - CROWN_STARTS_AT);
-          const height = tree.ground + tree.height - crown * (distance / tree.radius);
+          const share = distance / tree.radius;
+          const fall =
+            this.rules.kind === 'palm'
+              ? tree.height * PALM_DROOP * share * share
+              : tree.height * (1 - CROWN_STARTS_AT) * share;
+          const height = tree.ground + tree.height - fall;
           top = top === null ? height : Math.max(top, height);
         }
       }

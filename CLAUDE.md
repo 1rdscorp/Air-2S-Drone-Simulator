@@ -21,14 +21,16 @@ in its decision log (section 9).
     finer towards the viewer and are built in background workers.
   - `sim/src/world/water/` — the water: waves as plain numbers, and the surface that
     draws them.
+  - `sim/src/sky/` — the time of day: where the sun stands, the light of a moment as
+    plain numbers, and the sky that is drawn.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
   test tool, not the start of the bridge app.
 - `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
 - `docs/` — plan, prompts, protocol, setup guides.
-- `.github/workflows/` — `ci.yml` (every push; the browser tests run in two halves side by
-  side, because drawing in software is slow), `rc-probe.yml` (pushes that touch
+- `.github/workflows/` — `ci.yml` (every push; the browser tests run in six parts side by
+  side, one test at a time in each, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
   The published site is https://1rdscorp.github.io/Air-2S-Drone-Simulator/ and shows what
   is merged into `main`. `deploy.yml` runs on the push and again after GitHub's own
@@ -39,25 +41,25 @@ in its decision log (section 9).
 
 Run all of these inside `sim/` (Node 22, `npm ci` first).
 
-| Command | What it does |
-|---------|--------------|
-| `npm run dev` | Dev server with live reload at http://localhost:5173 |
-| `npm run lint` | ESLint and Prettier check (`npm run format` fixes formatting) |
-| `npm run typecheck` | TypeScript, no output files |
-| `npm test` | Unit tests (Vitest); `npm run test:watch` while working |
-| `npm run e2e` | Builds, then runs the Playwright smoke test against the production build |
-| `npm run build` | Production build into `sim/dist/` |
-| `npm run check` | Lint, type-check, unit tests, build and smoke test in one go |
+| Command             | What it does                                                             |
+| ------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`       | Dev server with live reload at http://localhost:5173                     |
+| `npm run lint`      | ESLint and Prettier check (`npm run format` fixes formatting)            |
+| `npm run typecheck` | TypeScript, no output files                                              |
+| `npm test`          | Unit tests (Vitest); `npm run test:watch` while working                  |
+| `npm run e2e`       | Builds, then runs the Playwright smoke test against the production build |
+| `npm run build`     | Production build into `sim/dist/`                                        |
+| `npm run check`     | Lint, type-check, unit tests, build and smoke test in one go             |
 
 The Android app in `rc-probe/` has its own commands. Run them inside `rc-probe/`; they
 need a JDK (17 or newer) and the Android SDK (`ANDROID_HOME`, platform 35).
 
-| Command | What it does |
-|---------|--------------|
-| `./gradlew testPlainDebugUnitTest` | Unit tests, and a start of the app's screen on a simulated Android 7.1 |
-| `./gradlew lintPlainDebug lintDjiDebug` | Android lint for both builds |
-| `./gradlew assemblePlainDebug` | The small app, `app/build/outputs/apk/plain/debug/` |
-| `./gradlew assembleDjiDebug` | The app with the DJI SDK; the key comes from `DJI_APP_KEY` or `rc-probe/dji.properties` |
+| Command                                 | What it does                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `./gradlew testPlainDebugUnitTest`      | Unit tests, and a start of the app's screen on a simulated Android 7.1                  |
+| `./gradlew lintPlainDebug lintDjiDebug` | Android lint for both builds                                                            |
+| `./gradlew assemblePlainDebug`          | The small app, `app/build/outputs/apk/plain/debug/`                                     |
+| `./gradlew assembleDjiDebug`            | The app with the DJI SDK; the key comes from `DJI_APP_KEY` or `rc-probe/dji.properties` |
 
 Notes for headless and cloud sessions:
 
@@ -79,11 +81,13 @@ Notes for headless and cloud sessions:
   `?stickmode=1|2|3`, `?expo=0..1`, `?sticks=0` (hide the stick monitor),
   `?camera=chase|fpv|free`, `?gimbalup=1` (camera may tilt up to +24°), `?sound=0`
   (start muted), `?volume=0..1`, `?env=test|hills|mountains|ocean|beach|city` (the place to
-  start in; one that is not built yet gives the test field and a note), `?seed=` (a whole
-  number; generated land is different for every seed), plus `time` and `quality`, which
-  are read now and used from Steps 17 and 20.
+  start in), `?seed=` (a whole
+  number; generated land is different for every seed), `?time=0..24` (the hour),
+  `?date=12-21` (month-day), `?lat=-60..60`, `?timespeed=` (seconds of the day for every
+  second of flight; 0 stands still), plus `quality`, which is read now and used from
+  Step 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, N DJI controller by cable, P pause, `.` one step while paused,
+  setup, E list of places, L time of day, N DJI controller by cable, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
@@ -93,7 +97,10 @@ Notes for headless and cloud sessions:
   geometries and textures, and `stats`: what the place reports about itself, such as
   `settled` and `tiles` for generated land), `getWater(points)` (the height of the water at
   some spots, as the simulation works it out and as the graphics card draws it),
-  `setEnvironment(id)` (loads a place; resolves when it is ready), `params`.
+  `setEnvironment(id)` (loads a place; resolves when it is ready), `getSky()` (hour,
+  clock, date, where the sun stands, strength of the light, exposure), `setTime(hour or
+'sunrise' | 'noon' | 'golden' | 'sunset' | 'blue' | 'night')` (draws a frame),
+  `setTimeSpeed(n)`, `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
   with `?paused=1`, call `__sim.reset({ height: 20 })` to start in a hover, then
   `__sim.setControls({ pitch: 1, mode: 'S', buttons: { takeoffLand: true } })`,
@@ -109,9 +116,11 @@ Notes for headless and cloud sessions:
   west) are kept clear for 6 m to either side, so straight test flights hit nothing.
 - A test that flies low, comes down fast or cuts the motors now meets the crash rules:
   see "World" below.
-- Some browser tests run in real time (the flight stick setup). Everything more to draw
-  makes them slower in the software renderer, so they have a longer time limit; give a
-  new real-time test one too rather than a tight one.
+- Some browser tests run in real time (the flight stick setup, the keyboard tests of the
+  stick monitor). Everything more to draw makes them slower in the software renderer, and
+  GitHub's test machines are about four times slower than a cloud session. So every
+  browser test has 60 s (`playwright.config.ts`) and these have more; give a new
+  real-time test a long limit too rather than a tight one.
 - Flight keys and gamepad buttons are defined in `sim/src/input/keyboardSource.ts` and
   `gamepadSource.ts`. Keep the Controls tables in `README.md` in step with them, and keep
   new flight keys clear of the debug keys above.
@@ -119,7 +128,7 @@ Notes for headless and cloud sessions:
   page loads; see `sim/e2e/input.spec.ts`. A flight stick is faked the same way, with
   `mapping: ''` instead of `'standard'`; see `sim/e2e/joystick.spec.ts`.
 - For a repeatable screenshot or test: open with `?paused=1`, call `__sim.step(n)`, then
-  read `__sim.getState()` or take the picture.
+  read `__sim.getState()`, or call `__sim.step(0)` and take the picture.
 
 ## Flight sticks
 
@@ -172,9 +181,9 @@ Notes for headless and cloud sessions:
   how the place is lit (`lighting`), and answers `heightAt(x, z)` and `raycast`. It frees
   every geometry, material and texture in `dispose()`; `disposeTree` does that for a
   whole tree of objects. Nothing of a place is added to the scene outside its root.
-- `catalogue.ts` lists the places. One with `create: null` is not built yet: it is shown
-  in the list, cannot be chosen, and `?env=` falls back to the test field. To add a
-  place, write its file and give its catalogue entry a `create`.
+- `catalogue.ts` lists the places; all six are built. One with `create: null` would be
+  "not built yet": shown in the list, not to be chosen, and `?env=` would give the test
+  field and a note. To add a place, write its file and give its catalogue entry a `create`.
 - `WorldManager` loads one place at a time: it frees the old one first, shows the loading
   screen, and tells `main.ts` when the new one is ready. `main.ts` then lights the scene
   (`applyLighting`) and starts a new flight there (`Simulation.setWorld`). The simulation
@@ -205,9 +214,9 @@ Notes for headless and cloud sessions:
   next to them and show as hairlines. Do not lay paint on one huge triangle: across a
   triangle kilometres long the depth is worked out too coarsely and the paint flickers or
   vanishes. The test field's ground is cut into 200 m squares for that reason.
-- Obstacles cast no shadows yet: the sun's shadow area is a few metres wide and follows
-  the aircraft, so they would cast a cut-off piece that travels with it. Step 17 brings
-  shadows for the whole view.
+- What stands casts a shadow (`castShadow`) and everything takes them (`receiveShadow`):
+  obstacles, buildings, trees, the land itself. Flat paint only takes them. See "Sky and
+  time of day".
 - The cameras are told the ground of the loaded place (`CameraRig.setGround`) and stay
   above it; on a slope the ground behind the aircraft can be higher than the aircraft.
 
@@ -246,10 +255,11 @@ Notes for headless and cloud sessions:
 - Without a graphics card the hills are drawn at two or three pictures a second. Browser
   tests there step the simulation themselves, in long steps, and have long time limits.
 - Not there yet: smooth blending between levels of detail (a tile changes shape slightly
-  when it is replaced), land casting shadows (Step 17), and a choice of detail by quality
-  setting (Step 20, `DEFAULT_DETAIL`).
+  when it is replaced), and a choice of detail by quality setting (Step 20,
+  `DEFAULT_DETAIL`).
 - A shape can also have broad valley floors (`valley`), detail that keeps to the high
-  ground (`ridgeDetail`), raised domes of land (`mounds`, the islands of the Ocean),
+  ground (`ridgeDetail`), a coast (`coast`, the shore of the Beach), raised domes of land
+  (`mounds`, the islands of the Ocean),
   hollows for lakes (`basins`) and a cover rule (`cover`). All are optional; land without
   them is exactly as it was.
 - Ground cover (`terrain/cover.ts`) says where something grows: below a line, off steep
@@ -297,8 +307,83 @@ Notes for headless and cloud sessions:
   `buoyX` / `buoyZ` (the first buoy) for tests.
 - The sea is `Water` without `bounds`, with `depthArea` and `bed`: its depth map covers
   the 6 km square that holds every island. An island outside that square would have no
-  shallows and no foam. Waves do not change near a shore (`TODO(step-15)`).
+  shallows and no foam. Waves do not change near a shore; see "Beach" for what a
+  shore gets instead.
 - The lighthouse's lamp and beam and the buoys' lights are Step 18.
+
+## Beach
+
+- `beachLand.ts` is the place as plain numbers. The sea lies to the south for every
+  seed; the start is at 0, 0 on the dry sand, 42 m from the still waterline, facing it.
+  The land is a `Coast` (see below) with the cut `SHORE_PROFILE`: sea bed, wet and dry
+  sand, the foot of the dunes at 62 m inland (where the pier begins), dunes, the land
+  behind. It also places the pier (east, the pilot's left), the lifeguard tower (west)
+  and the umbrellas. Its tests go through several seeds.
+- A `Coast` (`TerrainShape.coast`, in `heightField.ts`) gives the land its height from a
+  cut across a shoreline (`profile`: distance inland, height, and `relief`, how much of
+  the landscape's hills stays there). The waterline swings in and out in bays, except
+  within `straightWithin` of its spot and beyond `straightBeyond`, where it is dead
+  straight. Keep `relief` at 0 where things stand and where the water's edge is.
+- `beachMarks.ts` is the pier, the tower and the umbrellas as plain numbers (`PIER`,
+  `TOWER`, `UMBRELLA`) and what is solid over a spot (`topAt`); `beachMarksView.ts` draws
+  them from the same numbers, the umbrellas and their loungers as three instanced
+  objects. Change a size in `beachMarks.ts` only; `beach.test.ts` compares drawn and
+  solid. Pier and tower are measured in their own frame: `x` ahead, `z` to the right.
+- `beach.ts` is the place. `stats` gives `pierX` / `pierZ`, `pierHeadX` / `pierHeadZ` /
+  `pierDeck` (the landing mark on the pier's head), `towerX` / `Z` / `Ground`,
+  `umbrellas` and `umbrellaX` / `Z` (the first one) for tests.
+- The sea's depth is measured over a 3 km square at 1.5 m a pixel (`depthMapPx`), with
+  `depthArea.beyond: 'edge'`: outside the square the depth is that of its nearest edge.
+  That is only right because the shore is dead straight and runs east–west out there.
+  A coast that turned, or bays beyond the square, would need another answer.
+- The wave run-up is nothing new: it is the swell itself meeting sand that rises one
+  metre in twenty, so the edge of the water moves metres up and back, and it is the
+  same for the aircraft and the picture. The lines of surf (`WaterLook.surf`) are foam
+  only: they follow the depth of the bed towards the shore and do not move the surface.
+  The wet sand is the land's look (`TerrainLook.wet`): darker and shinier below a height.
+- Palms are the `Forest` with `kind: 'palm'`: a bare trunk and a shallow dome of fronds,
+  solid as that dome (`PALM_DROOP`). They grow by the cover rule like any wood.
+
+## City
+
+- `cityPlan.ts` is the town as plain numbers, made from the seed in a few milliseconds:
+  road lines (every third an avenue), the blocks between them and what each is (`core`,
+  `mid`, `low`, `houses`, `park`, `plaza`), the plots, every building as a box
+  (`boxes`) or a house with a pitched roof (`gables`), the trees of the park, the
+  gardens and the river banks, the paving, the two bridges, the landmark's spot and the
+  highest roof with room for a landing mark (`roofPad`). It also gives the land's
+  `TerrainShape`. Its tests go through several seeds.
+- The start is at 0, 0 in the middle of the park, facing north up an avenue to the
+  centre. The river runs east–west south of the park; bridges run north–south. The town
+  stands on dead level ground (`GROUND_M`, 5 m above the river): the land is a `Coast`
+  used as a cut across a valley, with `relief` 0 under the town and hills beyond.
+- `cityMarks.ts` is the landmark tower and a bridge as plain numbers (`LANDMARK`,
+  `BRIDGE`) and what of them is solid; change a size there only.
+- `solidGrid.ts` is the spatial grid for collisions: boxes (level, or with a gable) and
+  rounds (discs, or domes for tree crowns) sorted into 32 m squares, so `topAt` looks at
+  a handful of things, not at six thousand. It is made wider by the aircraft's margin.
+  Its `raycast` sees the boxes only (`TODO(step-27)`).
+- `city.ts` is the place: terrain, river (`Water` with `depthArea.beyond: 'edge'`, right
+  because the river is straight), the grid, the view, woods on the hills. `citySolids`
+  turns a plan into what is solid. `stats` gives `ground`, `riverZ`, `roofX` / `roofZ` /
+  `roofTop`, `bridgeX` / `bridgeZ` / `bridgeDeck`, `landmarkX` / `Z`, `landmarkPadX` / `Z`
+  and `landmarkDeck` for tests, and the counts of what is drawn.
+- `cityView.ts` draws the plan: every building of one kind of wall is one instance of
+  the same unit box (`InstancedMesh`), house roofs and trees likewise, and streets,
+  crossings and paving are each one merged mesh. That is what keeps thousands of
+  buildings to a few dozen draw calls; do not give a building a mesh of its own.
+- `buildingMaterial.ts` makes the windows: a small picture of windows from numbers
+  (`windowPixels`: glass, single windows, bands) repeated over the walls by the shader,
+  which works out bays and storeys from each box's size so that no window is cut off.
+  It hooks into the renderer's shader text like the land's material and throws if a
+  marker is gone. Lit windows are Step 18.
+- Streets and paving are paint: flat shapes 4 mm above the land with a polygon offset
+  that grows by layer (street, crossing, paving), cut into pieces of 200 m at most.
+- A bridge is solid down to the water, like the pier: nothing can be flown under.
+- Without a graphics card the city is drawn at two to three pictures a second.
+- For pictures of work in progress on a place this heavy, serve a build
+  (`npx vite build --outDir <folder>` and `npx vite preview --outDir <folder> --port 4180`)
+  rather than `npm run dev`: the dev server reloads the page on every edit.
 
 ## Water
 
@@ -320,8 +405,9 @@ Notes for headless and cloud sessions:
 - The look is in `waterMaterial.ts`: sky mirrored by angle, the sun's glitter, colour and
   clearness by depth, foam in the shallows, whitecaps on high crests where the look asks
   for them (`whitecaps`), the haze of the place. Depth comes from a
-  texture measured once from the bed (`bakeDepthMap`). It takes its sky colour and sun
-  from the place's `LightingProfile` and `SUN_OFFSET` (`TODO(step-17)`).
+  texture measured once from the bed (`bakeDepthMap`). Its sky, its sun and the light on
+  it come from the light of the moment (`setWaterLight`): a place hands `frame.light` on
+  in `water.update(time, camera, light)`. Until then it shows a clear morning.
 - Everything on the water moves with simulated time (`FrameState.simTime`), never with real
   time, so pictures of it are repeatable.
 - The noise patterns drift as "turns" (`DRIFT` in `water.ts`): each is wrapped back to 0
@@ -336,8 +422,77 @@ Notes for headless and cloud sessions:
 - A test that needs the aircraft over water must put it there for real (fly it, or use
   `createFlyingState(height, { x })`): a state copied to another spot still holds its old
   position and flies back to it.
-- Not there yet: the real scenery mirrored in the water, a splash, the aircraft's shadow
-  on the water, waves running up a beach (Step 15).
+- Not there yet: the real scenery mirrored in the water, a splash, shadows on the water
+  (the aircraft's or any other; the water has its own shader), waves that turn towards a shore, steepen and break as waves do.
+
+## Sky and time of day
+
+- `sky/sunPosition.ts` is where the sun (and the moon) stand, from hour, day of the year
+  and latitude. Hours are local sun time: the sun is highest and due south at 12:00. No
+  time zones. `sky/timeOfDay.ts` has the clock (`DayClock`), the six moments
+  (`TIME_PRESETS`: most are named after the sun's height, so their hour moves with the
+  date) and the time speeds. Without anything asked for it is 10:00 on 21 June at 45°
+  north and the time stands still.
+- The clock moves only in the loop's simulation step, by simulated time. Never by real
+  time: pictures and flights must stay repeatable.
+- `sky/skyModel.ts` makes the light of a moment (`SceneLight`) from the sun's height and
+  the place's `LightingProfile`, which describes the place's clear day. With the sun
+  above 20° the light is exactly the profile; below, the curves at the top of that file
+  take over (sun strength and colour, horizon, zenith, glow, light from the sky,
+  exposure). Tune a time of day there; tune a place's day in its profile.
+- `main.ts` makes the light again whenever the clock or the place has changed, gives it
+  to the stage (`applyLight` in `core/baseScene.ts`: sky dome, haze, sun, light from the
+  sky), sets the renderer's exposure, and hands it to the place (`FrameState.light`).
+- `sky/skyDome.ts` is the drawn sky: a dome round the camera, drawn first. Its colour at
+  the horizon is the colour of the haze, and it goes through the same tone mapping as
+  everything else. `scene.background` is not used.
+- Shadows (`core/sunShadows.ts`): four shadow maps (`CASCADES`) of 16 m, 180 m, 1.3 km
+  and 7.2 km. The first follows the spot where the aircraft's own shadow falls, the
+  others what the camera looks at. Each is a `DirectionalLight` (`sun-0` to `sun-3`).
+  `installSunCascades` replaces the part for directional lights in the renderer's shared
+  shader text so that they count as one sun: the light once, the shadow from the first
+  map that holds the spot. It throws if that text has changed, for example after an
+  update of Three.js.
+- So every directional light in the scene is the sun. Never add another one: it would
+  be taken for one more shadow map of the sun. Moonlight (Step 18) has to use these.
+- The two widest maps hold a great deal of land and are costly, so they are drawn again
+  only when the view has moved a good way (12 % of the map's half width) or the sun has
+  moved, at most every 6th and 12th picture and never both for the same picture, and
+  after 90 and 360 pictures in any case, for land and trees that have arrived since. A
+  map is moved only when it is drawn. With no sunlight nothing is drawn into the maps.
+- The two near maps are drawn for every picture of a flight. While the flight stands
+  still (paused, a list open: the same simulated time, `ShadowAim.moment`) and a map is
+  where it was, it is left alone, and drawn again every 30th picture all the same.
+- `refreshAll()` has every map drawn with the next picture: `reset`, `setCamera`,
+  `setTime`, a place that has just loaded, and `__sim.step(0)`. That last one is the way
+  a test asks for a picture with every shadow where it belongs; take a reference picture
+  only after it. `__sim.step(n)` with ticks draws as the flight would (`refreshDue()`:
+  the near maps, and a wide one only if it no longer fits), which is far less to draw.
+- Without a graphics card a picture by day takes about 40 % longer than one at night
+  (test field 107 ms against 76 ms, mountains 367 ms against 258 ms). That is the
+  shadow looked up for every pixel, not the drawing of the maps: drawing fewer maps
+  made nothing measurably faster there. It is why browser tests have long time limits.
+- GitHub's test machines run a heavy browser test about six times slower than a cloud
+  session does (its report, kept when a run fails, lists the times). Two tests side by
+  side on one machine also take the processor from each other. So each machine there
+  runs one test at a time, and a test of a heavy place has 360 s.
+- Into the widest map only what is marked with `castsFarShadow(object)` is drawn: the
+  land, buildings, the landmark, lighthouse and ship. A tree or an umbrella is smaller
+  than a pixel of it. Mark a new thing that is big enough to shade land a kilometre off.
+- `getStats()` counts the shadow maps too. The view by itself is what is counted at
+  night; an ordinary picture by day adds the two small maps (city: 350,000 triangles by
+  itself, 680,000 with them), and a picture with all four is the costliest there is
+  (1.4 to 1.8 million). The "from high up" tests of Beach, City and Ocean check both.
+- The sunlight never comes in flatter than 0.7° (`sunlightDirection`) and is gone 0.8°
+  below the horizon; the sun's disc and the glitter on water use the true direction.
+- The time of day panel is `ui/timeMenu.ts` (key L, or the time in the corner). While it
+  is open it takes the keyboard and the simulation waits, but the view is drawn, so the
+  light changes as the slider moves. It sets the hour and the time speed only.
+- Night is only dark so far. Stars, the moon and its light, lights and automatic
+  exposure are Step 18 (`TODO(step-18)`); clouds are Step 19.
+- A picture test of a time of day: `__sim.setTime(...)`, then the picture; see
+  `sim/e2e/sky.spec.ts`. The same file checks a shadow by reading the brightness of the
+  middle of the picture right after drawing.
 
 ## Sound
 
@@ -367,7 +522,8 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - When such a test fails, look at the actual picture before anything else. If the view
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
-  the other overlays. An element that sets its own `visibility` stays visible and ends up
+  the other overlays (`#time-label` and `#time-menu` among them; a new overlay has to be
+  added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with
   `npx playwright test --update-snapshots=all`, look at every new picture, and commit them.

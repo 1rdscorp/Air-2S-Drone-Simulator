@@ -1,3 +1,5 @@
+import { Beach } from './beach';
+import { City } from './city';
 import type { EnvId, EnvironmentInfo } from './environment';
 import { Hills } from './hills';
 import { Mountains } from './mountains';
@@ -5,8 +7,8 @@ import { Ocean } from './ocean';
 import { TestField } from './testField';
 
 /**
- * Every place the simulator knows about, in the order the pilot sees them. The ones
- * without `create` are planned and listed, but not built yet.
+ * Every place the simulator knows about, in the order the pilot sees them. One without
+ * `create` would be planned and listed, but not built yet; all six are built.
  */
 export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
   {
@@ -33,15 +35,18 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
     summary: 'Open sea with islands, a lighthouse, a ship at anchor and buoys.',
     create: () => new Ocean(),
   },
-  // TODO(step-15)
   {
     id: 'beach',
     name: 'Beach',
-    summary: 'A shoreline with dunes, palms and a pier.',
-    create: null,
+    summary: 'A long shore of sand with surf, dunes, palms, a pier and a lifeguard tower.',
+    create: () => new Beach(),
   },
-  // TODO(step-16)
-  { id: 'city', name: 'City', summary: 'Streets, towers, a park and a river.', create: null },
+  {
+    id: 'city',
+    name: 'City',
+    summary: 'Streets, towers, a park, a river with bridges and a landmark tower to land on.',
+    create: () => new City(),
+  },
 ];
 
 export function environmentInfo(id: EnvId): EnvironmentInfo {

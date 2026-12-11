@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   type Basin,
   basinWaterRadius,
+  type Coast,
+  type CoastPoint,
   createHeightField,
   LATTICE_M,
+  profileCurve,
   type TerrainShape,
 } from './heightField';
 import { createRandom } from './noise';
@@ -330,5 +333,132 @@ describe('a mound', () => {
     expect(raised.sample(300, -200) - bumpy.sample(300, -200)).toBeCloseTo(80, 9);
     expect(raised.sample(500, -200) - bumpy.sample(500, -200)).toBeCloseTo(80 * 0.75 * 0.75, 9);
     expect(raised.sample(900, 900)).toBe(bumpy.sample(900, 900));
+  });
+});
+
+describe('a cut across a shore', () => {
+  const cut: CoastPoint[] = [
+    { at: -100, height: -8, relief: 0.5 },
+    { at: -20, height: -1, relief: 0 },
+    { at: 0, height: 0, relief: 0 },
+    { at: 30, height: 2, relief: 0 },
+    { at: 60, height: 7, relief: 1 },
+    { at: 100, height: 5, relief: 1 },
+  ];
+  const curve = profileCurve(cut);
+
+  it('goes through every point, and stays level beyond the first and the last', () => {
+    for (const point of cut) {
+      expect(curve(point.at)).toBeCloseTo(point.height, 9);
+    }
+    expect(curve(-5000)).toBe(-8);
+    expect(curve(5000)).toBe(5);
+  });
+
+  it('never rises above or falls below the two points it runs between', () => {
+    for (let at = -100; at <= 100; at += 0.5) {
+      const after = cut.findIndex((point) => point.at >= at);
+      const from = cut[Math.max(after - 1, 0)] ?? { height: 0 };
+      const to = cut[after] ?? { height: 0 };
+      expect(curve(at)).toBeGreaterThanOrEqual(Math.min(from.height, to.height) - 1e-9);
+      expect(curve(at)).toBeLessThanOrEqual(Math.max(from.height, to.height) + 1e-9);
+    }
+  });
+
+  it('has no step and no sudden bend: a metre along never changes it by much', () => {
+    for (let at = -100; at < 100; at += 0.25) {
+      expect(Math.abs(curve(at + 0.25) - curve(at))).toBeLessThan(0.07);
+    }
+  });
+
+  it('needs two points', () => {
+    expect(() => profileCurve([{ at: 0, height: 0, relief: 0 }])).toThrow(/two points/);
+  });
+});
+
+describe('a coast', () => {
+  const coast: Coast = {
+    x: 0,
+    z: 50,
+    seawardDeg: 180,
+    profile: [
+      { at: -400, height: -12, relief: 0.3 },
+      { at: -40, height: -1.5, relief: 0 },
+      { at: 0, height: 0, relief: 0 },
+      { at: 40, height: 2.4, relief: 0 },
+      { at: 90, height: 7, relief: 1 },
+      { at: 600, height: 12, relief: 1 },
+    ],
+    wander: 40,
+    wanderLength: 500,
+    straightWithin: 100,
+    straightBeyond: 1200,
+  };
+  const shore: TerrainShape = {
+    seed: 3,
+    baseHeight: 500, // does not matter under a coast
+    amplitude: 3,
+    wavelength: 60,
+    octaves: 4,
+    gain: 0.5,
+    lacunarity: 2.1,
+    ridge: 0.3,
+    coast,
+    flats: [],
+  };
+  const land = createHeightField(shore);
+  const cut = profileCurve(coast.profile);
+
+  it('is sea bed on the seaward side and land on the other', () => {
+    for (const x of [-3000, -700, 0, 400, 2500]) {
+      expect(land.sample(x, 50 + 300)).toBeLessThan(-5);
+      expect(land.sample(x, 50 - 300)).toBeGreaterThan(3);
+    }
+  });
+
+  it('follows the cut exactly where the cut says "smooth", near its spot', () => {
+    for (const x of [-90, -20, 0, 35, 90]) {
+      for (const inland of [-40, -10, 0, 12, 40]) {
+        expect(land.sample(x, 50 - inland)).toBeCloseTo(cut(inland), 9);
+      }
+    }
+  });
+
+  it('keeps the hills of the landscape where the cut says "hilly": the dunes', () => {
+    const heights = Array.from({ length: 200 }, (_, i) => land.sample(i * 7 - 700, 50 - 90));
+
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(2);
+    expect(Math.min(...heights)).toBeGreaterThan(7 - 3.6);
+    expect(Math.max(...heights)).toBeLessThan(7 + 3.6);
+  });
+
+  it('has a waterline that swings in and out in bays further along, and is straight again far away', () => {
+    /** Where along z the land comes out of the sea, for a line at `x`. */
+    const waterline = (x: number): number => {
+      let z = 50 + 80;
+      while (land.sample(x, z) < 0) {
+        z -= 0.25;
+      }
+      return z;
+    };
+    const bays = [300, 450, 600, 750, 900, -350, -500, -650, -800].map(waterline);
+
+    expect(waterline(0)).toBeCloseTo(50, 0);
+    expect(waterline(99)).toBeCloseTo(50, 0);
+    expect(Math.max(...bays) - Math.min(...bays)).toBeGreaterThan(12);
+    for (const z of bays) {
+      expect(Math.abs(z - 50)).toBeLessThanOrEqual(40.5);
+    }
+    for (const x of [1200, 1500, 4000, -1200, -9000]) {
+      expect(land.sample(x, 50)).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('runs any way round: the sea can lie to the east as well', () => {
+    const east = createHeightField({ ...shore, coast: { ...coast, x: 50, z: 0, seawardDeg: 90 } });
+
+    expect(east.sample(50 + 300, 0)).toBeLessThan(-5);
+    expect(east.sample(50 - 300, 0)).toBeGreaterThan(3);
+    expect(east.sample(50 - 12, 20)).toBeCloseTo(cut(12), 9);
   });
 });

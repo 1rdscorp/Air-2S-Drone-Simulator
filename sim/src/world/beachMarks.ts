@@ -1,0 +1,254 @@
+/**
+ * What stands on the beach, as plain numbers: a pier, a lifeguard tower and umbrellas
+ * with loungers. This file says how big they are and how high the top of each is over
+ * any spot. The simulation asks it; `beachMarksView.ts` draws exactly what it says.
+ *
+ * Pier and tower are measured in their own frame: `x` ahead (the way the pier runs, the
+ * way the tower looks), `z` to the right.
+ */
+
+/**
+ * The pier: a wooden walkway on piles with a wider platform at its head. Lengths in
+ * metres; `x` runs from the land (0) to the head, heights are above the still sea.
+ */
+export const PIER = {
+  length: 150,
+  halfWidth: 2.2,
+  /** Top of the deck. */
+  deck: 3.1,
+  thickness: 0.3,
+  rail: { height: 1.05, thick: 0.08 },
+  /** The platform at the end: from where, and half its width. */
+  head: { from: 136, halfWidth: 6.5 },
+  /** Pairs of piles: the gap between pairs, their radius, how far in from the edge, how deep they are drawn. */
+  piles: { every: 7.5, radius: 0.2, inset: 0.35, foot: -7 },
+  /** Lamp posts along the left rail: the first, the gap, their top above the deck, the size of the lantern. */
+  lamps: { first: 15, every: 30, top: 3.4, radius: 0.2 },
+} as const;
+
+/** The middle of the landing mark on the head of the pier, along and across it. */
+export const PIER_LANDING = { x: 143, z: 0, radius: 2.3 } as const;
+
+/**
+ * The lifeguard tower: a cabin on stilts with a deck in front, a roof that rises
+ * towards the sea, a ramp down behind and a flag. Heights in metres above its ground.
+ */
+export const TOWER = {
+  platform: { minX: -2.2, maxX: 2.2, minZ: -2, maxZ: 2, top: 2.1, thickness: 0.2 },
+  cabin: { minX: -2, maxX: 0.6, minZ: -1.6, maxZ: 1.6, top: 4.3 },
+  /** The roof's upper side: its height at the back edge and at the front edge. */
+  roof: { minX: -2.4, maxX: 1.8, minZ: -2, maxZ: 2, back: 4.4, front: 5, thickness: 0.12 },
+  /** The ramp falls from the platform at its `maxX` to the ground at its `minX`. */
+  ramp: { minX: -6.6, maxX: -2.2, minZ: -0.65, maxZ: 0.65 },
+  legs: { inset: 0.3, radius: 0.11 },
+  flag: { x: -1.7, z: 1.3, radius: 0.04, top: 6.8 },
+} as const;
+
+/** An umbrella and the two loungers under it. Heights in metres above the sand. */
+export const UMBRELLA = {
+  radius: 1.5,
+  /** Height of the rim of the canopy, and of its tip. */
+  edge: 1.95,
+  tip: 2.4,
+  pole: 0.03,
+  /** The loungers lie either side of the pole, `aside` from it, and fit under the canopy. */
+  lounger: { length: 1.9, width: 0.62, top: 0.32, aside: 0.72 },
+} as const;
+
+/**
+ * The top of the pier over a spot of its own plan, above the still sea, or null beside
+ * it. `margin` makes everything that much wider: half the width of the aircraft.
+ */
+export function pierTop(x: number, z: number, margin = 0): number | null {
+  const { length, halfWidth, deck, rail, head, lamps } = PIER;
+  if (x < -margin || x > length + margin) {
+    return null;
+  }
+  const onHead = x >= head.from - margin;
+  const half = onHead ? head.halfWidth : halfWidth;
+  const across = Math.abs(z);
+  if (across > half + margin) {
+    return null;
+  }
+  // The lamp posts stand on the left rail of the walkway.
+  if (x < head.from) {
+    const along = (x - lamps.first) / lamps.every;
+    const nearest = lamps.first + Math.round(along) * lamps.every;
+    if (
+      nearest >= lamps.first &&
+      nearest < head.from &&
+      Math.hypot(x - nearest, z + halfWidth - rail.thick / 2) <= lamps.radius + margin
+    ) {
+      return deck + lamps.top;
+    }
+  }
+  const reach = rail.thick + margin;
+  const railed =
+    // Along both sides, of the walkway and of the head.
+    across >= half - reach ||
+    // Across the far end.
+    x >= length - reach ||
+    // The landward side of the head, either side of where the walkway comes in.
+    (onHead && x <= head.from + reach && across >= halfWidth - reach);
+  return railed ? deck + rail.height : deck;
+}
+
+function inBox(
+  box: { minX: number; maxX: number; minZ: number; maxZ: number },
+  x: number,
+  z: number,
+  margin: number,
+): boolean {
+  return (
+    x >= box.minX - margin &&
+    x <= box.maxX + margin &&
+    z >= box.minZ - margin &&
+    z <= box.maxZ + margin
+  );
+}
+
+/** The top of the lifeguard tower over a spot, above its ground, or null beside it. */
+export function towerTop(ahead: number, right: number, margin = 0): number | null {
+  const { platform, roof, ramp, flag } = TOWER;
+  if (Math.hypot(ahead - flag.x, right - flag.z) <= flag.radius + margin) {
+    return flag.top;
+  }
+  if (inBox(roof, ahead, right, margin)) {
+    // The roof rises evenly from its back edge to its front edge.
+    const share = (ahead - roof.minX) / (roof.maxX - roof.minX);
+    return roof.back + (roof.front - roof.back) * Math.min(Math.max(share, 0), 1);
+  }
+  if (inBox(platform, ahead, right, margin)) {
+    return platform.top;
+  }
+  if (inBox(ramp, ahead, right, margin)) {
+    const share = (ahead + margin - ramp.minX) / (ramp.maxX - ramp.minX);
+    return platform.top * Math.min(Math.max(share, 0), 1);
+  }
+  return null;
+}
+
+/**
+ * The top of an umbrella at a distance from its pole, above its sand, or null beyond
+ * its rim: a shallow cone. The loungers lie wholly under it.
+ */
+export function umbrellaTop(distance: number, margin = 0): number | null {
+  if (distance > UMBRELLA.radius + margin) {
+    return null;
+  }
+  const share = Math.max(distance - margin, 0) / UMBRELLA.radius;
+  return UMBRELLA.tip - (UMBRELLA.tip - UMBRELLA.edge) * share;
+}
+
+export interface BeachMarksLayout {
+  /** Where the pier leaves the land, and the way it runs. */
+  pier: { x: number; z: number; headingDeg: number };
+  /** The tower and the height of the sand it stands on. */
+  tower: { x: number; z: number; headingDeg: number; ground: number };
+  /** The umbrellas, each with the height of its sand. */
+  umbrellas: readonly { x: number; z: number; ground: number; colour: number }[];
+}
+
+interface Frame {
+  x: number;
+  z: number;
+  /** Unit vectors ahead and to the right, as x and z. */
+  aheadX: number;
+  aheadZ: number;
+  rightX: number;
+  rightZ: number;
+}
+
+function frame(place: { x: number; z: number; headingDeg: number }): Frame {
+  const heading = (place.headingDeg * Math.PI) / 180;
+  // Heading 0 is north, -z; to its right is east, +x.
+  return {
+    x: place.x,
+    z: place.z,
+    aheadX: Math.sin(heading),
+    aheadZ: -Math.cos(heading),
+    rightX: Math.cos(heading),
+    rightZ: Math.sin(heading),
+  };
+}
+
+/** Longer than the tower is from its middle to its furthest corner, in metres: for a quick "not near". */
+const TOWER_REACH_M = 8;
+
+/** The marks of a beach: where each one is and what is solid. None of them moves. */
+export class BeachMarks {
+  private readonly pierFrame: Frame;
+  private readonly towerFrame: Frame;
+  /** The stretch of sand the umbrellas stand on, with room for their canopies. */
+  private readonly umbrellaField: { minX: number; maxX: number; minZ: number; maxZ: number };
+
+  /**
+   * @param level height of the still sea
+   * @param margin half the width of the aircraft: everything counts as that much wider
+   */
+  constructor(
+    readonly layout: BeachMarksLayout,
+    private readonly level: number,
+    private readonly margin = 0,
+  ) {
+    this.pierFrame = frame(layout.pier);
+    this.towerFrame = frame(layout.tower);
+    const reach = UMBRELLA.radius + margin;
+    const field = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (const umbrella of layout.umbrellas) {
+      field.minX = Math.min(field.minX, umbrella.x - reach);
+      field.maxX = Math.max(field.maxX, umbrella.x + reach);
+      field.minZ = Math.min(field.minZ, umbrella.z - reach);
+      field.maxZ = Math.max(field.maxZ, umbrella.z + reach);
+    }
+    this.umbrellaField = field;
+  }
+
+  /** The landing mark on the head of the pier, in the world: where it is and how high. */
+  pierLanding(): { x: number; y: number; z: number } {
+    const f = this.pierFrame;
+    return {
+      x: f.x + f.aheadX * PIER_LANDING.x + f.rightX * PIER_LANDING.z,
+      y: this.level + PIER.deck,
+      z: f.z + f.aheadZ * PIER_LANDING.x + f.rightZ * PIER_LANDING.z,
+    };
+  }
+
+  /** The top of whatever mark is over a spot, in metres, or null where there is none. */
+  topAt(x: number, z: number): number | null {
+    const p = this.pierFrame;
+    let dx = x - p.x;
+    let dz = z - p.z;
+    const pier = pierTop(dx * p.aheadX + dz * p.aheadZ, dx * p.rightX + dz * p.rightZ, this.margin);
+    if (pier !== null) {
+      return this.level + pier;
+    }
+
+    const t = this.towerFrame;
+    dx = x - t.x;
+    dz = z - t.z;
+    if (Math.abs(dx) < TOWER_REACH_M && Math.abs(dz) < TOWER_REACH_M) {
+      const top = towerTop(
+        dx * t.aheadX + dz * t.aheadZ,
+        dx * t.rightX + dz * t.rightZ,
+        this.margin,
+      );
+      if (top !== null) {
+        return this.layout.tower.ground + top;
+      }
+    }
+
+    const field = this.umbrellaField;
+    if (x < field.minX || x > field.maxX || z < field.minZ || z > field.maxZ) {
+      return null;
+    }
+    let highest: number | null = null;
+    for (const umbrella of this.layout.umbrellas) {
+      const top = umbrellaTop(Math.hypot(x - umbrella.x, z - umbrella.z), this.margin);
+      if (top !== null) {
+        highest = Math.max(highest ?? -Infinity, umbrella.ground + top);
+      }
+    }
+    return highest;
+  }
+}
