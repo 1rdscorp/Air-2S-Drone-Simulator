@@ -5,7 +5,7 @@ import { type ButtonId, type ControlFrame, neutralFrame, noButtonsPressed } from
 import type { FlightWorld } from '../world/collision';
 import { CRASH_CHOSEN, FLIGHT_PROCEDURE } from './air2s.config';
 import { createDroneState, createFlyingState } from './droneState';
-import { type FlightEvent, phaseEvents } from './flightEvents';
+import { type FlightEvent, phaseEvents, windEvents } from './flightEvents';
 
 type Input = Partial<
   Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode' | 'connected'>
@@ -267,5 +267,52 @@ describe('phaseEvents', () => {
     const after = { ...createFlyingState(0.5), phase: 'landing' as const };
 
     expect(phaseEvents(before, after)).toEqual(['landingStarted']);
+  });
+});
+
+describe('wind', () => {
+  const WEST = (270 * Math.PI) / 180;
+
+  it('is reported when it becomes strong, and when it has eased', () => {
+    const sim = airborne(10);
+    sim.wind = { speed: 10, from: WEST, gusts: 0, seed: 1 };
+    expect(run(sim, 10)).toEqual(['highWind']);
+    // Nothing more while it stays as it is.
+    expect(run(sim, 10)).toEqual([]);
+    sim.wind = { speed: 3, from: WEST, gusts: 0, seed: 1 };
+    expect(run(sim, 10)).toEqual(['windEased']);
+  });
+
+  it('is reported when it is more than the aircraft can stand against', () => {
+    const sim = airborne(10);
+    sim.wind = { speed: 24, from: WEST, gusts: 0, seed: 1 };
+    expect(run(sim, 10)).toEqual(['highWind', 'windTooStrong']);
+    expect(sim.state.x).toBeGreaterThan(1);
+    sim.wind = { speed: 11, from: WEST, gusts: 0, seed: 1 };
+    expect(run(sim, 15)).toEqual(['highWind']);
+  });
+
+  it('is not reported as eased by an aircraft that has landed', () => {
+    const sim = airborne(1.2);
+    sim.wind = { speed: 13, from: WEST, gusts: 0, seed: 1 };
+    expect(run(sim, 10)).toEqual(['highWind']);
+    expect(run(sim, 0.1, { press: ['takeoffLand'] })).toEqual(['landingStarted']);
+    expect(run(sim, 8)).toEqual(['landed']);
+  });
+
+  it('says nothing in still air', () => {
+    expect(run(airborne(100), 5, { pitch: 1 })).toEqual([]);
+  });
+
+  it('is named from what has changed between two states', () => {
+    const calm = createFlyingState(5);
+    const high = { ...calm, windLevel: 'high' as const };
+    const tooStrong = { ...calm, windLevel: 'tooStrong' as const };
+    expect(windEvents(calm, calm)).toEqual([]);
+    expect(windEvents(calm, high)).toEqual(['highWind']);
+    expect(windEvents(high, tooStrong)).toEqual(['windTooStrong']);
+    expect(windEvents(tooStrong, high)).toEqual(['highWind']);
+    expect(windEvents(high, calm)).toEqual(['windEased']);
+    expect(windEvents(high, createDroneState())).toEqual([]);
   });
 });

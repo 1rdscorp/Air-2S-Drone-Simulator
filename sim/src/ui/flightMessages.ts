@@ -57,5 +57,11 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('control', 'Controller connection lost · hovering');
     case 'controlRestored':
       return info('control', 'Controller connected again');
+    case 'highWind':
+      return warning('wind', 'High wind · fly with care');
+    case 'windTooStrong':
+      return warning('wind', 'Wind too strong · the aircraft is drifting · come lower');
+    case 'windEased':
+      return info('wind', 'The wind has eased');
   }
 }

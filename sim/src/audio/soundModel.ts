@@ -140,11 +140,14 @@ export function motorSound(state: Readonly<DroneState>): MotorSound {
 }
 
 /**
- * Air rushing past the aircraft: silent at rest, loud at top speed and in a fall.
- * TODO(step-19): measure the speed against the wind, so a hover in wind is heard too.
+ * Air rushing past the aircraft: silent at rest in still air, loud at top speed and in a
+ * fall. It is the speed through the air that is heard, so a hover in wind is heard too,
+ * and so is the wind over an aircraft that stands on the ground.
  */
-export function airSound(state: Pick<DroneState, 'vx' | 'vy' | 'vz'>): AirSound {
-  const speed = Math.hypot(state.vx, state.vy, state.vz);
+export function airSound(
+  state: Pick<DroneState, 'vx' | 'vy' | 'vz'> & Partial<Pick<DroneState, 'windX' | 'windZ'>>,
+): AirSound {
+  const speed = Math.hypot(state.vx - (state.windX ?? 0), state.vy, state.vz - (state.windZ ?? 0));
   const share = clamp(speed / SOUND_TUNING.airFullSpeed, 0, 1.5);
   return {
     level: clamp(SOUND_TUNING.airLevel * share * share, 0, 1),
@@ -303,6 +306,18 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
       return melody('controlLost', [740, 622, 494], { shape: 'square', level: 0.3 });
     case 'controlRestored':
       return melody('controlRestored', [494, 740], { level: 0.45 });
+    case 'highWind':
+      // Two notes, the second lower: take care.
+      return melody('highWind', [698, 523], { shape: 'square', level: 0.28 });
+    case 'windTooStrong':
+      return melody('windTooStrong', [698, 523, 698, 523], {
+        length: 0.11,
+        gap: 0.06,
+        shape: 'square',
+        level: 0.32,
+      });
+    case 'windEased':
+      return melody('windEased', [523, 698], { level: 0.35 });
     case 'modeChanged': {
       // The faster the mode, the higher the note. Sport gets two.
       const notes = { C: [440], N: [554], S: [740, 932] }[event.mode ?? 'N'];

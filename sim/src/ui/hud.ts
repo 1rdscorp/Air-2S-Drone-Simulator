@@ -9,6 +9,7 @@ import {
   formatHeading,
   formatHeight,
   formatSpeed,
+  formatWindWarning,
   type HudValues,
   wrap180,
 } from './hudValues';
@@ -108,7 +109,7 @@ interface Readout {
 /**
  * The flight display: what a pilot needs to see while flying.
  *
- *   top left     flight mode, flight time, battery
+ *   top left     flight mode, flight time, battery, and a wind warning while there is one
  *   top centre   compass tape with the heading and a mark for the direction of home
  *   below it     short messages (take-off, landing, mode changes, warnings)
  *   bottom left  horizon instrument with the direction to home on its rim, and the
@@ -122,6 +123,9 @@ export class Hud {
   private readonly time: Cell;
   private readonly battery: Cell;
   private readonly batteryFill: Cell;
+  private readonly wind: HTMLElement;
+  private readonly windText: Cell;
+  private readonly windLevel: Cell;
 
   private readonly tape: Cell;
   private readonly heading: Cell;
@@ -178,7 +182,14 @@ export class Hud {
     const batteryItem = html('span', 'hud-item');
     batteryItem.append(batteryIcon, battery);
 
-    top.append(mode, timeItem, batteryItem);
+    // Shown only while the wind is a worry.
+    this.wind = html('span', 'hud-wind');
+    this.wind.dataset.hud = 'wind';
+    this.wind.hidden = true;
+    this.windText = textCell(this.wind);
+    this.windLevel = new Cell((value) => (this.wind.dataset.level = value));
+
+    top.append(mode, timeItem, batteryItem, this.wind);
 
     // ---- Top centre: compass -----------------------------------------------------------
     const compass = html('div', 'hud-compass');
@@ -295,6 +306,9 @@ export class Hud {
     this.time.set(formatFlightTime(values.flightSeconds));
     this.battery.set(formatBattery(values.battery));
     this.batteryFill.set((20 * Math.min(Math.max(values.battery, 0), 100)) / 100 + '');
+    this.windText.set(formatWindWarning(values.wind));
+    this.windLevel.set(values.wind);
+    this.wind.hidden = values.wind === 'none';
 
     // Compass: the tape slides so that the current heading sits under the needle.
     this.tape.set(

@@ -33,8 +33,31 @@ describe('flightMessage', () => {
       (type) => flightMessage({ type }).kind === 'warning',
     );
 
-    expect(warnings).toEqual(['motorsCut', 'hitGround', 'crashed', 'inWater', 'controlLost']);
+    expect(warnings).toEqual([
+      'motorsCut',
+      'hitGround',
+      'crashed',
+      'inWater',
+      'controlLost',
+      'highWind',
+      'windTooStrong',
+    ]);
     expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
+  });
+
+  it('tells the pilot about the wind, one message at a time', () => {
+    expect(flightMessage({ type: 'highWind' }).text).toBe('High wind · fly with care');
+    expect(flightMessage({ type: 'windTooStrong' }).text).toBe(
+      'Wind too strong · the aircraft is drifting · come lower',
+    );
+    expect(flightMessage({ type: 'windEased' })).toEqual({
+      key: 'wind',
+      text: 'The wind has eased',
+      kind: 'info',
+    });
+    expect(flightMessage({ type: 'highWind' }).key).toBe(
+      flightMessage({ type: 'windTooStrong' }).key,
+    );
   });
 
   it('lets a later message about the flight replace the earlier one', () => {

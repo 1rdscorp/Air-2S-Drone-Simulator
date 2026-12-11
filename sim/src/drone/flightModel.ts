@@ -1,4 +1,5 @@
 import { type ControlFrame, noButtonsPressed } from '../input/types';
+import { CALM, type Wind, windAt } from '../sky/wind';
 import { FLAT_WORLD, type FlightWorld } from '../world/collision';
 import {
   CRASH_CHOSEN,
@@ -9,6 +10,8 @@ import {
   MODE_LIMITS,
   MODE_TUNING,
   type ModeLimits,
+  WIND_CHOSEN,
+  WIND_HOLD_LIMIT,
 } from './air2s.config';
 import { createDroneState, type DroneState } from './droneState';
 import { type Sticks, updatePhase } from './flightPhase';
@@ -16,6 +19,12 @@ import { updateFlightRecord } from './flightRecord';
 import { stepGimbal } from './gimbal';
 
 const NO_BUTTONS = noButtonsPressed();
+
+/** How the air moves, in m/s. */
+interface Air {
+  x: number;
+  z: number;
+}
 
 /** Aircraft settings the pilot can change. */
 export interface FlightOptions {
@@ -51,12 +60,17 @@ function stick(value: number): number {
  *   4. Tilt accelerates the aircraft; air drag slows it.
  *   5. With the sticks centred the controller brakes, then holds the spot and the height.
  *
+ * Wind is moving air, and drag is measured against the air: so wind pushes the aircraft.
+ * The controller notices, a moment late, and leans into it, further than the mode's own
+ * tilt if it has to, up to 35°. Wind stronger than that tilt can answer carries it off.
+ *
  * The camera gimbal moves in every phase, also on the ground with the motors off.
  *
  * @param state changed in place
  * @param dt step length in seconds
  * @param world where the ground is and what stands on it; flat ground if left out
- * @param time simulated time at the end of this step, in seconds; water moves with it
+ * @param time simulated time at the end of this step, in seconds; water and gusts move with it
+ * @param wind the wind of the weather; still air if left out
  */
 export function stepDrone(
   state: DroneState,
@@ -65,6 +79,7 @@ export function stepDrone(
   options: Readonly<FlightOptions> = DEFAULT_FLIGHT_OPTIONS,
   world: FlightWorld = FLAT_WORLD,
   time = 0,
+  wind: Readonly<Wind> = CALM,
 ): void {
   // TODO(step-24): proper signal-loss behaviour. For now a lost controller means centred
   // sticks and no buttons.
@@ -80,6 +95,11 @@ export function stepDrone(
 
   const before = { x: state.x, y: state.y, z: state.z };
   const ground = world.heightAt(state.x, state.z, time);
+  // The air where the aircraft is. It is a new object every step on purpose: nothing of
+  // one aircraft's step may be left over for another's.
+  const air = windAt(wind, state.y - ground, time, { x: 0, z: 0 });
+  state.windX = air.x;
+  state.windZ = air.z;
 
   const phaseBefore = state.phase;
   updatePhase(state, sticks, buttons, dt, ground);
@@ -92,7 +112,7 @@ export function stepDrone(
   switch (state.phase) {
     case 'motorsOff':
       if (!state.onGround) {
-        fall(state, dt);
+        fall(state, dt, air);
         if (touches(state, before, world, time) !== 'nothing') {
           // Whatever it meets on the way down ends the fall; a hard one is a crash.
           const hard = -state.vy > CRASH_CHOSEN.maxTouchdownSpeed;
@@ -115,13 +135,13 @@ export function stepDrone(
         FLIGHT_PROCEDURE.takeoffClimbSpeed,
       );
       const centred = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
-      flyPowered(state, centred, climb, dt, MODE_LIMITS.N, MODE_TUNING.N, ground);
+      flyPowered(state, centred, climb, dt, MODE_LIMITS.N, MODE_TUNING.N, ground, air);
       landOrCrash(state, before, world, time, 'idle');
       break;
     }
 
     case 'flying':
-      flyPowered(state, sticks, null, dt, limits, tuning, ground);
+      flyPowered(state, sticks, null, dt, limits, tuning, ground, air);
       // Set down by hand: the motors keep running.
       landOrCrash(state, before, world, time, 'idle');
       break;
@@ -129,7 +149,7 @@ export function stepDrone(
     case 'landing': {
       // Steady descent that slows near the ground. The pilot can still steer and turn.
       const descent = gentleDescent(state.y - ground, FLIGHT_PROCEDURE.landingSpeed);
-      flyPowered(state, sticks, -descent, dt, limits, tuning, ground);
+      flyPowered(state, sticks, -descent, dt, limits, tuning, ground, air);
       // An automatic landing ends with the motors stopped.
       landOrCrash(state, before, world, time, 'motorsOff');
       break;
@@ -140,7 +160,7 @@ export function stepDrone(
         sink(state, dt, world, time);
         waitForNewStart(state, dt, world, time);
       } else if (!state.onGround) {
-        fall(state, dt);
+        fall(state, dt, air);
         if (touches(state, before, world, time) !== 'nothing') {
           comeToRest(state, before, world, time, 'crashed');
         }
@@ -163,6 +183,39 @@ export function stepDrone(
     state.y = surface;
   }
   state.groundY = surface;
+  feelWind(state, dt, air);
+}
+
+/**
+ * Keeps what the aircraft knows of the wind: only while it flies under power, since it
+ * knows the wind by how far it has to lean into it. Decides what the pilot is warned of.
+ */
+function feelWind(state: DroneState, dt: number, air: Air): void {
+  const flying =
+    !state.onGround &&
+    (state.phase === 'flying' || state.phase === 'takingOff' || state.phase === 'landing');
+  if (!flying) {
+    state.windEstimateX = 0;
+    state.windEstimateZ = 0;
+    state.windFelt = 0;
+    state.windLevel = 'none';
+    return;
+  }
+  const speed = Math.hypot(air.x, air.z);
+  state.windFelt += (speed - state.windFelt) * Math.min(1, dt / WIND_CHOSEN.feltSeconds);
+
+  const felt = state.windFelt;
+  if (felt >= WIND_HOLD_LIMIT * WIND_CHOSEN.tooStrongAbove) {
+    state.windLevel = 'tooStrong';
+  } else if (state.windLevel === 'tooStrong') {
+    if (felt < WIND_HOLD_LIMIT * WIND_CHOSEN.tooStrongBelow) {
+      state.windLevel = felt >= WIND_CHOSEN.warnBelow ? 'high' : 'none';
+    }
+  } else if (felt >= WIND_CHOSEN.warnAbove) {
+    state.windLevel = 'high';
+  } else if (felt < WIND_CHOSEN.warnBelow) {
+    state.windLevel = 'none';
+  }
 }
 
 /** A wreck stays where it is for a moment; then the aircraft is put back at the start. */
@@ -338,6 +391,7 @@ function backToStart(state: DroneState, world: FlightWorld, time: number): void 
  * @param climbOverride climb rate in m/s chosen by the flight controller (take-off,
  *   landing), or null to let the pilot's throttle stick decide
  * @param ground height of the surface below the aircraft, in metres
+ * @param air how the air moves where the aircraft is
  */
 function flyPowered(
   state: DroneState,
@@ -347,6 +401,7 @@ function flyPowered(
   limits: ModeLimits,
   tuning: FlightTuning,
   ground: number,
+  air: Air,
 ): void {
   state.onGround = false;
 
@@ -433,20 +488,37 @@ function flyPowered(
     }
   }
 
-  // Air drag acts against the motion and grows with the square of the speed.
-  const speed = Math.hypot(state.vx, state.vz);
-  const dragX = -DRAG * speed * state.vx;
-  const dragZ = -DRAG * speed * state.vz;
+  // Air drag acts against the motion through the air and grows with the square of its speed.
+  const throughAirX = state.vx - air.x;
+  const throughAirZ = state.vz - air.z;
+  const airSpeed = Math.hypot(throughAirX, throughAirZ);
+  const dragX = -DRAG * airSpeed * throughAirX;
+  const dragZ = -DRAG * airSpeed * throughAirZ;
 
-  // Acceleration the controller wants, with the drag it has to overcome added on top.
-  const wantedX = tuning.velocityGain * (targetVx - state.vx) - dragX;
-  const wantedZ = tuning.velocityGain * (targetVz - state.vz) - dragZ;
+  // The controller does not see the wind. It knows it by what it does to the aircraft,
+  // which is a moment behind every gust.
+  const notice = Math.min(1, dt / WIND_CHOSEN.estimateSeconds);
+  state.windEstimateX += (air.x - state.windEstimateX) * notice;
+  state.windEstimateZ += (air.z - state.windEstimateZ) * notice;
+  const expectedX = state.vx - state.windEstimateX;
+  const expectedZ = state.vz - state.windEstimateZ;
+  const expectedSpeed = Math.hypot(expectedX, expectedZ);
+
+  // Acceleration the controller wants, with the drag it expects to overcome added on top.
+  const wantedX = tuning.velocityGain * (targetVx - state.vx) + DRAG * expectedSpeed * expectedX;
+  const wantedZ = tuning.velocityGain * (targetVz - state.vz) + DRAG * expectedSpeed * expectedZ;
 
   // The same acceleration seen from the aircraft, limited to what the largest tilt gives.
+  // Standing against wind it may tilt further than the mode allows the pilot: as much
+  // further as the wind takes, up to the tilt for strong wind.
   let wantedForward = wantedX * forwardX + wantedZ * forwardZ;
   let wantedRight = wantedX * rightX + wantedZ * rightZ;
   const wanted = Math.hypot(wantedForward, wantedRight);
-  const strongest = GRAVITY * Math.tan(limits.maxTilt);
+  const windEstimate = Math.hypot(state.windEstimateX, state.windEstimateZ);
+  const strongest = Math.min(
+    GRAVITY * Math.tan(limits.maxTilt) + DRAG * windEstimate * windEstimate,
+    GRAVITY * Math.tan(Math.max(limits.maxTilt, WIND_CHOSEN.strongWindTilt)),
+  );
   if (wanted > strongest) {
     wantedForward *= strongest / wanted;
     wantedRight *= strongest / wanted;
@@ -481,12 +553,14 @@ function flyPowered(
   state.heading += state.yawRate * dt;
 }
 
-/** Motors off in the air: the aircraft falls, slowed only by air drag. */
-function fall(state: DroneState, dt: number): void {
-  const speed = Math.hypot(state.vx, state.vy, state.vz);
-  state.vx += -DRAG * speed * state.vx * dt;
+/** Motors off in the air: the aircraft falls, slowed only by air drag, and the wind carries it along. */
+function fall(state: DroneState, dt: number, air: Air): void {
+  const throughAirX = state.vx - air.x;
+  const throughAirZ = state.vz - air.z;
+  const speed = Math.hypot(throughAirX, state.vy, throughAirZ);
+  state.vx += -DRAG * speed * throughAirX * dt;
   state.vy += (-GRAVITY - DRAG * speed * state.vy) * dt;
-  state.vz += -DRAG * speed * state.vz * dt;
+  state.vz += -DRAG * speed * throughAirZ * dt;
 
   state.x += state.vx * dt;
   state.y += state.vy * dt;

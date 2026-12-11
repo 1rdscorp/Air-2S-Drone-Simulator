@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GameLoop, SIM_DT, SIM_HZ } from '../core/gameLoop';
 import { type ControlFrame, type FlightMode, neutralFrame } from '../input/types';
-import { DRAG, GRAVITY, MODE_LIMITS } from './air2s.config';
+import { type Wind, windShareAt } from '../sky/wind';
+import { AIR_2S_SPECS, DRAG, GRAVITY, MODE_LIMITS, WIND_HOLD_LIMIT } from './air2s.config';
 import {
   createDroneState,
   createFlyingState,
@@ -515,5 +516,236 @@ describe('robustness', () => {
     for (const hz of [24, 30, 144, 240]) {
       expect(flightAt(hz), `${hz} Hz display`).toEqual(reference);
     }
+  });
+});
+
+describe('wind', () => {
+  const WEST = 270 * DEG;
+
+  function windOf(speed: number, gusts = 0, from = WEST): Wind {
+    return { speed, from, gusts, seed: 3 };
+  }
+
+  /** Flies for `seconds` in a wind; the time runs on from `from` seconds. */
+  function flyIn(
+    state: DroneState,
+    wind: Wind,
+    seconds: number,
+    sticks: Sticks = {},
+    from = 0,
+  ): DroneState {
+    const frame = controls(sticks);
+    const steps = Math.round(seconds * SIM_HZ);
+    for (let i = 0; i < steps; i++) {
+      stepDrone(state, frame, SIM_DT, undefined, undefined, from + (i + 1) * SIM_DT, wind);
+    }
+    return state;
+  }
+
+  /** A drone hovering 10 m up, where the wind has the speed it is given. */
+  function at10m(): DroneState {
+    return createFlyingState(10);
+  }
+
+  it('holds its place in a gusty 5 m/s wind', () => {
+    const state = at10m();
+    const wind = windOf(5, 0.3);
+    let furthest = 0;
+    let highestOff = 0;
+    for (let second = 0; second < 120; second++) {
+      flyIn(state, wind, 1, {}, second);
+      furthest = Math.max(furthest, Math.hypot(state.x, state.z));
+      highestOff = Math.max(highestOff, Math.abs(state.y - 10));
+    }
+    expect(furthest).toBeLessThan(0.5);
+    expect(highestOff).toBeLessThan(0.05);
+    expect(state.phase).toBe('flying');
+    expect(state.windLevel).toBe('none');
+  });
+
+  it('holds its place exactly in a steady wind, leaning into it', () => {
+    const state = flyIn(at10m(), windOf(5), 30);
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(0.01);
+    expect(Math.hypot(state.vx, state.vz)).toBeLessThan(0.001);
+    // The wind comes from the west and the nose points north: it leans to the left.
+    const lean = Math.atan((DRAG * 5 * 5) / GRAVITY);
+    expect(state.roll).toBeCloseTo(-lean, 3);
+    expect(state.pitch).toBeCloseTo(0, 4);
+    expect(state.roll / DEG).toBeLessThan(-2);
+  });
+
+  it('leans further than the mode allows the pilot when the wind asks for it', () => {
+    // 17 m/s takes more than the 25° of Normal mode, and less than the 35° for strong wind.
+    const state = flyIn(at10m(), windOf(17), 30);
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(1.5);
+    expect(Math.hypot(state.vx, state.vz)).toBeLessThan(0.01);
+    const tilt = Math.abs(state.roll) / DEG;
+    expect(tilt).toBeGreaterThan(MODE_LIMITS.N.maxTilt / DEG + 2);
+    expect(tilt).toBeLessThan(35);
+  });
+
+  it('holds its place in Cine mode too, which gives the pilot only a small tilt', () => {
+    const state = flyIn(at10m(), windOf(14), 30, { mode: 'C' });
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(1.5);
+    expect(Math.hypot(state.vx, state.vz)).toBeLessThan(0.01);
+    expect(Math.abs(state.roll)).toBeGreaterThan(MODE_LIMITS.C.maxTilt);
+  });
+
+  it('can stand against wind up to a little over 19 m/s', () => {
+    expect(WIND_HOLD_LIMIT).toBeGreaterThan(19);
+    expect(WIND_HOLD_LIMIT).toBeLessThan(19.6);
+    expect(WIND_HOLD_LIMIT).toBeGreaterThan(AIR_2S_SPECS.maxWindResistance);
+  });
+
+  for (const mode of ['C', 'N', 'S'] as const) {
+    it(`drifts with a wind above its limit (${mode} mode), at its largest tilt`, () => {
+      const state = at10m();
+      const wind = windOf(WIND_HOLD_LIMIT + 4);
+      let largestTilt = 0;
+      for (let second = 0; second < 20; second++) {
+        flyIn(state, wind, 1, { mode }, second);
+        largestTilt = Math.max(largestTilt, Math.hypot(state.roll, state.pitch));
+      }
+      // Carried off to the east, and still being carried.
+      expect(state.x).toBeGreaterThan(20);
+      expect(state.vx).toBeGreaterThan(1);
+      expect(Math.abs(state.z)).toBeLessThan(1);
+      expect(largestTilt / DEG).toBeGreaterThan(34);
+      expect(largestTilt / DEG).toBeLessThan(35.5);
+      expect(state.windLevel).toBe('tooStrong');
+      expect(state.phase).toBe('flying');
+    });
+  }
+
+  it('comes back to its place when the wind drops again', () => {
+    const state = flyIn(at10m(), windOf(WIND_HOLD_LIMIT + 4), 10);
+    expect(state.x).toBeGreaterThan(5);
+    flyIn(state, windOf(4), 60, {}, 10);
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(0.05);
+  });
+
+  it('holds its place near the ground and drifts high up in the same wind', () => {
+    // 14 m/s at 10 m is some 24 m/s at 300 m.
+    const wind = windOf(14);
+    const low = flyIn(createFlyingState(5), wind, 30);
+    expect(Math.hypot(low.x, low.z)).toBeLessThan(1);
+    const high = flyIn(createFlyingState(300), wind, 30);
+    expect(high.x).toBeGreaterThan(20);
+  });
+
+  it('flies slower against a strong wind and at full speed with it', () => {
+    const wind = windOf(12);
+    // The nose points north; the right stick flies east (with the wind) and west.
+    const withWind = flyIn(at10m(), wind, 20, { roll: 1 });
+    expect(withWind.vx).toBeCloseTo(MODE_LIMITS.N.maxSpeed, 1);
+    const against = flyIn(at10m(), wind, 20, { roll: -1 });
+    expect(-against.vx).toBeGreaterThan(5);
+    expect(-against.vx).toBeLessThan(MODE_LIMITS.N.maxSpeed - 5);
+    // Through the air it is as fast as its largest tilt lets it be.
+    expect(-against.vx + 12).toBeCloseTo(WIND_HOLD_LIMIT, 0);
+  });
+
+  it('takes off and lands in a gusty wind without being carried away', () => {
+    const state = createDroneState();
+    const wind = windOf(7, 0.3);
+    const press = controls({});
+    press.buttons = { ...press.buttons, takeoffLand: true };
+    stepDrone(state, press, SIM_DT, undefined, undefined, SIM_DT, wind);
+    flyIn(state, wind, 8, {}, 0);
+    expect(state.phase).toBe('flying');
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(0.5);
+    stepDrone(state, press, SIM_DT, undefined, undefined, 8, wind);
+    flyIn(state, wind, 12, {}, 8);
+    expect(state.phase).toBe('motorsOff');
+    expect(state.onGround).toBe(true);
+    expect(Math.hypot(state.x, state.z)).toBeLessThan(0.6);
+  });
+
+  it('is not moved by wind while it stands on the ground', () => {
+    const state = createDroneState();
+    flyIn(state, windOf(25, 0.3), 10);
+    expect(state.x).toBe(0);
+    expect(state.z).toBe(0);
+    expect(state.windX).toBeGreaterThan(10);
+    expect(state.windLevel).toBe('none');
+  });
+
+  it('is carried along by the wind while it falls', () => {
+    const state = createFlyingState(300);
+    state.phase = 'motorsOff';
+    flyIn(state, windOf(10), 4);
+    expect(state.x).toBeGreaterThan(3);
+    expect(state.vx).toBeGreaterThan(1);
+    expect(state.vx).toBeLessThan(16);
+    expect(Math.abs(state.z)).toBeLessThan(1e-9);
+  });
+
+  it('knows the air where it is', () => {
+    const state = flyIn(createFlyingState(120), windOf(6), 1);
+    expect(Math.hypot(state.windX, state.windZ)).toBeCloseTo(6 * windShareAt(120), 6);
+    expect(state.windX).toBeGreaterThan(0);
+    expect(state.windZ).toBeCloseTo(0, 9);
+  });
+
+  describe('warnings', () => {
+    it('says nothing in a light wind', () => {
+      expect(flyIn(at10m(), windOf(6, 0.2), 60).windLevel).toBe('none');
+    });
+
+    it('warns of high wind from 8 m/s, by the wind of the last seconds', () => {
+      const state = at10m();
+      flyIn(state, windOf(9), 1);
+      // Not at once: a single gust is no reason.
+      expect(state.windLevel).toBe('none');
+      flyIn(state, windOf(9), 9, {}, 1);
+      expect(state.windLevel).toBe('high');
+      expect(state.windFelt).toBeGreaterThan(8.8);
+      expect(state.windFelt).toBeLessThanOrEqual(9);
+    });
+
+    it('keeps the warning until the wind is clearly below it', () => {
+      const state = flyIn(at10m(), windOf(9), 10);
+      flyIn(state, windOf(7.5), 20, {}, 10);
+      expect(state.windLevel).toBe('high');
+      flyIn(state, windOf(6), 20, {}, 30);
+      expect(state.windLevel).toBe('none');
+    });
+
+    it('says when the wind is too strong, and takes it back to "high" first', () => {
+      const state = flyIn(at10m(), windOf(WIND_HOLD_LIMIT + 1), 10);
+      expect(state.windLevel).toBe('tooStrong');
+      flyIn(state, windOf(12), 20, {}, 10);
+      expect(state.windLevel).toBe('high');
+    });
+
+    it('warns higher up in a wind that is harmless near the ground', () => {
+      const wind = windOf(6);
+      expect(flyIn(createFlyingState(5), wind, 20).windLevel).toBe('none');
+      expect(flyIn(createFlyingState(200), wind, 20).windLevel).toBe('high');
+    });
+
+    it('is taken back when the aircraft has landed', () => {
+      // Near the ground the wind is weaker: 13 m/s at 10 m is 10 m/s here.
+      const state = flyIn(createFlyingState(1.2), windOf(13), 10);
+      expect(state.windLevel).toBe('high');
+      const press = controls({});
+      press.buttons = { ...press.buttons, takeoffLand: true };
+      stepDrone(state, press, SIM_DT, undefined, undefined, 10, windOf(13));
+      flyIn(state, windOf(13), 8, {}, 10);
+      expect(state.phase).toBe('motorsOff');
+      expect(state.windLevel).toBe('none');
+      expect(state.windFelt).toBe(0);
+    });
+  });
+
+  it('changes nothing at all in still air', () => {
+    const calm = fly(highUp(), 6, { pitch: 1, roll: 0.4, yaw: 0.3, throttle: 0.2 });
+    const none = flyIn(highUp(), { speed: 0, from: 1, gusts: 0.5, seed: 9 }, 6, {
+      pitch: 1,
+      roll: 0.4,
+      yaw: 0.3,
+      throttle: 0.2,
+    });
+    expect(none).toEqual(calm);
   });
 });

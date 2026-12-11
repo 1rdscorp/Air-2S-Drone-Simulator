@@ -158,6 +158,13 @@ describe('rushing air', () => {
     expect(airSound({ vx: 0, vy: -60, vz: 0 }).level).toBe(1);
   });
 
+  it('is the speed through the air: a hover in wind is heard, flying with the wind less', () => {
+    const still = airSound({ vx: 0, vy: 0, vz: 0, windX: 10, windZ: 0 }).level;
+    expect(still).toBeCloseTo(airSound({ vx: 10, vy: 0, vz: 0 }).level, 12);
+    expect(airSound({ vx: 10, vy: 0, vz: 0, windX: 10, windZ: 0 }).level).toBe(0);
+    expect(airSound({ vx: -5, vy: 0, vz: 0, windX: 10, windZ: 0 }).level).toBeGreaterThan(still);
+  });
+
   it('sounds higher the faster the air is', () => {
     const slow = airSound({ vx: 3, vy: 0, vz: 0 }).frequency;
     const fast = airSound({ vx: 19, vy: 0, vz: 0 }).frequency;

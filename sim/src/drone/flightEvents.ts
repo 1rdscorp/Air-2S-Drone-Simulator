@@ -24,6 +24,9 @@ import { type DroneState, motorsRunning } from './droneState';
  *   modeChanged       the flight mode switch was moved; `mode` is the new mode
  *   controlLost       the controller is no longer connected
  *   controlRestored   the controller is connected again
+ *   highWind          the wind where the aircraft flies has become strong
+ *   windTooStrong     it is stronger than the aircraft can stand against: it drifts
+ *   windEased         the wind is no longer a worry
  */
 export const FLIGHT_EVENT_TYPES = [
   'homePointSet',
@@ -45,6 +48,9 @@ export const FLIGHT_EVENT_TYPES = [
   'modeChanged',
   'controlLost',
   'controlRestored',
+  'highWind',
+  'windTooStrong',
+  'windEased',
 ] as const;
 export type FlightEventType = (typeof FLIGHT_EVENT_TYPES)[number];
 
@@ -120,4 +126,25 @@ export function phaseEvents(
       break;
   }
   return events;
+}
+
+/**
+ * Names what has changed about the wind in one simulation step, if anything. An aircraft
+ * that has stopped flying no longer feels the wind; that is not news.
+ */
+export function windEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEventType[] {
+  if (before.windLevel === after.windLevel) {
+    return [];
+  }
+  switch (after.windLevel) {
+    case 'tooStrong':
+      return ['windTooStrong'];
+    case 'high':
+      return ['highWind'];
+    case 'none':
+      return motorsRunning(after.phase) && !after.onGround ? ['windEased'] : [];
+  }
 }

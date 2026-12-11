@@ -108,7 +108,20 @@ export interface DroneState {
   crashSeconds: number;
   /** The aircraft went into the water: the flight is over and it sinks. Only with phase `crashed`. */
   inWater: boolean;
+  /** How the air moves where the aircraft is: its velocity in m/s. Both 0 in still air. */
+  windX: number;
+  windZ: number;
+  /** What the flight controller takes the wind to be: it follows the real one a moment late. */
+  windEstimateX: number;
+  windEstimateZ: number;
+  /** The wind speed of the last few seconds of flight, in m/s; 0 while it does not fly. */
+  windFelt: number;
+  /** What the pilot is warned of: nothing, high wind, or wind the aircraft cannot stand against. */
+  windLevel: WindLevel;
 }
+
+export const WIND_LEVELS = ['none', 'high', 'tooStrong'] as const;
+export type WindLevel = (typeof WIND_LEVELS)[number];
 
 /** The part of the state that is needed to draw the aircraft. */
 export interface DronePose {
@@ -174,6 +187,12 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     flightSeconds: 0,
     crashSeconds: 0,
     inWater: false,
+    windX: 0,
+    windZ: 0,
+    windEstimateX: 0,
+    windEstimateZ: 0,
+    windFelt: 0,
+    windLevel: 'none',
   };
 }
 

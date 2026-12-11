@@ -10,6 +10,7 @@ import {
   formatHeading,
   formatHeight,
   formatSpeed,
+  formatWindWarning,
   hudValues,
   wrap180,
 } from './hudValues';
@@ -118,6 +119,12 @@ describe('hudValues', () => {
     expect(values.flightSeconds).toBe(75.4);
   });
 
+  it('passes on what the aircraft warns of about the wind', () => {
+    expect(hudValues(flying(), 'N').wind).toBe('none');
+    expect(hudValues(flying({ windLevel: 'high' }), 'N').wind).toBe('high');
+    expect(hudValues(flying({ windLevel: 'tooStrong' }), 'N').wind).toBe('tooStrong');
+  });
+
   it('shows a full battery until the battery model exists', () => {
     expect(hudValues(flying({ flightSeconds: 1500 }), 'N').battery).toBe(100);
   });
@@ -200,6 +207,12 @@ describe('display text', () => {
     expect(formatGimbal(24)).toBe('+24°');
     expect(formatGimbal(-0.2)).toBe('0°');
     expect(formatGimbal(0.3)).toBe('0°');
+  });
+
+  it('the wind warning says how bad it is, and nothing while it is no worry', () => {
+    expect(formatWindWarning('none')).toBe('');
+    expect(formatWindWarning('high')).toBe('High wind');
+    expect(formatWindWarning('tooStrong')).toBe('Wind too strong');
   });
 
   it('battery is a whole percentage between 0 and 100', () => {
