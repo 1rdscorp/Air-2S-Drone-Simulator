@@ -420,6 +420,10 @@ Notes for headless and cloud sessions:
   in `water.update(time, camera, light)`. Until then it shows a clear morning.
 - Everything on the water moves with simulated time (`FrameState.simTime`), never with real
   time, so pictures of it are repeatable.
+- The noise patterns drift as "turns" (`DRIFT` in `water.ts`): each is wrapped back to 0
+  at a whole turn, which the repeating noise does not show. The shader may add a drift
+  whole or in whole multiples only; a part of one (`* 0.3`) jumps at every wrap. Something
+  slower gets its own speed in `DRIFT` and its own uniform, as `uCapDrift` has.
 - A place with water implements `waterAt` (and `probeWater` for the tests); `main.ts` hands
   it to the flight. The flight model ends the flight when the aircraft is at or below the
   surface where the water is deeper than `CRASH_CHOSEN.waterDepth`: phase `crashed` with

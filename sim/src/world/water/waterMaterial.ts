@@ -142,7 +142,10 @@ uniform vec3 uSunDirection;
 uniform vec3 uSunLight;
 uniform vec3 uBodyLight;
 uniform sampler2D uNoise;
+// Drifts are parts of a turn that wrap back to 0, and the noise repeats once per turn:
+// add them whole or in whole multiples only, or the pattern jumps at every wrap.
 uniform vec4 uDrift;
+uniform vec2 uCapDrift;
 uniform float uLap;
 uniform vec2 uCaps;
 uniform vec2 uSurf;
@@ -265,7 +268,7 @@ void main() {
   if (uCaps.x > 0.0) {
     // A crest breaks where a short wave rides on top of a high swell.
     float crest = 0.55 * lift / uCaps.y + 0.45 * chop / chopMost;
-    float drifts = texture2D(uNoise, place * 0.013 + uDrift.zw * 0.3).r;
+    float drifts = texture2D(uNoise, place * 0.013 + uCapDrift).r;
     float streaks = texture2D(uNoise, place * vec2(0.19, 0.08) - uDrift.zw).g * 0.5
       + texture2D(uNoise, place * 0.53 + uDrift.zw * 2.0).b * 0.5;
     float breaking = smoothstep(uCaps.x, uCaps.x + 0.16, crest + (drifts - 0.5) * 0.5);
@@ -318,7 +321,10 @@ function linear(color: number): Vector3 {
 /** How a material's uniforms are reached by the code that moves the water. */
 export interface WaterUniforms extends WaveUniforms {
   uCentre: { value: Vector2 };
+  /** Fine grain (x, y) and foam (z, w), as parts of a turn of the noise. */
   uDrift: { value: Vector4 };
+  /** The patches of sea where whitecaps break, as parts of a turn of the noise. */
+  uCapDrift: { value: Vector2 };
   uLap: { value: number };
   /** Where the lines of surf are on their way in, in turns: 0 to 1 while one line takes the place of the next. */
   uSurfTurn: { value: number };
@@ -386,6 +392,7 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
       uBodyLight: { value: new Vector3() },
       uNoise: { value: options.noise },
       uDrift: { value: new Vector4() },
+      uCapDrift: { value: new Vector2() },
       uLap: { value: 0 },
       uCaps: { value: new Vector2(look.whitecaps ?? 0, Math.max(options.crest, 0.001)) },
       uSurf: { value: new Vector2(look.surf?.depth ?? 0, look.surf?.lines ?? 0) },
