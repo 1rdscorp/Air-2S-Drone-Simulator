@@ -1,4 +1,4 @@
-import { type Hit, rayIntoBox, type Vec3 } from './collision';
+import { type Hit, rayIntoBox, type Spans, type Vec3 } from './collision';
 
 /**
  * Many solid things on the ground of a place, found quickly: a town has thousands of
@@ -6,8 +6,10 @@ import { type Hit, rayIntoBox, type Vec3 } from './collision';
  * into squares, each square knows what stands in it, and a question only looks at the
  * few things of one square. Plain numbers and no graphics.
  *
- * Like everything the flight meets, these are described from above: each is a column
- * from far below the ground up to its top, so nothing can be flown under.
+ * Most of these are columns from far below the ground up to their top. One that has an
+ * underside (`bottom`, or the `belly` of something round) hangs in the air and can be
+ * flown under: the deck of a bridge, the crown of a tree. `topAt` is the view from above;
+ * `spansAt` says what is solid at which heights.
  */
 
 /** A solid box with its sides along the x and z axes. */
@@ -18,6 +20,11 @@ export interface SolidBox {
   maxZ: number;
   /** Height of its top in the world, in metres. With a `gable`, the top of its walls. */
   top: number;
+  /**
+   * Height of its underside in the world, in metres, for a box with room below it. It
+   * should be thicker than a kerb is high. Left out, the box reaches down into the ground.
+   */
+  bottom?: number;
   /**
    * A pitched roof on top: its ridge runs along this axis through the middle of the box
    * and lies `rise` metres above the walls.
@@ -37,6 +44,12 @@ export interface SolidRound {
    * of an egg does. Left out, the top is level.
    */
   dome?: number;
+  /**
+   * A rounded underside as well, which makes a whole egg of it: its lowest point lies
+   * this far below its top, at the middle, and the underside rises to meet the dome at
+   * the rim. Needs a `dome`. Left out, the thing reaches down into the ground.
+   */
+  belly?: number;
 }
 
 /** Side of a square of the grid, in metres. */
@@ -139,6 +152,48 @@ export class SolidGrid {
   }
 
   /**
+   * What is solid over a spot, added to `spans`: each thing from its underside (or from
+   * far below the ground) up to its top. The tops are those of `topAt`.
+   */
+  spansAt(x: number, z: number, spans: Spans): void {
+    const found = this.cells.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    if (!found) {
+      return;
+    }
+    const m = this.margin;
+    for (const index of found.boxes) {
+      const box = this.boxes[index];
+      if (box && x >= box.minX - m && x <= box.maxX + m && z >= box.minZ - m && z <= box.maxZ + m) {
+        spans.add(box.bottom ?? -Infinity, boxTop(box, x, z));
+      }
+    }
+    for (const index of found.rounds) {
+      const round = this.rounds[index];
+      if (!round) {
+        continue;
+      }
+      const distance = Math.hypot(x - round.x, z - round.z);
+      if (distance > round.radius + m) {
+        continue;
+      }
+      if (!round.dome) {
+        spans.column(round.top);
+        continue;
+      }
+      const share = Math.min(Math.max(distance - m, 0) / round.radius, 1);
+      const curve = Math.sqrt(1 - share * share);
+      const top = round.top - round.dome * (1 - curve);
+      if (round.belly === undefined) {
+        spans.column(top);
+      } else {
+        // The widest part lies `dome` below the top; the underside hangs from there.
+        const middle = round.top - round.dome;
+        spans.add(middle - (round.belly - round.dome) * curve, top);
+      }
+    }
+  }
+
+  /**
    * The first box along a ray, or null when the way is free for `maxDistance`. The ray
    * goes from square to square and only looks at the boxes of the squares it crosses.
    * A pitched roof counts up to the top of its walls.
@@ -179,7 +234,20 @@ export class SolidGrid {
           }
           this.seenBy[index] = this.rays;
           const floor = box.top - COLUMN_DEPTH_M;
-          const hit = rayIntoBox(origin, direction, { ...box, top: COLUMN_DEPTH_M }, floor);
+          // The box as a ray meets it: from its underside, or from far below, to its top.
+          const hit = rayIntoBox(
+            origin,
+            direction,
+            {
+              minX: box.minX,
+              maxX: box.maxX,
+              minZ: box.minZ,
+              maxZ: box.maxZ,
+              top: COLUMN_DEPTH_M,
+              ...(box.bottom === undefined ? {} : { bottom: box.bottom - floor }),
+            },
+            floor,
+          );
           if (hit && hit.distance <= maxDistance && (!nearest || hit.distance < nearest.distance)) {
             nearest = hit;
           }

@@ -20,7 +20,7 @@ import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
-import { WIND_HOLD_LIMIT } from './drone/air2s.config';
+import { CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
 import type { SceneLight } from './sky/skyModel';
 import { sunPosition } from './sky/sunPosition';
@@ -62,6 +62,7 @@ import { StickMonitor } from './ui/stickMonitor';
 import { timeLabelText, TimeMenu } from './ui/timeMenu';
 import { ToastList } from './ui/toasts';
 import { WorldMenu, worldLabelText } from './ui/worldMenu';
+import type { Gap } from './world/collision';
 import { ENVIRONMENTS, environmentInfo } from './world/catalogue';
 import type { EnvId } from './world/environment';
 import { TEST_FIELD_LIGHTING } from './world/testField';
@@ -189,6 +190,8 @@ function start(): void {
   // counts of the picture itself are kept here: its shadow maps and the view, once.
   renderer.info.autoReset = false;
   const drawn = { calls: 0, triangles: 0 };
+  /** For the question of what lies below the aircraft; filled in anew each time. */
+  const roomBelow: Gap = { floor: 0, ceiling: Infinity };
   const drawPicture = (): void => {
     renderer.info.reset();
     const settle = exposure.settleNow;
@@ -360,10 +363,11 @@ function start(): void {
       });
       // What lies below the aircraft, for the light underneath: land, a roof, or water.
       const place = worlds.current;
-      const surface = Math.max(
-        place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0,
-        place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity,
-      );
+      const below = place?.spaceAt
+        ? place.spaceAt(pose.x, pose.z, pose.y + CRASH_CHOSEN.stepHeight, loop.simTime, roomBelow)
+            .floor
+        : (place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0);
+      const surface = Math.max(below, place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity);
       droneLights.update(
         loop.simTime,
         sim.phase,
@@ -491,11 +495,13 @@ function start(): void {
       loadingScreen.hidden = false;
     },
     onReady: (environment) => {
+      const room = environment.spaceAt?.bind(environment);
       sim.setWorld({
         heightAt: (x, z, time) => environment.heightAt(x, z, time),
         ...(environment.waterAt
           ? { waterAt: (x, z, time) => environment.waterAt?.(x, z, time) ?? null }
           : {}),
+        ...(room ? { spaceAt: room } : {}),
         spawn: {
           x: environment.spawn.position.x,
           z: environment.spawn.position.z,
@@ -521,6 +527,12 @@ function start(): void {
   // The cameras stay above the land of whatever place is loaded. Only the land: a camera
   // that happens to be where an obstacle stands is not thrown up onto its top.
   cameraRig.setGround((x, z) => worlds.current?.landAt?.(x, z) ?? 0);
+  const roomAbove: Gap = { floor: 0, ceiling: Infinity };
+  cameraRig.setCeiling(
+    (x, z, y) =>
+      worlds.current?.spaceAt?.(x, z, y + CRASH_CHOSEN.stepHeight, loop.simTime, roomAbove)
+        .ceiling ?? Infinity,
+  );
 
   // The setup screen and the list of places both take the keyboard and pause the
   // simulation while they are open. Only one of them is open at a time.

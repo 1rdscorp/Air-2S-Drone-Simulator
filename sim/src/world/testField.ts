@@ -11,7 +11,7 @@ import {
   RGBAFormat,
   SRGBColorSpace,
 } from 'three';
-import { type Box, boxAt, BoxWorld, type Hit, type Vec3 } from './collision';
+import { type Box, boxAt, BoxWorld, type Gap, type Hit, type Vec3 } from './collision';
 import { disposeTree } from './dispose';
 import type { Environment, LightingProfile, WorldContext } from './environment';
 import { landingMark } from './landingMark';
@@ -58,6 +58,10 @@ export interface Obstacle {
  * North is -z, east is +x.
  */
 export const TEST_FIELD_OBSTACLES: readonly Obstacle[] = [
+  // An arch to fly through, behind the start to the right: two walls and a beam across.
+  { name: 'arch-left', box: boxAt(17, 20, 1, 6, 4), color: 0x8e7dbe },
+  { name: 'arch-right', box: boxAt(26, 20, 1, 6, 4), color: 0x8e7dbe },
+  { name: 'arch-beam', box: { ...boxAt(21.5, 20, 10, 6, 4.8), bottom: 4 }, color: 0x8e7dbe },
   // A cube to fly round and over.
   { name: 'cube', box: boxAt(14, -26, 4, 4, 4), color: 0xc8553d },
   // A low platform to land on.
@@ -170,8 +174,13 @@ export class TestField implements Environment {
         new MeshStandardMaterial({ color: new Color(obstacle.color), roughness: 0.85 }),
       );
       mesh.name = `obstacle-${obstacle.name}`;
-      mesh.scale.set(box.maxX - box.minX, box.top, box.maxZ - box.minZ);
-      mesh.position.set((box.minX + box.maxX) / 2, box.top / 2, (box.minZ + box.maxZ) / 2);
+      const bottom = box.bottom ?? 0;
+      mesh.scale.set(box.maxX - box.minX, box.top - bottom, box.maxZ - box.minZ);
+      mesh.position.set(
+        (box.minX + box.maxX) / 2,
+        (box.top + bottom) / 2,
+        (box.minZ + box.maxZ) / 2,
+      );
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       ctx.root.add(mesh);
@@ -200,6 +209,11 @@ export class TestField implements Environment {
 
   heightAt(x: number, z: number): number {
     return this.solid.heightAt(x, z);
+  }
+
+  /** The arch can be flown through: under its beam there is room. */
+  spaceAt(x: number, z: number, y: number, time: number, out: Gap): Gap {
+    return this.solid.spaceAt(x, z, y, time, out);
   }
 
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {

@@ -8,9 +8,11 @@ import {
   RIVER,
   RIVER_LEVEL_M,
   TREE_CROWN_SHARE,
+  TREE_TRUNK_FOOT,
+  treeTrunkRadius,
 } from './cityPlan';
 import { CityView, LANDMARK_PAD } from './cityView';
-import type { Hit, Vec3 } from './collision';
+import { type Gap, type Hit, Spans, type Vec3 } from './collision';
 import { disposeTree } from './dispose';
 import type {
   Environment,
@@ -124,6 +126,7 @@ export class City implements Environment {
   private forestView: ForestView | null = null;
   private water: Water | null = null;
   private solid: SolidGrid | null = null;
+  private readonly spans = new Spans();
   private view: CityView | null = null;
   private root: WorldContext['root'] | null = null;
 
@@ -217,8 +220,8 @@ export class City implements Environment {
   }
 
   /**
-   * What is solid: the land (in the river, its bed), a roof, a bridge, the landmark, or
-   * the top of a tree. Nothing can be flown under, the bridges included.
+   * What is solid, seen from above: the land (in the river, its bed), a roof, a bridge,
+   * the landmark, or the top of a tree.
    */
   heightAt(x: number, z: number): number {
     let top = this.terrain?.heightAt(x, z) ?? 0;
@@ -228,6 +231,17 @@ export class City implements Environment {
     }
     const tree = this.forest?.topAt(x, z) ?? null;
     return tree === null ? top : Math.max(top, tree);
+  }
+
+  /**
+   * The room at a height: below the deck of a bridge between its piers, and below the
+   * crown of a tree beside its trunk, there is room to fly.
+   */
+  spaceAt(x: number, z: number, y: number, _time: number, out: Gap): Gap {
+    const spans = this.spans.clear();
+    this.solid?.spansAt(x, z, spans);
+    this.forest?.spansAt(x, z, spans);
+    return spans.gapFor(this.terrain?.heightAt(x, z) ?? 0, y, out);
   }
 
   /** The surface of the river. There is no other water in the valley. */
@@ -312,12 +326,21 @@ export function citySolids(plan: CityPlan): [SolidBox[], SolidRound[]] {
   const rounds: SolidRound[] = landmarkSolids(plan.landmark, GROUND_M);
   rounds.push(...streetLampSolids(streetLamps(plan.roads), GROUND_M));
   for (const tree of plan.trees) {
+    // The crown is an egg on a trunk; below it and round the trunk there is room.
+    const crown = tree.height * TREE_CROWN_SHARE;
     rounds.push({
       x: tree.x,
       z: tree.z,
       radius: tree.radius,
       top: GROUND_M + tree.height,
-      dome: (tree.height * TREE_CROWN_SHARE) / 2,
+      dome: crown / 2,
+      belly: crown,
+    });
+    rounds.push({
+      x: tree.x,
+      z: tree.z,
+      radius: treeTrunkRadius(tree.height) * TREE_TRUNK_FOOT,
+      top: GROUND_M + tree.height - crown / 2,
     });
   }
   return [boxes, rounds];

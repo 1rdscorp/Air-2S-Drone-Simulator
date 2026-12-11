@@ -16,7 +16,15 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type BeachMarks, PIER, PIER_LANDING, pierLamps, TOWER, UMBRELLA } from './beachMarks';
+import {
+  type BeachMarks,
+  PIER,
+  PIER_LANDING,
+  pierLamps,
+  pileRows,
+  TOWER,
+  UMBRELLA,
+} from './beachMarks';
 import { Lamps } from '../core/lamps';
 import { landingMark } from './landingMark';
 
@@ -127,7 +135,7 @@ function railing(
 
 /** The pier; the group's origin is where it leaves the land, at the height of the still sea. */
 export function buildPier(): Group {
-  const { length, halfWidth, deck, thickness, rail, head, piles, lamps } = PIER;
+  const { length, halfWidth, deck, thickness, rail, head, piles, beam, lamps } = PIER;
   const group = new Group();
   group.name = 'pier';
   const wood = paint(COLOURS.deck, 0.9);
@@ -156,16 +164,20 @@ export function buildPier(): Group {
   // Piles in pairs under the walkway, in rows of four under the head, each row with a beam.
   const timber: BufferGeometry[] = [];
   const under = deck - thickness;
-  for (let x = piles.every / 2; x < length; x += piles.every) {
-    const half = (x >= head.from ? head.halfWidth : halfWidth) - piles.inset;
-    const places = x >= head.from ? [-half, -half / 3, half / 3, half] : [-half, half];
-    for (const z of places) {
-      timber.push(postShape(x, z, piles.radius, piles.foot, under));
+  for (const row of pileRows()) {
+    for (const z of row.places) {
+      timber.push(postShape(row.x, z, piles.radius, piles.foot, under));
     }
+    const reach = row.half + beam.beyond;
     timber.push(
       boxShape(
-        { minX: x - 0.15, maxX: x + 0.15, minZ: -half - 0.3, maxZ: half + 0.3 },
-        under - 0.3,
+        {
+          minX: row.x - beam.halfThick,
+          maxX: row.x + beam.halfThick,
+          minZ: -reach,
+          maxZ: reach,
+        },
+        under - beam.deep,
         under,
       ),
     );

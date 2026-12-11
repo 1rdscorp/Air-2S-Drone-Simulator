@@ -43,6 +43,8 @@ import {
   type Rect,
   STREET_M,
   TREE_CROWN_SHARE,
+  TREE_TRUNK_FOOT,
+  treeTrunkRadius,
 } from './cityPlan';
 import { disposeTree } from './dispose';
 import { landingMark } from './landingMark';
@@ -571,7 +573,7 @@ export class CityView {
     // --- Trees -----------------------------------------------------------------------
     const leafy = new MeshLambertMaterial({ color: COLOURS.leaves, flatShading: true });
     const trunks = new InstancedMesh(
-      new CylinderGeometry(1, 1.25, 1, 6, 1, true).translate(0, 0.5, 0),
+      new CylinderGeometry(1, TREE_TRUNK_FOOT, 1, 6, 1, true).translate(0, 0.5, 0),
       new MeshLambertMaterial({ color: COLOURS.trunk }),
       plan.trees.length,
     );
@@ -584,7 +586,7 @@ export class CityView {
     const placed = [0, 0];
     plan.trees.forEach((tree, index) => {
       const crown = (tree.height * TREE_CROWN_SHARE) / 2;
-      const thick = 0.1 + tree.height * 0.014;
+      const thick = treeTrunkRadius(tree.height);
       position.set(tree.x, GROUND_M, tree.z);
       size.set(thick, tree.height - crown, thick);
       trunks.setMatrixAt(index, matrix.compose(position, upright, size));

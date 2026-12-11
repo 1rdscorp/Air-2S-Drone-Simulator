@@ -1,4 +1,5 @@
 import { LAMP_COLOURS, type Lamp } from '../core/lamps';
+import type { Spans } from './collision';
 /**
  * What stands on the beach, as plain numbers: a pier, a lifeguard tower and umbrellas
  * with loungers. This file says how big they are and how high the top of each is over
@@ -23,6 +24,8 @@ export const PIER = {
   head: { from: 136, halfWidth: 6.5 },
   /** Pairs of piles: the gap between pairs, their radius, how far in from the edge, how deep they are drawn. */
   piles: { every: 7.5, radius: 0.2, inset: 0.35, foot: -7 },
+  /** The beam across each row of piles, under the deck: how deep, half its thickness, how far past the piles. */
+  beam: { deep: 0.3, halfThick: 0.15, beyond: 0.3 },
   /** Lamp posts along the left rail: the first, the gap, their top above the deck, the size of the lantern. */
   lamps: { first: 15, every: 30, top: 3.4, radius: 0.2 },
 } as const;
@@ -46,6 +49,37 @@ export function pierLamps(): Lamp[] {
     });
   }
   return list;
+}
+
+/** A row of piles across the pier: how far along it stands and where its piles are across. */
+export interface PileRow {
+  x: number;
+  /** The outermost piles stand this far from the middle. */
+  half: number;
+  places: readonly number[];
+}
+
+/** The row of piles nearest to a distance along the pier: a pair under the walkway, four under the head. */
+export function pileRowNear(x: number): PileRow {
+  const { length, halfWidth, head, piles } = PIER;
+  const last = Math.ceil((length - piles.every / 2) / piles.every) - 1;
+  const index = Math.min(Math.max(Math.round((x - piles.every / 2) / piles.every), 0), last);
+  const at = piles.every / 2 + index * piles.every;
+  const half = (at >= head.from ? head.halfWidth : halfWidth) - piles.inset;
+  return {
+    x: at,
+    half,
+    places: at >= head.from ? [-half, -half / 3, half / 3, half] : [-half, half],
+  };
+}
+
+/** Every row of piles, from the land to the head. */
+export function pileRows(): PileRow[] {
+  const rows: PileRow[] = [];
+  for (let x = PIER.piles.every / 2; x < PIER.length; x += PIER.piles.every) {
+    rows.push(pileRowNear(x));
+  }
+  return rows;
 }
 
 /** The middle of the landing mark on the head of the pier, along and across it. */
@@ -113,6 +147,38 @@ export function pierTop(x: number, z: number, margin = 0): number | null {
     // The landward side of the head, either side of where the walkway comes in.
     (onHead && x <= head.from + reach && across >= halfWidth - reach);
   return railed ? deck + rail.height : deck;
+}
+
+/**
+ * What of the pier is solid over a spot of its own plan, added to `spans` with heights
+ * above `level` (the still sea): the deck with whatever stands on it, down to its
+ * underside or to the beam of a row of piles, and a pile all the way down. Between the
+ * piles there is room below the deck. Says whether the spot is under the pier at all.
+ */
+export function pierSpans(
+  x: number,
+  z: number,
+  margin: number,
+  level: number,
+  spans: Spans,
+): boolean {
+  const top = pierTop(x, z, margin);
+  if (top === null) {
+    return false;
+  }
+  const { deck, thickness, piles, beam } = PIER;
+  const row = pileRowNear(x);
+  for (const place of row.places) {
+    if (Math.hypot(x - row.x, z - place) <= piles.radius + margin) {
+      spans.column(level + top);
+      return true;
+    }
+  }
+  const underBeam =
+    Math.abs(x - row.x) <= beam.halfThick + margin &&
+    Math.abs(z) <= row.half + beam.beyond + margin;
+  spans.add(level + deck - thickness - (underBeam ? beam.deep : 0), level + top);
+  return true;
 }
 
 function inBox(
@@ -234,6 +300,25 @@ export class BeachMarks {
       y: this.level + PIER.deck,
       z: f.z + f.aheadZ * PIER_LANDING.x + f.rightZ * PIER_LANDING.z,
     };
+  }
+
+  /**
+   * What is solid over a spot, added to `spans`: the pier as a deck on piles with room
+   * below, the tower and the umbrellas down to the sand. The tops are those of `topAt`.
+   */
+  spansAt(x: number, z: number, spans: Spans): void {
+    const p = this.pierFrame;
+    const dx = x - p.x;
+    const dz = z - p.z;
+    const along = dx * p.aheadX + dz * p.aheadZ;
+    const across = dx * p.rightX + dz * p.rightZ;
+    if (pierSpans(along, across, this.margin, this.level, spans)) {
+      return;
+    }
+    const top = this.topAt(x, z);
+    if (top !== null) {
+      spans.column(top);
+    }
   }
 
   /** The top of whatever mark is over a spot, in metres, or null where there is none. */

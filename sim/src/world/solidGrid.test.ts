@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Box, BoxWorld, type Vec3 } from './collision';
+import { type Box, BoxWorld, type Gap, Spans, type Vec3 } from './collision';
 import { SOLID_CELL_M, type SolidBox, SolidGrid, type SolidRound } from './solidGrid';
 import { createRandom } from './terrain/noise';
 
@@ -278,5 +278,86 @@ describe('a ray through a town', () => {
 
     expect(house.raycast({ x: -5, y: 3, z: 4 }, east, 100)?.distance).toBeCloseTo(5, 9);
     expect(house.raycast({ x: -5, y: 6, z: 4 }, east, 100)).toBeNull();
+  });
+});
+
+describe('room under things', () => {
+  const spans = new Spans();
+  const room = (grid: SolidGrid, x: number, z: number, y: number, ground = 0): Gap => {
+    grid.spansAt(x, z, spans.clear());
+    return spans.gapFor(ground, y, { floor: NaN, ceiling: NaN });
+  };
+
+  it('has room below a box with an underside, and its top to stand on', () => {
+    const deck: SolidBox = { ...box(-10, 10, -50, 50, 6.5), bottom: 5 };
+    const grid = new SolidGrid([deck, box(-10, 10, -2, 2, 5)], [], 0.25);
+
+    expect(room(grid, 0, 30, 1)).toEqual({ floor: 0, ceiling: 5 });
+    expect(room(grid, 0, 30, 6.5)).toEqual({ floor: 6.5, ceiling: Infinity });
+    // A pier below it stands in the way, wider by the margin.
+    expect(room(grid, 0, 0, 1)).toEqual({ floor: 6.5, ceiling: Infinity });
+    expect(room(grid, 0, 2.2, 1)).toEqual({ floor: 6.5, ceiling: Infinity });
+    expect(room(grid, 0, 2.3, 1)).toEqual({ floor: 0, ceiling: 5 });
+    // From above nothing has changed.
+    expect(grid.topAt(0, 30)).toBe(6.5);
+  });
+
+  it('gives every thing the top that topAt gives it', () => {
+    const random = createRandom(11);
+    const boxes: SolidBox[] = [];
+    const rounds: SolidRound[] = [];
+    for (let index = 0; index < 60; index++) {
+      const x = random() * 300 - 150;
+      const z = random() * 300 - 150;
+      boxes.push({
+        ...box(x, x + 5 + random() * 30, z, z + 5 + random() * 30, 5 + random() * 40),
+        ...(index % 3 === 0 ? { bottom: 3 } : {}),
+      });
+      const dome = 1 + random() * 3;
+      rounds.push({
+        x: random() * 300 - 150,
+        z: random() * 300 - 150,
+        radius: 1 + random() * 4,
+        top: 6 + random() * 10,
+        ...(index % 2 === 0 ? { dome, ...(index % 4 === 0 ? { belly: dome * 2 } : {}) } : {}),
+      });
+    }
+    const grid = new SolidGrid(boxes, rounds, 0.25);
+
+    for (let index = 0; index < 4000; index++) {
+      const x = random() * 320 - 160;
+      const z = random() * 320 - 160;
+      grid.spansAt(x, z, spans.clear());
+      expect(spans.top(-Infinity)).toBe(grid.topAt(x, z) ?? -Infinity);
+    }
+  });
+
+  it('has room under the crown of a tree: an egg on a trunk', () => {
+    // 10 m high, the crown 6 m from top to bottom and 3 m to its rim.
+    const crown: SolidRound = { x: 0, z: 0, radius: 3, top: 10, dome: 3, belly: 6 };
+    const trunk: SolidRound = { x: 0, z: 0, radius: 0.3, top: 7 };
+    const grid = new SolidGrid([], [crown, trunk]);
+
+    // Under the middle of the crown, beside the trunk: the underside is 4 m up.
+    expect(room(grid, 0.5, 0, 1).ceiling).toBeCloseTo(7 - 3 * Math.sqrt(1 - (0.5 / 3) ** 2), 9);
+    expect(room(grid, 0.5, 0, 1).floor).toBe(0);
+    // Towards the rim the underside rises to the widest part of the egg.
+    expect(room(grid, 2.9, 0, 1).ceiling).toBeGreaterThan(6);
+    expect(room(grid, 2.9, 0, 1).ceiling).toBeLessThan(7);
+    // The trunk is solid up into the crown.
+    expect(room(grid, 0.2, 0, 1)).toEqual({
+      floor: 10 - 3 * (1 - Math.sqrt(1 - (0.2 / 3) ** 2)),
+      ceiling: Infinity,
+    });
+    // Beyond the rim there is nothing.
+    expect(room(grid, 3.1, 0, 1)).toEqual({ floor: 0, ceiling: Infinity });
+  });
+
+  it('lets a ray pass under a box with an underside', () => {
+    const grid = new SolidGrid([{ ...box(-10, 10, -50, 50, 6.5), bottom: 5 }], []);
+    const east: Vec3 = { x: 1, y: 0, z: 0 };
+
+    expect(grid.raycast({ x: -40, y: 2, z: 0 }, east, 200)).toBeNull();
+    expect(grid.raycast({ x: -40, y: 6, z: 0 }, east, 200)?.distance).toBeCloseTo(30, 9);
   });
 });

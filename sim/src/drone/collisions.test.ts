@@ -52,13 +52,18 @@ function run(
 }
 
 /** Runs until `done` says so, and returns the seconds it took. */
-function runUntil(state: DroneState, input: Input, done: (state: DroneState) => boolean): number {
+function runUntil(
+  state: DroneState,
+  input: Input,
+  done: (state: DroneState) => boolean,
+  in_: FlightWorld = world,
+): number {
   const controls = frame(input);
   for (let i = 0; i < 120 * SIM_HZ; i++) {
     if (done(state)) {
       return i * SIM_DT;
     }
-    stepDrone(state, controls, SIM_DT, undefined, world);
+    stepDrone(state, controls, SIM_DT, undefined, in_);
   }
   throw new Error('never happened');
 }
@@ -280,6 +285,145 @@ describe('crashing', () => {
 
     expect(state.phase).toBe('idle');
     expect(state.y).toBe(0.15);
+  });
+});
+
+describe('flying under things', () => {
+  /**
+   * An arch 20 m north of the start: two walls 8 m apart and a beam across them, 4 m up
+   * and 0.8 m thick. It is flown through from south to north.
+   */
+  const archBoxes = new BoxWorld(
+    [
+      boxAt(-4.5, -20, 1, 6, 4),
+      boxAt(4.5, -20, 1, 6, 4),
+      { ...boxAt(0, -20, 10, 6, 4.8), bottom: 4 },
+    ],
+    0,
+    0.25,
+  );
+  const arch: FlightWorld = {
+    heightAt: (x, z) => archBoxes.heightAt(x, z),
+    spaceAt: (x, z, y, time, out) => archBoxes.spaceAt(x, z, y, time, out),
+    spawn: { x: 0, z: 0, heading: 0 },
+  };
+  /** In a hover under the middle of the beam. */
+  function under(height: number): DroneState {
+    const state = createFlyingState(height);
+    state.z = -20;
+    state.holdZ = -20;
+    return state;
+  }
+
+  it('flies through the arch at full speed without touching it', () => {
+    const state = createFlyingState(2);
+    run(state, 6, { pitch: 1 }, arch);
+
+    expect(state.z).toBeLessThan(-40);
+    expect(state.phase).toBe('flying');
+    expect(state.y).toBeCloseTo(2, 1);
+  });
+
+  it('has the ground below as its surface there, not the top of the beam', () => {
+    const state = run(under(2), 1, {}, arch);
+
+    expect(state.groundY).toBe(0);
+    expect(heightAboveHome(state)).toBeCloseTo(2, 2);
+  });
+
+  it('lands under the beam, on the ground', () => {
+    const state = under(2);
+    run(state, 0.1, { press: ['takeoffLand'] }, arch);
+    run(state, 12, {}, arch);
+
+    expect(state).toMatchObject({ phase: 'motorsOff', y: 0, onGround: true });
+  });
+
+  it('is stopped by the beam when it climbs into it slowly, and flies on', () => {
+    const state = under(3);
+    run(state, 8, { throttle: 0.1, mode: 'C' }, arch);
+
+    expect(state.phase).toBe('flying');
+    expect(state.y).toBeCloseTo(4 - CRASH_CHOSEN.headroom, 6);
+
+    // Let go, and it stays where it is; push down, and it comes away from the beam.
+    run(state, 2, {}, arch);
+    expect(state.y).toBeLessThanOrEqual(4 - CRASH_CHOSEN.headroom);
+    expect(state.y).toBeGreaterThan(3.6);
+    run(state, 2, { throttle: -0.5 }, arch);
+    expect(state.y).toBeLessThan(3.3);
+    expect(state.phase).toBe('flying');
+  });
+
+  it('crashes when it climbs into the beam fast, and falls to the ground below', () => {
+    const state = under(1);
+    runUntil(state, { throttle: 1, mode: 'S' }, (s) => s.phase === 'crashed', arch);
+
+    expect(state.y).toBeLessThanOrEqual(4 - CRASH_CHOSEN.headroom);
+    run(state, 2, {}, arch);
+    expect(state).toMatchObject({ phase: 'crashed', y: 0, onGround: true });
+  });
+
+  it('crashes into the side of the beam when it comes in at the height of the beam', () => {
+    const state = createFlyingState(4.3);
+    runUntil(state, { pitch: 1 }, (s) => s.phase === 'crashed', arch);
+
+    expect(state.z).toBeGreaterThan(-17.5); // in front of the beam, not inside it
+    expect(state.z).toBeLessThan(-16.5);
+    run(state, 2, {}, arch);
+    expect(state).toMatchObject({ y: 0, onGround: true });
+  });
+
+  it('crashes into a wall of the arch beside the opening', () => {
+    const state = createFlyingState(2, { x: 4.5 });
+    runUntil(state, { pitch: 1 }, (s) => s.phase === 'crashed', arch);
+
+    expect(state.z).toBeGreaterThan(-17.5);
+  });
+
+  it('flies over the beam, and lands on top of it', () => {
+    const over = createFlyingState(8);
+    run(over, 6, { pitch: 1 }, arch);
+    expect(over.z).toBeLessThan(-40);
+    expect(over.phase).toBe('flying');
+
+    const state = under(8);
+    run(state, 0.1, { press: ['takeoffLand'] }, arch);
+    run(state, 14, {}, arch);
+    expect(state).toMatchObject({ phase: 'motorsOff', y: 4.8, onGround: true });
+  });
+
+  it('takes off from under the beam and hovers below it', () => {
+    const state = createDroneState();
+    state.z = -20;
+    run(state, 0.1, { press: ['takeoffLand'] }, arch);
+    run(state, 8, {}, arch);
+
+    expect(state.phase).toBe('flying');
+    expect(state.y).toBeCloseTo(FLIGHT_PROCEDURE.takeoffHeight, 1);
+  });
+
+  it('falls onto the beam, not through it, with the motors cut above it', () => {
+    const state: DroneState = { ...under(30), phase: 'motorsOff' };
+    run(state, 4, {}, arch);
+
+    expect(state).toMatchObject({ phase: 'crashed', y: 4.8, onGround: true });
+  });
+
+  it('is the same flight as ever in a world that knows no room', () => {
+    const plain: FlightWorld = {
+      heightAt: (x, z) => archBoxes.heightAt(x, z),
+      spawn: { x: 0, z: 0, heading: 0 },
+    };
+    // Past the arch on its right, where both worlds are the same.
+    const a = run(createFlyingState(2, { x: 12 }), 6, { pitch: 1, yaw: 0.1 }, arch);
+    const b = run(createFlyingState(2, { x: 12 }), 6, { pitch: 1, yaw: 0.1 }, plain);
+
+    expect(a).toEqual(b);
+    // And without `spaceAt` the arch is solid to the ground: nothing is flown under.
+    const blocked = createFlyingState(2);
+    runUntil(blocked, { pitch: 1 }, (s) => s.phase === 'crashed', plain);
+    expect(blocked.z).toBeGreaterThan(-17.5);
   });
 });
 

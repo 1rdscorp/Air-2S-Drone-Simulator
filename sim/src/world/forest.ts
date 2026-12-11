@@ -1,3 +1,4 @@
+import type { Spans } from './collision';
 import { type Cover, createCover } from './terrain/cover';
 import type { HeightField } from './terrain/heightField';
 
@@ -42,6 +43,17 @@ export interface Tree {
 export const CROWN_STARTS_AT = 0.15;
 /** How far the tips of a palm's fronds hang below its top, as a share of its height. */
 export const PALM_DROOP = 0.2;
+
+/**
+ * The trunks, as shares of the crown's radius: a conifer's at its foot, and a palm's with
+ * the bow it grows in. `forestView.ts` draws them from the same numbers.
+ */
+export const CONIFER_TRUNK = 0.14;
+export const PALM_TRUNK = { foot: 0.06, bow: 0.09 } as const;
+/** A trunk counts as this much thicker than it is, for the aircraft's own width, in metres. */
+const TRUNK_MARGIN_M = 0.2;
+/** How thick a palm's crown of fronds is taken to be: a share of its height, and at least this, in metres. */
+const PALM_CROWN = { share: 0.1, least: 0.6 } as const;
 
 /** A whole number that is thoroughly different for every cell and seed. */
 function hash(ix: number, iz: number, seed: number): number {
@@ -141,6 +153,44 @@ export class Forest {
       }
     }
     return top;
+  }
+
+  /**
+   * What of the trees is solid over a spot, added to `spans`: the trunk from the ground
+   * up, and the crown from its underside to its top. Between the trunks and below the
+   * crowns there is room to fly. The tops are those of `topAt`.
+   */
+  spansAt(x: number, z: number, spans: Spans): void {
+    const { spacing, kind } = this.rules;
+    const cx = Math.floor(x / spacing);
+    const cz = Math.floor(z / spacing);
+    for (let iz = cz - 1; iz <= cz + 1; iz++) {
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        const tree = this.treeInCell(ix, iz);
+        if (!tree) {
+          continue;
+        }
+        const distance = Math.hypot(x - tree.x, z - tree.z);
+        if (distance >= tree.radius) {
+          continue;
+        }
+        const share = distance / tree.radius;
+        if (kind === 'palm') {
+          const top = tree.ground + tree.height * (1 - PALM_DROOP * share * share);
+          const thick = Math.max(tree.height * PALM_CROWN.share, PALM_CROWN.least);
+          spans.add(top - thick, top);
+          if (distance < tree.radius * (PALM_TRUNK.foot + PALM_TRUNK.bow) + TRUNK_MARGIN_M) {
+            spans.column(top);
+          }
+        } else {
+          const under = tree.ground + tree.height * CROWN_STARTS_AT;
+          spans.add(under, tree.ground + tree.height - tree.height * (1 - CROWN_STARTS_AT) * share);
+          if (distance < tree.radius * CONIFER_TRUNK + TRUNK_MARGIN_M) {
+            spans.column(under);
+          }
+        }
+      }
+    }
   }
 
   private grow(ix: number, iz: number): Tree | null {

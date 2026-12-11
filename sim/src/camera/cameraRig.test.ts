@@ -394,3 +394,44 @@ describe('free camera', () => {
     expect(place(rig).position.distanceTo(before)).toBeLessThan(1e-9);
   });
 });
+
+describe('the chase camera under a roof', () => {
+  /** A deck 5 m up, over everything south of z = 10. */
+  const deck = (_x: number, z: number, y: number): number => (z < 10 && y < 5 ? 5 : Infinity);
+
+  it('stays below what the aircraft flies under', () => {
+    const rig = new CameraRig('chase');
+    rig.setCeiling(deck);
+    const camera = place(rig, { y: 4.5 });
+
+    expect(camera.position.y).toBeLessThan(5);
+    expect(camera.position.y).toBeGreaterThan(4.5);
+    expect(camera.position.z).toBeCloseTo(CHASE_DISTANCE_M, 9);
+  });
+
+  it('is where it always is when there is room enough', () => {
+    const rig = new CameraRig('chase');
+    rig.setCeiling(deck);
+
+    expect(place(rig, { y: 1 }).position.y).toBeCloseTo(1 + CHASE_HEIGHT_M, 9);
+    // Above the deck, and out from under it, the sky is open.
+    expect(place(rig, { y: 8 }).position.y).toBeCloseTo(8 + CHASE_HEIGHT_M, 9);
+    expect(place(rig, { y: 4.5, z: 20 }).position.y).toBeCloseTo(4.5 + CHASE_HEIGHT_M, 9);
+  });
+
+  it('stays above the ground all the same, in a room that is very low', () => {
+    const rig = new CameraRig('chase');
+    rig.setCeiling(() => 0.3);
+    const camera = place(rig, { y: 0.1 });
+
+    expect(camera.position.y).toBeCloseTo(0.25, 9);
+  });
+
+  it('is open sky again when it is told nothing', () => {
+    const rig = new CameraRig('chase');
+    rig.setCeiling(deck);
+    rig.setCeiling(null);
+
+    expect(place(rig, { y: 4.5 }).position.y).toBeCloseTo(4.5 + CHASE_HEIGHT_M, 9);
+  });
+});

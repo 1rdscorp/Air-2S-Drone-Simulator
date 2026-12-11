@@ -2,7 +2,7 @@ import type { WebGLRenderer } from 'three';
 import { type BeachSite, beachSite, SEA_LEVEL_M } from './beachLand';
 import { BeachMarks } from './beachMarks';
 import { BeachMarksView } from './beachMarksView';
-import type { Hit, Vec3 } from './collision';
+import { type Gap, type Hit, Spans, type Vec3 } from './collision';
 import { disposeTree } from './dispose';
 import type {
   Environment,
@@ -112,6 +112,7 @@ export class Beach implements Environment {
   private forestView: ForestView | null = null;
   private water: Water | null = null;
   private marks: BeachMarks | null = null;
+  private readonly spans = new Spans();
   private marksView: BeachMarksView | null = null;
   private root: WorldContext['root'] | null = null;
 
@@ -216,8 +217,8 @@ export class Beach implements Environment {
   }
 
   /**
-   * What is solid: the land (under the sea, its bed), the top of a palm, or the top of
-   * the pier, the tower or an umbrella. Nothing can be flown under, the pier included.
+   * What is solid, seen from above: the land (under the sea, its bed), the top of a palm,
+   * or the top of the pier, the tower or an umbrella.
    */
   heightAt(x: number, z: number): number {
     let top = this.terrain?.heightAt(x, z) ?? 0;
@@ -227,6 +228,17 @@ export class Beach implements Environment {
     }
     const mark = this.marks?.topAt(x, z) ?? null;
     return mark === null ? top : Math.max(top, mark);
+  }
+
+  /**
+   * The room at a height: there is room under the pier between its piles, and under the
+   * fronds of a palm beside its trunk. Tower and umbrellas are solid down to the sand.
+   */
+  spaceAt(x: number, z: number, y: number, _time: number, out: Gap): Gap {
+    const spans = this.spans.clear();
+    this.forest?.spansAt(x, z, spans);
+    this.marks?.spansAt(x, z, spans);
+    return spans.gapFor(this.terrain?.heightAt(x, z) ?? 0, y, out);
   }
 
   /** The surface of the sea, waves included. Where sand stands out of it, the sand is higher. */

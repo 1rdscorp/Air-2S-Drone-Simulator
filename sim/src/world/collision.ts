@@ -21,11 +21,112 @@ export interface Hit {
   normal: Vec3;
 }
 
+/** The free room over a spot that an aircraft at some height is in: what is below it and what is above. */
+export interface Gap {
+  /** The surface below, in metres: the ground, a roof, the deck of a bridge. */
+  floor: number;
+  /** The underside of whatever is above, in metres; `Infinity` under the open sky. */
+  ceiling: number;
+}
+
+/**
+ * Room that is lower than this does not count as room: the solid below and the solid
+ * above are taken as one. A little more than the aircraft is high, in metres.
+ */
+export const LEAST_ROOM_M = 0.5;
+
+/**
+ * What is solid over one spot, from the ground up: a list of spans, each with an
+ * underside and a top. A column standing on the ground has its underside far below it.
+ * One list is used again and again, so asking costs no memory.
+ */
+export class Spans {
+  private readonly bottoms: number[] = [];
+  private readonly tops: number[] = [];
+  private count = 0;
+
+  /** Empties the list for the next spot. */
+  clear(): this {
+    this.count = 0;
+    return this;
+  }
+
+  /** Something solid from `bottom` up to `top`, in metres. */
+  add(bottom: number, top: number): void {
+    if (top <= bottom) {
+      return;
+    }
+    // Kept in order of their undersides; there are only ever a few.
+    let at = this.count;
+    while (at > 0 && (this.bottoms[at - 1] ?? 0) > bottom) {
+      this.bottoms[at] = this.bottoms[at - 1] ?? 0;
+      this.tops[at] = this.tops[at - 1] ?? 0;
+      at -= 1;
+    }
+    this.bottoms[at] = bottom;
+    this.tops[at] = top;
+    this.count += 1;
+  }
+
+  /** Something solid from far below the ground up to `top`: a building, a pole. */
+  column(top: number): void {
+    this.add(-Infinity, top);
+  }
+
+  /** The top of the highest thing over the spot, or the ground when there is nothing. */
+  top(ground: number): number {
+    let top = ground;
+    for (let index = 0; index < this.count; index++) {
+      top = Math.max(top, this.tops[index] ?? ground);
+    }
+    return top;
+  }
+
+  /**
+   * The room that holds the height `y`: the floor is the highest surface at or below `y`
+   * and the ceiling the underside of the next thing up. A height inside something solid
+   * gets the room below that thing, so it lies above the ceiling it is given: that is
+   * how the flight notices. The flight asks a little above the aircraft's underside, by
+   * the height of a kerb, which is how it steps onto one.
+   * @param ground height of the land at the spot
+   */
+  gapFor(ground: number, y: number, out: Gap): Gap {
+    let floor = ground;
+    let index = 0;
+    while (index < this.count) {
+      const bottom = this.bottoms[index] ?? 0;
+      let top = this.tops[index] ?? 0;
+      index += 1;
+      if (bottom - floor < LEAST_ROOM_M) {
+        // It stands on the floor, or leaves no room to speak of: part of what is below.
+        floor = Math.max(floor, top);
+        continue;
+      }
+      // There is room below this thing. Whatever touches it from above belongs to it.
+      let next = index;
+      while (next < this.count && (this.bottoms[next] ?? 0) - top < LEAST_ROOM_M) {
+        top = Math.max(top, this.tops[next] ?? 0);
+        next += 1;
+      }
+      if (y < top) {
+        out.floor = floor;
+        out.ceiling = bottom;
+        return out;
+      }
+      floor = Math.max(floor, top);
+      index = next;
+    }
+    out.floor = floor;
+    out.ceiling = Infinity;
+    return out;
+  }
+}
+
 export interface CollisionWorld {
   /**
    * Height of the highest surface at (x, z), in metres: the ground, or the top of whatever
-   * stands there. The aircraft can stand on it. The world is described from above only,
-   * so there is nothing to fly under.
+   * stands there, seen from above. The aircraft can stand on it. What can be flown under
+   * is told by `spaceAt` of the flight's world.
    * @param time simulated time in seconds, for a world in which something solid moves
    *   (a ship on the swell). Left out, it is 0.
    */
@@ -56,7 +157,31 @@ export interface FlightWorld {
    * @param time simulated time in seconds
    */
   waterAt?(x: number, z: number, time: number): number | null;
+  /**
+   * The room that holds the height `y` over a spot: the surface below it and the
+   * underside of whatever is above it (see `Spans.gapFor`). Left out by a world in which
+   * nothing can be flown under; the floor is then `heightAt` and there is no ceiling.
+   * @param out is filled in and handed back
+   */
+  spaceAt?(x: number, z: number, y: number, time: number, out: Gap): Gap;
   spawn: Spawn;
+}
+
+/** The room that holds the height `y` over a spot, in any world. */
+export function roomAt(
+  world: FlightWorld,
+  x: number,
+  z: number,
+  y: number,
+  time: number,
+  out: Gap,
+): Gap {
+  if (world.spaceAt) {
+    return world.spaceAt(x, z, y, time, out);
+  }
+  out.floor = world.heightAt(x, z, time);
+  out.ceiling = Infinity;
+  return out;
 }
 
 /** A solid box standing on the ground, with its sides along the x and z axes. */
@@ -67,6 +192,11 @@ export interface Box {
   maxZ: number;
   /** Height of its top above the ground level of the world, in metres. */
   top: number;
+  /**
+   * Height of its underside above the ground, in metres, for a box that hangs in the air:
+   * the beam of an arch. Left out, the box stands on the ground.
+   */
+  bottom?: number;
 }
 
 /** A box from its centre and size, which is how one thinks of an obstacle. */
@@ -104,6 +234,23 @@ export class BoxWorld implements CollisionWorld {
     }
     return height;
   }
+
+  /** The room an aircraft at height `y` is in: under a box that hangs in the air, or over it. */
+  spaceAt(x: number, z: number, y: number, _time: number, out: Gap): Gap {
+    const m = this.margin;
+    const spans = this.spans.clear();
+    for (const box of this.boxes) {
+      if (x >= box.minX - m && x <= box.maxX + m && z >= box.minZ - m && z <= box.maxZ + m) {
+        spans.add(
+          box.bottom === undefined ? -Infinity : this.groundHeight + box.bottom,
+          this.groundHeight + box.top,
+        );
+      }
+    }
+    return spans.gapFor(this.groundHeight, y, out);
+  }
+
+  private readonly spans = new Spans();
 
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {
     let nearest: Hit | null = null;
@@ -149,7 +296,7 @@ export function rayIntoBox(
 ): { distance: number; normal: Vec3 } | null {
   const axes: [number, number, number, number, Vec3][] = [
     [origin.x, direction.x, box.minX, box.maxX, { x: 1, y: 0, z: 0 }],
-    [origin.y, direction.y, ground, ground + box.top, { x: 0, y: 1, z: 0 }],
+    [origin.y, direction.y, ground + (box.bottom ?? 0), ground + box.top, { x: 0, y: 1, z: 0 }],
     [origin.z, direction.z, box.minZ, box.maxZ, { x: 0, y: 0, z: 1 }],
   ];
   let enter = -Infinity;

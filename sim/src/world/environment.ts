@@ -1,6 +1,6 @@
 import type { Object3D, WebGLRenderer } from 'three';
 import type { SceneLight } from '../sky/skyModel';
-import type { CollisionWorld, Vec3 } from './collision';
+import type { CollisionWorld, Gap, Vec3 } from './collision';
 
 /** The places to fly. `test` is the plain test field, `hills` the terrain engine's own place. */
 export const ENV_IDS = ['test', 'hills', 'mountains', 'city', 'ocean', 'beach'] as const;
@@ -72,6 +72,13 @@ export interface Environment extends CollisionWorld {
    * cameras stay above it. Left out by a place whose land is level at height 0.
    */
   landAt?(x: number, z: number): number;
+  /**
+   * The room that holds the height `y` over a spot: the surface below it and the underside
+   * of whatever is above it (`Spans.gapFor` in `collision.ts`). Left out by a place in
+   * which nothing can be flown under. Where it is there, it must agree with `heightAt`,
+   * which is the same place seen from above.
+   */
+  spaceAt?(x: number, z: number, y: number, time: number, out: Gap): Gap;
   /**
    * Height of the water's surface over a spot at a moment (simulated seconds), waves
    * included, or null where there is none. Left out by a place without water. Where

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { type Gap, Spans } from './collision';
 import {
   BeachMarks,
   type BeachMarksLayout,
   PIER,
   PIER_LANDING,
   pierLamps,
+  pierSpans,
   pierTop,
+  pileRowNear,
+  pileRows,
   TOWER,
   towerTop,
   UMBRELLA,
@@ -206,5 +210,103 @@ describe('the marks of a beach', () => {
 
     expect(bare.topAt(-60, 10)).toBeNull();
     expect(bare.topAt(40, 40)).toBe(PIER.deck);
+  });
+});
+
+describe('room under the pier', () => {
+  const spans = new Spans();
+  const bed = -4;
+  /** The room at a height above the still sea, over a spot of the pier's own plan. */
+  const room = (x: number, z: number, y: number, margin = 0): Gap => {
+    pierSpans(x, z, margin, 0, spans.clear());
+    return spans.gapFor(bed, y, { floor: NaN, ceiling: NaN });
+  };
+  const underside = PIER.deck - PIER.thickness;
+
+  it('stands on rows of piles: pairs under the walkway, fours under the head', () => {
+    const rows = pileRows();
+
+    expect(rows).toHaveLength(20);
+    expect(rows[0]?.x).toBe(PIER.piles.every / 2);
+    expect(rows.every((row) => row.x < PIER.length)).toBe(true);
+    expect(rows.filter((row) => row.places.length === 4)).toHaveLength(2);
+    expect(
+      rows.filter((row) => row.places.length === 4).every((row) => row.x >= PIER.head.from),
+    ).toBe(true);
+    for (const row of rows) {
+      expect(pileRowNear(row.x + 2)).toEqual(row);
+      expect(Math.max(...row.places)).toBe(row.half);
+    }
+    // Beyond either end, the nearest row is the first or the last.
+    expect(pileRowNear(-50)).toEqual(rows[0]);
+    expect(pileRowNear(900)).toEqual(rows.at(-1));
+  });
+
+  it('has room below the deck between the rows of piles', () => {
+    expect(room(60, 0, 1)).toEqual({ floor: bed, ceiling: underside });
+    expect(room(60, PIER.halfWidth - 0.1, 1)).toEqual({ floor: bed, ceiling: underside });
+    // Room for an aircraft above the still sea.
+    expect(underside).toBeGreaterThan(2.5);
+  });
+
+  it('has a beam under the deck at every row, a little lower', () => {
+    const row = pileRowNear(60);
+
+    expect(room(row.x, 0, 1)).toEqual({ floor: bed, ceiling: underside - PIER.beam.deep });
+    expect(room(row.x + PIER.beam.halfThick + 0.01, 0, 1).ceiling).toBe(underside);
+  });
+
+  it('has every pile as something solid from the bed to the deck', () => {
+    for (const row of pileRows()) {
+      for (const place of row.places) {
+        expect(room(row.x, place, 1).floor, `row at ${row.x}`).toBe(pierTop(row.x, place));
+      }
+      // Between the piles of a row the way is free.
+      expect(room(row.x, 0, 1).floor).toBe(bed);
+    }
+    const row = pileRowNear(60);
+    expect(room(row.x + PIER.piles.radius + 0.01, row.half, 1, 0).floor).toBe(bed);
+    expect(room(row.x + PIER.piles.radius + 0.2, row.half, 1, 0.25).floor).toBe(
+      pierTop(row.x, row.half),
+    );
+  });
+
+  it('has the deck, the rails and the lamp posts on top as they were', () => {
+    for (const [x, z] of [
+      [60, 0],
+      [60, PIER.halfWidth - 0.04],
+      [PIER.lamps.first, -(PIER.halfWidth - PIER.rail.thick / 2)],
+      [PIER_LANDING.x, PIER_LANDING.z],
+    ] as const) {
+      const top = pierTop(x, z) ?? NaN;
+      expect(room(x, z, top)).toEqual({ floor: top, ceiling: Infinity });
+      pierSpans(x, z, 0, 0, spans.clear());
+      expect(spans.top(bed)).toBe(top);
+    }
+  });
+
+  it('is not there beside the pier', () => {
+    expect(pierSpans(60, PIER.halfWidth + 0.01, 0, 0, spans.clear())).toBe(false);
+    expect(spans.top(bed)).toBe(bed);
+    expect(pierSpans(60, PIER.halfWidth + 0.2, 0.25, 0, spans.clear())).toBe(true);
+  });
+
+  it('is part of the beach: the tower and the umbrellas stay solid to the sand', () => {
+    const layout: BeachMarksLayout = {
+      pier: { x: 40, z: -20, headingDeg: 180 },
+      tower: { x: -30, z: 6, headingDeg: 180, ground: 2.2 },
+      umbrellas: [{ x: -60, z: 10, ground: 1.9, colour: 0 }],
+    };
+    const marks = new BeachMarks(layout, 0.5);
+    const at = (x: number, z: number, y: number, ground: number): Gap => {
+      marks.spansAt(x, z, spans.clear());
+      return spans.gapFor(ground, y, { floor: NaN, ceiling: NaN });
+    };
+
+    expect(at(40, -20 + 60, 1.5, -3)).toEqual({ floor: -3, ceiling: 0.5 + underside });
+    expect(at(40, -20 + 60, 4, -3).floor).toBe(0.5 + PIER.deck);
+    expect(at(-30, 6, 2.5, 2.2).floor).toBe(marks.topAt(-30, 6));
+    expect(at(-60.5, 10, 2.2, 1.9).floor).toBe(marks.topAt(-60.5, 10));
+    expect(at(0, 0, 3, 2)).toEqual({ floor: 2, ceiling: Infinity });
   });
 });

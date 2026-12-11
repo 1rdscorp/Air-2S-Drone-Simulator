@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CROWN_STARTS_AT, Forest, PALM_DROOP, type TreeRules } from './forest';
+import { type Gap, Spans } from './collision';
+import { CONIFER_TRUNK, CROWN_STARTS_AT, Forest, PALM_DROOP, type TreeRules } from './forest';
 import type { CoverRules } from './terrain/cover';
 import { createHeightField, type TerrainShape } from './terrain/heightField';
 
@@ -184,5 +185,87 @@ describe('a palm as something to fly into', () => {
     expect(half).toBeCloseTo(palm.ground + palm.height * (1 - PALM_DROOP / 4), 6);
     expect(tip).toBeCloseTo(palm.ground + palm.height * (1 - PALM_DROOP), 1);
     expect(palms.topAt(palm.x + palm.radius + 0.01, palm.z)).toBeNull();
+  });
+});
+
+describe('room under the trees', () => {
+  const spans = new Spans();
+  const room = (woods: Forest, x: number, z: number, y: number, ground: number): Gap => {
+    woods.spansAt(x, z, spans.clear());
+    return spans.gapFor(ground, y, { floor: NaN, ceiling: NaN });
+  };
+  const tree = trees.find((candidate) => candidate.height > 15) ?? trees[0];
+  if (!tree) {
+    throw new Error('no tree to test with');
+  }
+  const under = tree.ground + tree.height * CROWN_STARTS_AT;
+
+  it('has room below the branches of a tree, beside its trunk', () => {
+    const beside = tree.radius * 0.6;
+    const gap = room(forest, tree.x + beside, tree.z, tree.ground + 1, tree.ground);
+
+    expect(gap.floor).toBe(tree.ground);
+    expect(gap.ceiling).toBeCloseTo(under, 9);
+    expect(gap.ceiling - gap.floor).toBeGreaterThan(2);
+  });
+
+  it('has the trunk as something solid from the ground to the branches', () => {
+    const gap = room(forest, tree.x + 0.1, tree.z, tree.ground + 1, tree.ground);
+
+    expect(gap.floor).toBeCloseTo(forest.topAt(tree.x + 0.1, tree.z) ?? NaN, 9);
+    expect(gap.ceiling).toBe(Infinity);
+    // The trunk is thin: a little wider than it is drawn, for the aircraft's own width.
+    const trunk = tree.radius * CONIFER_TRUNK;
+    expect(room(forest, tree.x + trunk + 0.3, tree.z, tree.ground + 1, tree.ground).floor).toBe(
+      tree.ground,
+    );
+  });
+
+  it('has the crown as solid as ever from above and from the side', () => {
+    const x = tree.x + tree.radius * 0.5;
+    const top = forest.topAt(x, tree.z) ?? NaN;
+
+    expect(room(forest, x, tree.z, top + 3, tree.ground)).toEqual({
+      floor: top,
+      ceiling: Infinity,
+    });
+    // In the middle of the crown: the room below it, which the height is above.
+    const inside = room(forest, x, tree.z, (under + top) / 2, tree.ground);
+    expect(inside.ceiling).toBeCloseTo(under, 9);
+    expect((under + top) / 2).toBeGreaterThan(inside.ceiling);
+  });
+
+  it('agrees with topAt about the top of every tree', () => {
+    for (const each of trees.slice(0, 300)) {
+      const x = each.x - each.radius * 0.4;
+      const z = each.z + each.radius * 0.3;
+      forest.spansAt(x, z, spans.clear());
+      expect(spans.top(-Infinity)).toBeCloseTo(forest.topAt(x, z) ?? NaN, 9);
+    }
+  });
+
+  it('is open sky where no tree stands', () => {
+    expect(room(forest, 0, 0, 3, 0)).toEqual({ floor: 0, ceiling: Infinity });
+  });
+
+  it('has room under the fronds of a palm, round its bare trunk', () => {
+    const palms = new Forest(createHeightField(LAND), { ...TREES, kind: 'palm', crownShare: 0.3 });
+    const palm = palms.treesIn(-1500, -1500, 3000).find((candidate) => candidate.height > 12);
+    if (!palm) {
+      throw new Error('no palm to test with');
+    }
+    const x = palm.x + palm.radius * 0.6;
+    const top = palms.topAt(x, palm.z) ?? NaN;
+    const gap = room(palms, x, palm.z, palm.ground + 2, palm.ground);
+
+    expect(gap.floor).toBe(palm.ground);
+    expect(gap.ceiling).toBeLessThan(top - 0.5);
+    expect(gap.ceiling).toBeGreaterThan(palm.ground + palm.height * 0.6);
+    // The trunk stands in the way, and from above the fronds are what they were.
+    expect(room(palms, palm.x, palm.z, palm.ground + 2, palm.ground).floor).toBeCloseTo(
+      palm.ground + palm.height,
+      9,
+    );
+    expect(room(palms, x, palm.z, top + 1, palm.ground).floor).toBeCloseTo(top, 9);
   });
 });

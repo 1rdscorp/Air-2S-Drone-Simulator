@@ -14,7 +14,14 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec3 } from './collision';
-import { CROWN_STARTS_AT, type Forest, PALM_DROOP, type Tree } from './forest';
+import {
+  CONIFER_TRUNK,
+  CROWN_STARTS_AT,
+  type Forest,
+  PALM_DROOP,
+  PALM_TRUNK as PALM_TRUNK_SHAPE,
+  type Tree,
+} from './forest';
 
 /**
  * Draws the forest round the viewer. The trees of each square of land are one object
@@ -62,7 +69,7 @@ function painted(geometry: BufferGeometry, hex: number): BufferGeometry {
  * its own size. With a trunk and two tiers of branches.
  */
 export function createTreeGeometry(): BufferGeometry {
-  const trunk = painted(new CylinderGeometry(0.1, 0.14, CROWN_STARTS_AT + 0.05, 5), TRUNK);
+  const trunk = painted(new CylinderGeometry(0.1, CONIFER_TRUNK, CROWN_STARTS_AT + 0.05, 5), TRUNK);
   trunk.translate(0, (CROWN_STARTS_AT + 0.05) / 2, 0);
   const lower = painted(new ConeGeometry(1, 0.5, 7), CROWN_LOW);
   lower.translate(0, CROWN_STARTS_AT + 0.25, 0);
@@ -130,12 +137,12 @@ function frond(turn: number, lift: number, folded: boolean, hex: number): Buffer
  * own size. A slightly bowed trunk and a crown of drooping fronds.
  */
 export function createPalmGeometry(): BufferGeometry {
-  const trunk = painted(new CylinderGeometry(0.035, 0.06, 1, 5, 4), PALM_TRUNK);
+  const trunk = painted(new CylinderGeometry(0.035, PALM_TRUNK_SHAPE.foot, 1, 5, 4), PALM_TRUNK);
   trunk.translate(0, 0.5, 0);
   // A palm never grows dead straight: the trunk bows out and comes back under its crown.
   const at = trunk.getAttribute('position');
   for (let i = 0; i < at.count; i++) {
-    at.setX(i, at.getX(i) + Math.sin(at.getY(i) * Math.PI) * 0.09);
+    at.setX(i, at.getX(i) + Math.sin(at.getY(i) * Math.PI) * PALM_TRUNK_SHAPE.bow);
   }
   trunk.computeVertexNormals();
   const parts = [trunk];

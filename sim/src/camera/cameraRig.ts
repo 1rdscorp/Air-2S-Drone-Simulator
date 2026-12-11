@@ -50,6 +50,8 @@ export const FREE_LIMITS = {
 const FREE_MIN_HEIGHT_M = 0.12;
 /** The chase camera never goes lower than this above the ground, in metres. */
 const CHASE_MIN_HEIGHT_M = 0.25;
+/** The chase camera stays this far below whatever the aircraft is flying under, in metres. */
+const CHASE_HEADROOM_M = 0.12;
 /** The free camera looks at a point this far above the aircraft's underside, in metres. */
 const FREE_TARGET_HEIGHT_M = 0.05;
 
@@ -82,6 +84,7 @@ export function droneCameraVerticalFovDeg(aspect: number): number {
 
 const scratch = new Vector3();
 const levelGround = (): number => 0;
+const openSky = (): number => Infinity;
 
 /** Places the one real camera according to the chosen view. */
 export class CameraRig {
@@ -94,6 +97,7 @@ export class CameraRig {
   /** Direction the chase camera currently looks along; trails the aircraft's heading. */
   private chaseHeading: number | null = null;
   private groundAt: (x: number, z: number) => number = levelGround;
+  private ceilingAt: (x: number, z: number, y: number) => number = openSky;
 
   constructor(mode: CameraMode = 'chase') {
     this.current = mode;
@@ -121,6 +125,14 @@ export class CameraRig {
    */
   setGround(heightAt: ((x: number, z: number) => number) | null): void {
     this.groundAt = heightAt ?? levelGround;
+  }
+
+  /**
+   * Tells the cameras what is overhead: the underside of whatever is above the height `y`
+   * over a spot, or `Infinity` under the open sky. The chase camera stays below it.
+   */
+  setCeiling(ceilingAt: ((x: number, z: number, y: number) => number) | null): void {
+    this.ceilingAt = ceilingAt ?? openSky;
   }
 
   /** Makes the next update jump straight into place instead of easing there. */
@@ -190,7 +202,10 @@ export class CameraRig {
     const x = pose.x - forwardX * CHASE_DISTANCE_M;
     const z = pose.z - forwardZ * CHASE_DISTANCE_M;
     // On a slope the ground behind the aircraft may be higher than the aircraft itself.
-    const y = Math.max(pose.y + CHASE_HEIGHT_M, this.groundAt(x, z) + CHASE_MIN_HEIGHT_M);
+    const ground = this.groundAt(x, z) + CHASE_MIN_HEIGHT_M;
+    // Under a bridge or a tree the camera stays below it too, as long as there is room.
+    const roof = this.ceilingAt(x, z, pose.y) - CHASE_HEADROOM_M;
+    const y = Math.max(Math.min(pose.y + CHASE_HEIGHT_M, roof), ground);
     camera.position.set(x, y, z);
     camera.up.set(0, 1, 0);
     camera.lookAt(
