@@ -1,6 +1,7 @@
 import type { Vec3 } from '../world/collision';
 import type { LightingProfile } from '../world/environment';
 import { type SkyPosition, skyDirection } from './sunPosition';
+import { type Weather, WEATHERS } from './weather';
 
 /**
  * The light of a moment, as plain numbers: from how high the sun stands, and from what a
@@ -10,6 +11,10 @@ import { type SkyPosition, skyDirection } from './sunPosition';
  * With the sun well up, the result is the place's own clear day. As the sun goes down the
  * sunlight weakens and reddens, the sky goes through sunset and dusk into night, and the
  * picture is made brighter so that something can still be seen. Tune a time of day here.
+ *
+ * The weather comes last: haze and cloud take sunlight away and give it back as light
+ * from the whole sky, veil the sky's colour and shorten the view (`weather.ts`). In clear
+ * weather nothing is changed.
  *
  * Colours are [red, green, blue] in the renderer's linear working space, where 1 is a
  * fully lit white surface before the picture is made brighter or darker.
@@ -40,6 +45,12 @@ export interface SceneLight {
   /** Distance at which the haze starts and where it hides everything, in metres. */
   hazeStart: number;
   hazeEnd: number;
+  /**
+   * How far the haze over the land has the colour of the sky as it is shown in the
+   * picture, 0 to 1: all the way in fog and under an overcast sky, where land and sky
+   * must melt into each other; not at all on a clear day. See `toneMap.ts`.
+   */
+  hazeAsSky: number;
   /** How bright the picture is made: 1 by day, more in the dark. */
   exposure: number;
   /**
@@ -60,6 +71,13 @@ export interface SceneLight {
   pole: Vec3;
   /** How far lamps are switched on, 0 to 1: street lights, windows, the lighthouse. */
   lamps: number;
+  /**
+   * The cloud layer: the share of the sky it covers (0 for none), and the colours of its
+   * bright and its dark parts.
+   */
+  cloudCover: number;
+  cloudLit: Rgb;
+  cloudShade: Rgb;
 }
 
 /** What the night needs to know besides the sun. All of it may be left out. */
@@ -194,12 +212,39 @@ const STARS_FULL_DEG = -13;
 const LAMPS_FROM_DEG = 1.5;
 const LAMPS_FULL_DEG = -4;
 
+/**
+ * Clouds and haze are lit by the sun and by the sky. These are the shares of each in the
+ * bright parts of a cloud, in its dark parts and in the veil of haze; a cloud also takes
+ * some of the glow round a low sun, and of the moonlight.
+ */
+const CLOUD_LIT = { sun: 0.95, sky: 0.55, glow: 0.45, moon: 0.5 };
+const CLOUD_SHADE = { sun: 0.42, sky: 0.5, glow: 0.12, moon: 0.2 };
+const VEIL = { sun: 0.62, sky: 0.75, glow: 0.2 };
+/** A heavy cloud is as dark as this share of a thin one's dark parts, in its bright and its dark parts. */
+const HEAVY_LIT = 0.9;
+const HEAVY_SHADE = 0.55;
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+}
+
+function scale(colour: Rgb, by: number): Rgb {
+  return [colour[0] * by, colour[1] * by, colour[2] * by];
+}
+
+/** Several lights added up: each a colour and how much of it. */
+function blend(...parts: readonly (readonly [Rgb, number])[]): Rgb {
+  const sum: [number, number, number] = [0, 0, 0];
+  for (const [colour, share] of parts) {
+    sum[0] += colour[0] * share;
+    sum[1] += colour[1] * share;
+    sum[2] += colour[2] * share;
+  }
+  return sum;
 }
 
 function smoothstep(from: number, to: number, x: number): number {
@@ -241,11 +286,15 @@ export function hexToLinear(hex: number): Rgb {
   ];
 }
 
-/** The light of the moment the sun stands at `sun`, in a place with this clear day. */
+/**
+ * The light of the moment the sun stands at `sun`, in a place with this clear day.
+ * @param weather what the weather makes of it; clear if left out
+ */
 export function sceneLight(
   sun: SkyPosition,
   profile: LightingProfile,
   night: NightSky = {},
+  weather: Readonly<Weather> = WEATHERS.clear,
 ): SceneLight {
   const degrees = (sun.elevation * 180) / Math.PI;
   const day = smoothstep(DAY_FROM_DEG, DAY_FULL_DEG, degrees);
@@ -255,8 +304,8 @@ export function sceneLight(
     toLinear(profile.sky[1] / 255),
     toLinear(profile.sky[2] / 255),
   ];
-  const horizon = mix(at(HORIZON, degrees), placeSky, day);
-  const zenith = mix(
+  const clearHorizon = mix(at(HORIZON, degrees), placeSky, day);
+  const clearZenith = mix(
     at(ZENITH, degrees),
     [
       placeSky[0] * DAY_ZENITH_SHARE[0],
@@ -274,7 +323,7 @@ export function sceneLight(
   const glowColor = at(GLOW_COLOR, degrees);
 
   // Light from the sky has the sky's colour, a good deal paler; by day the place says which.
-  const overhead = mix(zenith, horizon, 0.5);
+  const overhead = mix(clearZenith, clearHorizon, 0.5);
   const brightest = Math.max(overhead[0], overhead[1], overhead[2], 1e-6);
   const fromSky = mix(
     [overhead[0] / brightest, overhead[1] / brightest, overhead[2] / brightest],
@@ -283,7 +332,8 @@ export function sceneLight(
   );
 
   const sunDirection = skyDirection(sun);
-  const sunStrength = profile.sunStrength * at(SUN_SHARE, degrees);
+  const sunShare = at(SUN_SHARE, degrees);
+  const sunStrength = profile.sunStrength * sunShare * weather.sun;
 
   // The moon: a share of the sunlight, by how much of it is lit and how high it stands.
   const moon = night.moon;
@@ -291,9 +341,35 @@ export function sceneLight(
   const moonLit = moon ? (1 - Math.cos(moon.phase * 2 * Math.PI)) / 2 : 0;
   const moonDegrees = moon ? (moon.position.elevation * 180) / Math.PI : -90;
   const sunGone = 1 - smoothstep(MOON_FULL_SUN_DEG, MOON_FROM_SUN_DEG, degrees);
+  const moonHeightShare = at(MOON_HEIGHT_SHARE, moonDegrees);
+  const moonShare = MOON_SHARE * moonLit * moonHeightShare * sunGone;
   const moonStrength =
-    profile.sunStrength * MOON_SHARE * moonLit * at(MOON_HEIGHT_SHARE, moonDegrees) * sunGone;
-  const moonBrightness = lerp(0.35, MOON_DISC_BRIGHTNESS, sunGone);
+    profile.sunStrength * MOON_SHARE * moonLit * moonHeightShare * sunGone * weather.sun;
+  const moonBrightness = lerp(0.35, MOON_DISC_BRIGHTNESS, sunGone) * weather.disc;
+
+  // What lights cloud and haze: the sun as it is before the weather takes of it, the sky
+  // overhead, the glow round a low sun, and the moon.
+  const sunLight = scale(sunColor, sunShare);
+  const skyGlow = scale(glowColor, glowStrength);
+  const moonLight = scale(MOON_TINT, moonShare);
+  const cloudOf = (shares: { sun: number; sky: number; glow: number; moon: number }): Rgb =>
+    blend(
+      [sunLight, shares.sun],
+      [overhead, shares.sky],
+      [skyGlow, shares.glow],
+      [moonLight, shares.moon],
+    );
+  const thinLit = cloudOf(CLOUD_LIT);
+  const thinShade = cloudOf(CLOUD_SHADE);
+  const heavy = weather.cloud.heavy;
+
+  // The veil of haze over the sky, most of all low down. The haze over the land fades into it.
+  const veil = scale(
+    blend([sunLight, VEIL.sun], [overhead, VEIL.sky], [skyGlow, VEIL.glow]),
+    weather.veilBright,
+  );
+  const horizon = mix(clearHorizon, veil, weather.veil);
+  const zenith = mix(clearZenith, veil, weather.veilUp);
 
   const lightFrom = sunStrength > 0 ? 'sun' : moonStrength > 0 ? 'moon' : 'none';
 
@@ -304,17 +380,14 @@ export function sceneLight(
     sunStrength,
     horizon,
     zenith,
-    glow: [glowColor[0] * glowStrength, glowColor[1] * glowStrength, glowColor[2] * glowStrength],
-    disc: [
-      sunColor[0] * DISC_BRIGHTNESS,
-      sunColor[1] * DISC_BRIGHTNESS,
-      sunColor[2] * DISC_BRIGHTNESS,
-    ],
+    glow: scale(skyGlow, weather.glow),
+    disc: scale(sunColor, DISC_BRIGHTNESS * weather.disc),
     skyLightColor: mix(fromSky, hexToLinear(profile.skyLightColor), day),
     groundLightColor: hexToLinear(profile.groundLightColor),
-    skyLightStrength: profile.skyLightStrength * at(SKY_LIGHT_SHARE, degrees),
-    hazeStart: profile.hazeStart,
-    hazeEnd: profile.hazeEnd,
+    skyLightStrength: profile.skyLightStrength * at(SKY_LIGHT_SHARE, degrees) * weather.skyLight,
+    hazeStart: profile.hazeStart * weather.hazeNear,
+    hazeEnd: Math.min(profile.hazeEnd * weather.visibility, weather.visibilityMost),
+    hazeAsSky: weather.veil,
     exposure: at(EXPOSURE, degrees),
     lightDirection: lightFrom === 'moon' ? moonDirection : sunDirection,
     lightColor: lightFrom === 'moon' ? MOON_TINT : sunColor,
@@ -327,9 +400,12 @@ export function sceneLight(
       MOON_TINT[1] * moonBrightness,
       MOON_TINT[2] * moonBrightness,
     ],
-    stars: 1 - smoothstep(STARS_FULL_DEG, STARS_FROM_DEG, degrees),
+    stars: (1 - smoothstep(STARS_FULL_DEG, STARS_FROM_DEG, degrees)) * weather.stars,
     starsTurn: night.starsTurn ?? 0,
     pole: night.pole ?? { x: 0, y: 1, z: 0 },
     lamps: 1 - smoothstep(LAMPS_FULL_DEG, LAMPS_FROM_DEG, degrees),
+    cloudCover: weather.cloud.cover,
+    cloudLit: mix(thinLit, scale(thinShade, HEAVY_LIT), heavy),
+    cloudShade: mix(thinShade, scale(thinShade, HEAVY_SHADE), heavy),
   };
 }

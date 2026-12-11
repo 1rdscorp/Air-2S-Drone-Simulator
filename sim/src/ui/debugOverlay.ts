@@ -23,6 +23,8 @@ export interface DebugInfo {
   world: { name: string | null; stats: WorldStats };
   /** The time of day: as the clock shows it, the sun's height in degrees, and the time speed. */
   sky: { clock: string; sunElevationDeg: number; timeSpeed: number };
+  /** The weather: its name, and the wind where the aircraft is, in m/s and by where it comes from. */
+  weather: { name: string; windSpeed: number; windFromDeg: number };
   /** The cable link to a DJI controller in one line, or null where it is not in use. */
   djiRc: string | null;
   drone: {
@@ -96,6 +98,15 @@ export function formatSky(sky: DebugInfo['sky']): string {
   return parts.join(' · ');
 }
 
+/** The weather in one line, for example "Windy · wind 8.4 m/s from 250° at the aircraft". */
+export function formatWeather(weather: DebugInfo['weather']): string {
+  if (weather.windSpeed < 0.05) {
+    return `${weather.name} · no wind`;
+  }
+  const from = String(Math.round(weather.windFromDeg) % 360).padStart(3, '0');
+  return `${weather.name} · wind ${weather.windSpeed.toFixed(1)} m/s from ${from}° at the aircraft`;
+}
+
 /** The overlay text. A pure function, so it can be tested without a browser. */
 export function formatDebugText(info: DebugInfo): string {
   const { params } = info;
@@ -111,6 +122,7 @@ export function formatDebugText(info: DebugInfo): string {
     ['Camera', `${info.camera} · gimbal ${formatGimbal(info.drone.gimbalDeg)}`],
     ['Place', formatWorld(info.world)],
     ['Time of day', formatSky(info.sky)],
+    ['Weather', formatWeather(info.weather)],
     ['Seed', String(params.seed)],
     ['Quality', params.quality ?? '–'],
   ];

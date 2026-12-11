@@ -3,6 +3,7 @@ import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
 import { STICK_MODES, type StickMode } from '../input/types';
 import { dayOfYear, daysInMonth } from '../sky/sunPosition';
 import { MAX_LATITUDE_DEG, MAX_TIME_SPEED } from '../sky/timeOfDay';
+import { MAX_WIND_SPEED, WEATHER_IDS, type WeatherId } from '../sky/weather';
 import { ENV_IDS, type EnvId } from '../world/environment';
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './gameLoop';
 
@@ -12,7 +13,7 @@ export type QualityId = (typeof QUALITY_IDS)[number];
 
 /**
  * Settings read from the page address, for example
- * `?env=city&time=21.5&seed=7&quality=low&debug=1&paused=1&speed=0.5&stickmode=2&sound=0`.
+ * `?env=city&time=21.5&weather=windy&seed=7&quality=low&debug=1&paused=1&speed=0.5&sound=0`.
  * They make any view repeatable, which screenshots and tests rely on.
  */
 export interface SimParams {
@@ -28,6 +29,14 @@ export interface SimParams {
   timeSpeed: number;
   /** Automatic exposure: the picture is made brighter or darker by what is in view. Address name: `autoexposure`. */
   autoExposure: boolean;
+  /** The weather at the start; clear when left out. */
+  weather: WeatherId | null;
+  /** Wind speed 10 m above the ground in m/s, in place of the weather's own. Address name: `wind`. */
+  windSpeed: number | null;
+  /** The compass bearing the wind comes from, in degrees. Address name: `winddir`. */
+  windFromDeg: number | null;
+  /** How gusty the wind is, 0 (steady) to 1. Address name: `gusts`. */
+  windGusts: number | null;
   /** Seed for everything generated. Not used yet. TODO(step-11) */
   seed: number;
   /** Graphics quality preset. Not used yet. TODO(step-20) */
@@ -61,6 +70,10 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   latitude: null,
   timeSpeed: 0,
   autoExposure: true,
+  weather: null,
+  windSpeed: null,
+  windFromDeg: null,
+  windGusts: null,
   seed: 1,
   quality: null,
   debug: false,
@@ -142,6 +155,10 @@ export function parseParams(search: string): ParsedParams {
   params.timeOfDay = numberBetween('time', 0, 24);
   params.latitude = numberBetween('lat', -MAX_LATITUDE_DEG, MAX_LATITUDE_DEG);
   params.timeSpeed = numberBetween('timespeed', 0, MAX_TIME_SPEED) ?? DEFAULT_PARAMS.timeSpeed;
+  params.weather = oneOf('weather', WEATHER_IDS);
+  params.windSpeed = numberBetween('wind', 0, MAX_WIND_SPEED);
+  params.windFromDeg = numberBetween('winddir', 0, 360);
+  params.windGusts = numberBetween('gusts', 0, 1);
 
   const date = query.get('date');
   if (date !== null) {
