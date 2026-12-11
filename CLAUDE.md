@@ -21,8 +21,9 @@ in its decision log (section 9).
     finer towards the viewer and are built in background workers.
   - `sim/src/world/water/` — the water: waves as plain numbers, and the surface that
     draws them.
-  - `sim/src/sky/` — the time of day: where the sun and the moon stand, the light of a
-    moment as plain numbers, the sky that is drawn, and automatic exposure.
+  - `sim/src/sky/` — the time of day and the weather: where the sun and the moon stand,
+    the light of a moment as plain numbers, the sky that is drawn, automatic exposure,
+    the wind and the five kinds of weather.
   - `sim/src/core/` — the loop, the stage (lights, shadows), lamps, the test hook.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
@@ -86,10 +87,11 @@ Notes for headless and cloud sessions:
   number; generated land is different for every seed), `?time=0..24` (the hour),
   `?date=12-21` (month-day), `?lat=-60..60`, `?timespeed=` (seconds of the day for every
   second of flight; 0 stands still), `?autoexposure=0` (the picture is not made brighter
-  or darker by what is in view), plus `quality`, which is read now and used from
-  Step 20.
+  or darker by what is in view), `?weather=clear|hazy|overcast|windy|fog`, `?wind=0..40`
+  (m/s at 10 m, in place of the weather's own), `?winddir=0..360` (the bearing it comes
+  from), `?gusts=0..1`, plus `quality`, which is read now and used from Step 20.
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, L time of day, N DJI controller by cable, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, N DJI controller by cable, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
@@ -104,7 +106,10 @@ Notes for headless and cloud sessions:
   shadows (`lightFrom`: sun, moon or none), the moon's phase and place, `stars`, `lamps`,
   and for automatic exposure `metered` and `exposureUsed`), `setTime(hour or
 'sunrise' | 'noon' | 'golden' | 'sunset' | 'blue' | 'night')` (draws a frame),
-  `setTimeSpeed(n)`, `params`.
+  `setTimeSpeed(n)`, `getWeather()` (the weather, its wind at 10 m and at the aircraft,
+  what the aircraft warns of (`level`), the wind it can hold against (`holdLimit`), cloud
+  and how far one sees), `setWeather(id)` (draws a frame), `setWind({ speed?, fromDeg?,
+gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
   with `?paused=1`, call `__sim.reset({ height: 20 })` to start in a hover, then
   `__sim.setControls({ pitch: 1, mode: 'S', buttons: { takeoffLand: true } })`,
@@ -500,11 +505,56 @@ Notes for headless and cloud sessions:
 - The time of day panel is `ui/timeMenu.ts` (key L, or the time in the corner). While it
   is open it takes the keyboard and the simulation waits, but the view is drawn, so the
   light changes as the slider moves. It sets the hour and the time speed only.
-- Stars, the moon and its light, lamps and automatic exposure: see "Night". Clouds are
-  Step 19.
+- Stars, the moon and its light, lamps and automatic exposure: see "Night". Clouds, haze
+  and fog: see "Weather and wind".
 - A picture test of a time of day: `__sim.setTime(...)`, then the picture; see
   `sim/e2e/sky.spec.ts`. The same file checks a shadow by reading the brightness of the
   middle of the picture right after drawing.
+
+## Weather and wind
+
+- `sky/wind.ts` is the wind as plain numbers: a `Wind` (speed 10 m above the ground, the
+  bearing it comes from, how gusty it is, a seed) and `windAt(wind, height, time)`, the
+  air's velocity at a height and a moment. It is stronger higher up (`WIND_PROFILE`), and
+  gusts are a few slow sines of simulated time, so the same flight meets the same wind.
+- The flight takes the wind as a last argument (`stepDrone(..., wind)`; `Simulation.wind`).
+  Drag is measured against the air. The controller keeps an estimate of the wind and leans
+  against it, up to `WIND_CHOSEN.strongWindTilt` (35°) in every flight mode, so the
+  aircraft holds its place up to `WIND_HOLD_LIMIT` (about 19 m/s) and drifts above it.
+  In still air the flight is bit for bit what it was. Wind numbers are tuned in
+  `WIND_CHOSEN` in `air2s.config.ts`.
+- `state.windFelt` is the wind of the last few seconds and `state.windLevel` what is
+  warned of (`none`, `high` from 8 m/s, `tooStrong` when the tilt is used up), only in
+  powered flight off the ground. The events are `highWind`, `windTooStrong`, `windEased`;
+  the display shows a badge (`data-hud="wind"`).
+- A hover holds a spot: an aircraft blown off it flies back to it at the pace of position
+  hold once the wind lets it. A test that wants it to stay where it was blown to has to
+  move the sticks.
+- `sky/weather.ts` is the five kinds of weather as plain numbers (`WEATHERS`): wind,
+  how far one sees, how much of the sunlight is left, the veil over the sky, the cloud.
+  `sceneLight(sun, profile, night, weather)` makes the light from them. Clear changes
+  nothing at all, so every picture and test of a clear day is what it was. Tune a kind of
+  weather in `weather.ts`, never in a shader.
+- The clouds are one level sheet drawn by the sky's shader (`skyDome.ts`): noise that
+  repeats, thresholded by the cover, hiding sun, moon and stars. They drift by simulated
+  time (`cloudDrift`, handed over for every picture) and cast no shadows on the land.
+- Haze and fog are the renderer's distance haze with a nearer end, the same everywhere:
+  fog has no top to climb out of. The camera's far limit comes in with it, so in fog
+  nothing beyond is drawn.
+- The renderer mixes haze in after tone mapping, the sky is drawn through it. So in
+  weather that veils the sky the haze is given the sky's colour as it is shown
+  (`applyHaze`, `sky/toneMap.ts`, by `SceneLight.hazeAsSky`), for every picture at its own
+  exposure; a browser test compares fogged land with the sky. On a clear day the haze is
+  left as it always was, a little bluer than the sky at the horizon.
+- By night the weather gives the land less light, not more: there is no sunlight for
+  cloud to scatter (`SCATTER_FROM_DEG` in `skyModel.ts`).
+- The weather is chosen in the time of day panel (keys C H O W F) and named in the corner
+  label; `main.ts` keeps it across places. A wind set by hand (`?wind=`, `setWind`) stays
+  when the weather changes.
+- Picture tests of weather keep the wind off (`setWind({ speed: 0 })`): a leaning aircraft
+  tilts the picture. See `sim/e2e/weather.spec.ts`.
+- Not there yet: water, trees and whitecaps that follow the wind; shadows of clouds; rain;
+  fog with a top; turbulence behind buildings and hills; wind as a sound of the place.
 
 ## Night
 
@@ -554,8 +604,7 @@ Notes for headless and cloud sessions:
 - At night a place's picture has the moon's shadows in it. The view by itself (no
   shadow map) is counted at blue hour, when neither sun nor moon lights the land; the
   "from high up" tests do that.
-- Not there yet: lamps that light walls and things, bloom (Step 20), clouds over the
-  moon (Step 19).
+- Not there yet: lamps that light walls and things, bloom (Step 20).
 
 ## Sound
 
@@ -572,7 +621,9 @@ Notes for headless and cloud sessions:
     scripted flight to a sound file and prints its loudness and strongest note second by
     second. Send the file to the owner to listen to; that is the "screenshot" for sound.
 - A new sound belongs to the step that brings the thing it is for: battery warnings to
-  Step 26, obstacle beeps to Step 27, wind to Step 19, surroundings to the environments.
+  Step 26, obstacle beeps to Step 27, surroundings to the environments. The rushing air
+  follows the speed through the air, so a hover in wind is heard; wind as a sound of the
+  surroundings is not there yet.
 
 ## Picture tests
 
