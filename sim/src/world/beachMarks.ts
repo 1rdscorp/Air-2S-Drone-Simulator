@@ -1,3 +1,4 @@
+import { LAMP_COLOURS, type Lamp } from '../core/lamps';
 /**
  * What stands on the beach, as plain numbers: a pier, a lifeguard tower and umbrellas
  * with loungers. This file says how big they are and how high the top of each is over
@@ -25,6 +26,27 @@ export const PIER = {
   /** Lamp posts along the left rail: the first, the gap, their top above the deck, the size of the lantern. */
   lamps: { first: 15, every: 30, top: 3.4, radius: 0.2 },
 } as const;
+
+/**
+ * The lamps of the pier, in its own frame (heights above the still sea): one in every
+ * lantern, each with a pool of light on the deck in front of it.
+ */
+export function pierLamps(): Lamp[] {
+  const { halfWidth, deck, rail, head, lamps } = PIER;
+  const list: Lamp[] = [];
+  for (let x = lamps.first; x < head.from; x += lamps.every) {
+    list.push({
+      x,
+      y: deck + lamps.top - 0.15,
+      z: -(halfWidth - rail.thick / 2),
+      color: LAMP_COLOURS.street,
+      size: 0.9,
+      // The deck is narrow: the pool lies on its middle and stays on the planks.
+      pool: { radius: halfWidth - 0.1, y: deck, z: 0, strength: 1.2 },
+    });
+  }
+  return list;
+}
 
 /** The middle of the landing mark on the head of the pier, along and across it. */
 export const PIER_LANDING = { x: 143, z: 0, radius: 2.3 } as const;

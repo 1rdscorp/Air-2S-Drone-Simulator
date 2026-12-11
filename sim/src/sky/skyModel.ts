@@ -42,6 +42,33 @@ export interface SceneLight {
   hazeEnd: number;
   /** How bright the picture is made: 1 by day, more in the dark. */
   exposure: number;
+  /**
+   * The light that casts the shadows: the sun, or the moon once the sun is down. Its
+   * strength is 0 when neither shines; `lightFrom` says which it is.
+   */
+  lightDirection: Vec3;
+  lightColor: Rgb;
+  lightStrength: number;
+  lightFrom: 'sun' | 'moon' | 'none';
+  /** Unit vector towards the moon, how much of its disc is lit (0 to 1), and how bright that is. */
+  moonDirection: Vec3;
+  moonLit: number;
+  moonDisc: Rgb;
+  /** How well the stars show, 0 to 1, and how the sky has turned: about `pole`, by `starsTurn` radians. */
+  stars: number;
+  starsTurn: number;
+  pole: Vec3;
+  /** How far lamps are switched on, 0 to 1: street lights, windows, the lighthouse. */
+  lamps: number;
+}
+
+/** What the night needs to know besides the sun. All of it may be left out. */
+export interface NightSky {
+  /** Where the moon stands, and how far it is through its month (0 new, 0.5 full). */
+  moon?: { position: SkyPosition; phase: number };
+  /** How far the sky has turned about the pole, in radians, and where the pole is. */
+  starsTurn?: number;
+  pole?: Vec3;
 }
 
 type Curve<T> = readonly (readonly [number, T])[];
@@ -119,16 +146,19 @@ const DISC_BRIGHTNESS = 30;
  * real thing does: a camera would open up as the light goes, and this stands in for that.
  */
 const SKY_LIGHT_SHARE: Curve<number> = [
-  [-18, 0.3],
-  [-12, 0.36],
-  [-6, 0.5],
+  [-18, 0.17],
+  [-12, 0.24],
+  [-6, 0.44],
   [-3, 0.66],
   [0, 0.8],
   [6, 0.95],
   [12, 1],
 ];
 
-/** TODO(step-18): exposure that follows what is in the picture. */
+/**
+ * How bright the picture is made, by the sun's height. Automatic exposure corrects this
+ * by what is in view (`exposure.ts`).
+ */
 const EXPOSURE: Curve<number> = [
   [-18, 1.6],
   [-12, 1.5],
@@ -137,6 +167,32 @@ const EXPOSURE: Curve<number> = [
   [6, 1.2],
   [20, 1],
 ];
+
+/** Moonlight at full moon, high in the sky, as a share of the place's sunlight. */
+const MOON_SHARE = 0.1;
+/** Moonlight is cool. */
+const MOON_TINT: Rgb = [0.62, 0.76, 1];
+/** Moonlight left by the moon's height in degrees. */
+const MOON_HEIGHT_SHARE: Curve<number> = [
+  [-0.8, 0],
+  [0, 0.12],
+  [4, 0.45],
+  [12, 0.8],
+  [30, 1],
+];
+/** The moon lights the land only once the sun is this far down, fully at the second height. */
+const MOON_FROM_SUN_DEG = -4;
+const MOON_FULL_SUN_DEG = -9;
+/** How bright the lit part of the moon's disc is by night; by day it is pale. */
+const MOON_DISC_BRIGHTNESS = 0.8;
+
+/** The stars come out between these heights of the sun. */
+const STARS_FROM_DEG = -5;
+const STARS_FULL_DEG = -13;
+
+/** Lamps are switched on between these heights of the sun. */
+const LAMPS_FROM_DEG = 1.5;
+const LAMPS_FULL_DEG = -4;
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -186,7 +242,11 @@ export function hexToLinear(hex: number): Rgb {
 }
 
 /** The light of the moment the sun stands at `sun`, in a place with this clear day. */
-export function sceneLight(sun: SkyPosition, profile: LightingProfile): SceneLight {
+export function sceneLight(
+  sun: SkyPosition,
+  profile: LightingProfile,
+  night: NightSky = {},
+): SceneLight {
   const degrees = (sun.elevation * 180) / Math.PI;
   const day = smoothstep(DAY_FROM_DEG, DAY_FULL_DEG, degrees);
 
@@ -222,11 +282,26 @@ export function sceneLight(sun: SkyPosition, profile: LightingProfile): SceneLig
     0.35,
   );
 
+  const sunDirection = skyDirection(sun);
+  const sunStrength = profile.sunStrength * at(SUN_SHARE, degrees);
+
+  // The moon: a share of the sunlight, by how much of it is lit and how high it stands.
+  const moon = night.moon;
+  const moonDirection = moon ? skyDirection(moon.position) : { x: 0, y: -1, z: 0 };
+  const moonLit = moon ? (1 - Math.cos(moon.phase * 2 * Math.PI)) / 2 : 0;
+  const moonDegrees = moon ? (moon.position.elevation * 180) / Math.PI : -90;
+  const sunGone = 1 - smoothstep(MOON_FULL_SUN_DEG, MOON_FROM_SUN_DEG, degrees);
+  const moonStrength =
+    profile.sunStrength * MOON_SHARE * moonLit * at(MOON_HEIGHT_SHARE, moonDegrees) * sunGone;
+  const moonBrightness = lerp(0.35, MOON_DISC_BRIGHTNESS, sunGone);
+
+  const lightFrom = sunStrength > 0 ? 'sun' : moonStrength > 0 ? 'moon' : 'none';
+
   return {
-    sunDirection: skyDirection(sun),
+    sunDirection,
     sunElevationDeg: degrees,
     sunColor,
-    sunStrength: profile.sunStrength * at(SUN_SHARE, degrees),
+    sunStrength,
     horizon,
     zenith,
     glow: [glowColor[0] * glowStrength, glowColor[1] * glowStrength, glowColor[2] * glowStrength],
@@ -241,5 +316,20 @@ export function sceneLight(sun: SkyPosition, profile: LightingProfile): SceneLig
     hazeStart: profile.hazeStart,
     hazeEnd: profile.hazeEnd,
     exposure: at(EXPOSURE, degrees),
+    lightDirection: lightFrom === 'moon' ? moonDirection : sunDirection,
+    lightColor: lightFrom === 'moon' ? MOON_TINT : sunColor,
+    lightStrength: lightFrom === 'moon' ? moonStrength : sunStrength,
+    lightFrom,
+    moonDirection,
+    moonLit,
+    moonDisc: [
+      MOON_TINT[0] * moonBrightness,
+      MOON_TINT[1] * moonBrightness,
+      MOON_TINT[2] * moonBrightness,
+    ],
+    stars: 1 - smoothstep(STARS_FULL_DEG, STARS_FROM_DEG, degrees),
+    starsTurn: night.starsTurn ?? 0,
+    pole: night.pole ?? { x: 0, y: 1, z: 0 },
+    lamps: 1 - smoothstep(LAMPS_FULL_DEG, LAMPS_FROM_DEG, degrees),
   };
 }

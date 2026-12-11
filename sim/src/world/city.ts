@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { streetLamps, streetLampSolids } from './cityLights';
 import { bridgeSolids, LANDMARK, landmarkSolids } from './cityMarks';
 import {
   type CityPlan,
@@ -184,6 +185,7 @@ export class City implements Environment {
     this.terrain?.update(frame.camera);
     this.forestView?.update(frame.camera);
     this.water?.update(frame.simTime, frame.camera, frame.light);
+    this.view?.update(frame.simTime, frame.hour ?? 12, frame.light?.lamps ?? 0);
   }
 
   dispose(): void {
@@ -308,6 +310,7 @@ export function citySolids(plan: CityPlan): [SolidBox[], SolidRound[]] {
     boxes.push(...bridgeSolids(bridge, GROUND_M));
   }
   const rounds: SolidRound[] = landmarkSolids(plan.landmark, GROUND_M);
+  rounds.push(...streetLampSolids(streetLamps(plan.roads), GROUND_M));
   for (const tree of plan.trees) {
     rounds.push({
       x: tree.x,

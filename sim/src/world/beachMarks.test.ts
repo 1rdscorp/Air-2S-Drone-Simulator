@@ -4,6 +4,7 @@ import {
   type BeachMarksLayout,
   PIER,
   PIER_LANDING,
+  pierLamps,
   pierTop,
   TOWER,
   towerTop,
@@ -63,6 +64,23 @@ describe('the pier', () => {
     expect(pierTop(PIER.lamps.first + PIER.lamps.every, left)).toBe(PIER.deck + PIER.lamps.top);
     expect(pierTop(PIER.lamps.first + 5, left)).toBe(railed);
     expect(pierTop(PIER.lamps.first, -left)).toBe(railed);
+  });
+
+  it('has a lamp in every lantern, and its pool of light stays on the planks', () => {
+    const lamps = pierLamps();
+    const left = -PIER.halfWidth + PIER.rail.thick / 2;
+
+    expect(lamps.length).toBeGreaterThanOrEqual(4);
+    for (const lamp of lamps) {
+      // The lamp is at the top of a post: the pier is solid there, up to just above it.
+      expect(lamp.z).toBe(left);
+      expect(pierTop(lamp.x, lamp.z)).toBe(PIER.deck + PIER.lamps.top);
+      expect(lamp.y).toBeGreaterThan(PIER.deck + PIER.lamps.top - 0.3);
+      expect(lamp.y).toBeLessThan(PIER.deck + PIER.lamps.top);
+      expect(lamp.pool?.y).toBe(PIER.deck);
+      expect(lamp.pool?.z).toBe(0);
+      expect(lamp.pool?.radius).toBeLessThan(PIER.halfWidth);
+    }
   });
 
   it('is wider by the margin: half the width of the aircraft', () => {

@@ -266,6 +266,25 @@ export const GIMBAL_TUNING = {
 } as const;
 
 /**
+ * The aircraft's lights. Chosen values: the real aircraft has red lights on the front arms,
+ * a status light at the back that blinks green in normal flight, and a white light
+ * underneath that comes on by itself near the ground when it is dark. DJI publishes no
+ * numbers for them.
+ */
+export const LIGHTS_CHOSEN = {
+  /** The light at the back: seconds from one blink to the next, and the share of that time it is lit. */
+  rearBlinkPeriod: 1.6,
+  rearBlinkLit: 0.5,
+  /** The light underneath is on below this height above the surface, in metres, and fades out over the second number. */
+  bottomLightBelow: 5,
+  bottomLightFade: 1,
+  /** It is on only when it is this dark: how far lamps are switched on (0 by day, 1 at night). */
+  bottomLightFromDark: 0.5,
+  /** Half the angle of its cone of light, in degrees. */
+  bottomLightHalfAngleDeg: 32,
+} as const;
+
+/**
  * What counts as a crash, and what happens after one. Chosen values: a camera drone
  * tips over or breaks long before these numbers on hard ground, but a simulator that
  * punishes every firm landing is no fun to learn on.

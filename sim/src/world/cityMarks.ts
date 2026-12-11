@@ -140,7 +140,7 @@ export function bridgeParts(place: { x: number; z: number }, deck: number): Plai
         colour: RAIL,
         solid: true,
       });
-      // TODO(step-18): the lanterns light up at night.
+      // The lantern. Its light is one of `cityLamps`.
       parts.push({
         part: 'lantern',
         minX: x - lamps.thick * 1.4,

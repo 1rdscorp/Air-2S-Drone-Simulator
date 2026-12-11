@@ -185,6 +185,7 @@ export class Beach implements Environment {
     this.terrain?.update(frame.camera);
     this.forestView?.update(frame.camera);
     this.water?.update(frame.simTime, frame.camera, frame.light);
+    this.marksView?.update(frame.simTime, frame.light?.lamps ?? 0);
   }
 
   dispose(): void {

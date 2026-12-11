@@ -1,3 +1,4 @@
+import { LAMP_COLOURS, type Lamp } from '../core/lamps';
 import type { BuoyKind } from './oceanLand';
 import { type Wave, waveHeight, waveSlope } from './water/waves';
 
@@ -60,6 +61,102 @@ export const SHIP = {
 
 /** The middle of the hatch cover that is painted as a landing place, and its height. */
 export const SHIP_LANDING = { x: -2.5, z: 0, top: 3.2, radius: 2.3 } as const;
+
+/**
+ * The lighthouse's lamp: how high it burns above the ground, how long its two beams take
+ * for a turn (so a flash every half of that), and how far and how wide a beam is drawn.
+ */
+export const LIGHTHOUSE_LIGHT = {
+  height: LIGHTHOUSE_GALLERY_M + LIGHTHOUSE.lantern.height * 0.55,
+  turn: 12,
+  reach: 520,
+  halfAngleDeg: 1.1,
+} as const;
+
+/** How far the lighthouse's beams have turned at a moment, in radians: from +x towards +z. */
+export function lighthouseBeamAngle(time: number): number {
+  return (2 * Math.PI * time) / LIGHTHOUSE_LIGHT.turn;
+}
+
+/**
+ * The lighthouse's lamp, at the foot of the tower's own spot (heights above its ground).
+ * It is far brighter to an eye that a beam points at.
+ */
+export function lighthouseLamp(): Lamp {
+  return {
+    x: 0,
+    y: LIGHTHOUSE_LIGHT.height,
+    z: 0,
+    color: LAMP_COLOURS.white,
+    size: 2.6,
+    power: 1.2,
+    beam: { turn: LIGHTHOUSE_LIGHT.turn, flare: 14 },
+  };
+}
+
+/**
+ * The ship's lights, in her own frame: a white light on each mast, red to port and green
+ * to starboard on the wings of the bridge, a white one at the stern, and two lamps on the
+ * front of the bridge that light the hatch with the landing mark.
+ */
+export function shipLamps(): Lamp[] {
+  const { mast, foremast, bridge, stern, deck } = SHIP;
+  const side = { size: 0.7, power: 1.3 };
+  const work = {
+    color: LAMP_COLOURS.white,
+    size: 0.8,
+    pool: {
+      radius: 2.9,
+      y: SHIP_LANDING.top,
+      x: SHIP_LANDING.x,
+      strength: 0.45,
+    },
+  };
+  return [
+    { x: mast.x, y: mast.top + 0.2, z: 0, color: LAMP_COLOURS.white, size: 0.9, power: 1.4 },
+    { x: foremast.x, y: foremast.top + 0.2, z: 0, color: LAMP_COLOURS.white, size: 0.8 },
+    {
+      x: bridge.maxX - 1,
+      y: bridge.top - 0.4,
+      z: bridge.minZ - 0.1,
+      color: LAMP_COLOURS.red,
+      ...side,
+    },
+    {
+      x: bridge.maxX - 1,
+      y: bridge.top - 0.4,
+      z: bridge.maxZ + 0.1,
+      color: LAMP_COLOURS.green,
+      ...side,
+    },
+    { x: stern + 0.3, y: deck + 1.2, z: 0, color: LAMP_COLOURS.white, size: 0.7 },
+    { x: bridge.maxX + 0.1, y: bridge.top - 0.3, z: -2.4, ...work, pool: { ...work.pool, z: -1 } },
+    { x: bridge.maxX + 0.1, y: bridge.top - 0.3, z: 2.4, ...work, pool: { ...work.pool, z: 1 } },
+  ];
+}
+
+/**
+ * The light on top of a buoy, in the buoy's own frame: red and green flash in their own
+ * colour, the yellow mark flashes white-yellow. `index` sets every buoy off from the next.
+ */
+export function buoyLamp(kind: BuoyKind, index: number): Lamp {
+  return {
+    x: 0,
+    y: BUOY.top + 0.15,
+    z: 0,
+    color:
+      kind === 'red'
+        ? LAMP_COLOURS.red
+        : kind === 'green'
+          ? LAMP_COLOURS.green
+          : LAMP_COLOURS.amber,
+    size: 0.7,
+    power: 1.5,
+    period: kind === 'yellow' ? 5 : 4,
+    lit: kind === 'yellow' ? 0.5 : 0.25,
+    phase: (index * 0.37) % 1,
+  };
+}
 
 /** A buoy: a float with a tower and a top mark; heights above its own waterline, in metres. */
 export const BUOY = {

@@ -405,7 +405,8 @@ describe('the city as it is drawn', () => {
     const casting: string[] = [];
     const flat: string[] = [];
     root.traverse((object) => {
-      if (object instanceof Mesh) {
+      // The pools of light under the lamps are light, not things: no shadow either way.
+      if (object instanceof Mesh && object.name !== 'city-lamps-pools') {
         expect(object.receiveShadow, object.name).toBe(true);
         (object.castShadow ? casting : flat).push(object.name);
       }

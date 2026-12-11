@@ -1,7 +1,7 @@
 import { BackSide, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { LightingProfile } from '../world/environment';
-import { SkyDome, SUN_DISC_DEG } from './skyDome';
+import { MOON_DISC_DEG, SkyDome, STAR_GRID, STAR_SHARE, SUN_DISC_DEG } from './skyDome';
 import { sceneLight } from './skyModel';
 
 const PROFILE: LightingProfile = {
@@ -55,6 +55,44 @@ describe('SkyDome', () => {
       light.sunDirection.y,
       light.sunDirection.z,
     ]);
+  });
+
+  it('shows the stars and the moon of the moment', () => {
+    const dome = new SkyDome();
+    const uniforms = dome.mesh.material.uniforms;
+    const moon = { position: { elevation: 0.5, azimuth: 2 }, phase: 0.5 };
+    const night = sceneLight({ elevation: -0.5, azimuth: 0.3 }, PROFILE, {
+      moon,
+      starsTurn: Math.PI / 2,
+      pole: { x: 0, y: Math.SQRT1_2, z: -Math.SQRT1_2 },
+    });
+    dome.setLight(night);
+
+    expect(uniforms.uStars?.value).toBe(1);
+    expect((uniforms.uPole?.value as Vector3).toArray()).toEqual([0, Math.SQRT1_2, -Math.SQRT1_2]);
+    // A quarter turn: cosine 0, and the sine with the sign the shader turns by.
+    const turn = uniforms.uTurn?.value as { x: number; y: number };
+    expect(turn.x).toBeCloseTo(0, 9);
+    expect(Math.abs(turn.y)).toBeCloseTo(1, 9);
+    expect((uniforms.uMoonDirection?.value as Vector3).toArray()).toEqual([
+      night.moonDirection.x,
+      night.moonDirection.y,
+      night.moonDirection.z,
+    ]);
+    expect((uniforms.uMoonDisc?.value as Vector3).toArray()).toEqual([...night.moonDisc]);
+    expect((uniforms.uMoonGlow?.value as Vector3).length()).toBeGreaterThan(0);
+
+    dome.setLight(sceneLight({ elevation: 0.8, azimuth: 0.3 }, PROFILE, { moon }));
+    expect(uniforms.uStars?.value).toBe(0);
+    expect((uniforms.uMoonGlow?.value as Vector3).length()).toBe(0);
+  });
+
+  it('draws the moon about as big as the sun, and a sky with thousands of stars', () => {
+    expect(MOON_DISC_DEG / SUN_DISC_DEG).toBeGreaterThan(0.5);
+    expect(MOON_DISC_DEG / SUN_DISC_DEG).toBeLessThan(2);
+    const stars = 6 * STAR_GRID * STAR_GRID * STAR_SHARE;
+    expect(stars).toBeGreaterThan(1500);
+    expect(stars).toBeLessThan(8000);
   });
 
   it('draws the sun as a small disc with a soft rim', () => {

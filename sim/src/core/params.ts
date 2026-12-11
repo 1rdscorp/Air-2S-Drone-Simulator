@@ -26,6 +26,8 @@ export interface SimParams {
   latitude: number | null;
   /** Seconds of the day that pass in one second of flight; 0 stands still. Address name: `timespeed`. */
   timeSpeed: number;
+  /** Automatic exposure: the picture is made brighter or darker by what is in view. Address name: `autoexposure`. */
+  autoExposure: boolean;
   /** Seed for everything generated. Not used yet. TODO(step-11) */
   seed: number;
   /** Graphics quality preset. Not used yet. TODO(step-20) */
@@ -58,6 +60,7 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   dayOfYear: null,
   latitude: null,
   timeSpeed: 0,
+  autoExposure: true,
   seed: 1,
   quality: null,
   debug: false,
@@ -179,6 +182,7 @@ export function parseParams(search: string): ParsedParams {
   params.camera = oneOf('camera', CAMERA_MODES) ?? DEFAULT_PARAMS.camera;
   params.gimbalUpward = flag('gimbalup', DEFAULT_PARAMS.gimbalUpward);
   params.sound = flag('sound', DEFAULT_PARAMS.sound);
+  params.autoExposure = flag('autoexposure', DEFAULT_PARAMS.autoExposure);
   params.volume = numberBetween('volume', 0, 1) ?? DEFAULT_PARAMS.volume;
 
   return { params, warnings };

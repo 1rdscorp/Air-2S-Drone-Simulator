@@ -1,6 +1,6 @@
 import type { LightingProfile } from '../world/environment';
 import { type SceneLight, sceneLight } from './skyModel';
-import { hourOfSunAt, sunPosition } from './sunPosition';
+import { hourOfSunAt, moonPhase, moonPosition, sunPosition } from './sunPosition';
 
 /**
  * The time of day the place is seen at: an hour, a date and a latitude, and how fast the
@@ -89,7 +89,17 @@ export function lightAt(
   time: { hour: number; day: number; latitudeDeg: number },
   profile: LightingProfile,
 ): SceneLight {
-  return sceneLight(sunPosition(time.hour, time.day, time.latitudeDeg), profile);
+  const latitude = (time.latitudeDeg * Math.PI) / 180;
+  return sceneLight(sunPosition(time.hour, time.day, time.latitudeDeg), profile, {
+    moon: {
+      position: moonPosition(time.hour, time.day, time.latitudeDeg),
+      phase: moonPhase(time.day + time.hour / 24),
+    },
+    // The stars are back in the same place a day later, less four minutes.
+    starsTurn: 2 * Math.PI * (time.hour / 24 + time.day / 365.25),
+    // The sky turns about a point in the north, as high as the latitude.
+    pole: { x: 0, y: Math.sin(latitude), z: -Math.cos(latitude) },
+  });
 }
 
 /** The light a place has when no time of day is asked for. */

@@ -235,21 +235,33 @@ test.describe('city', () => {
 
     await settled(page);
     // The frame budget, as far as it can be checked without a graphics card: what is drawn.
-    // First the view by itself: at night no shadow map is drawn.
-    // Thousands of buildings are drawn in a handful of calls.
+    // First the view by itself: at dusk, when neither sun nor moon casts a shadow, no
+    // shadow map is drawn. Thousands of buildings are drawn in a handful of calls.
     const view = await page.evaluate(() => {
-      window.__sim?.setTime('night');
-      return window.__sim?.getStats();
+      window.__sim?.setTime('blue');
+      return { ...window.__sim?.getStats(), from: window.__sim?.getSky().lightFrom };
     });
-    expect(view?.triangles).toBeLessThan(450_000);
-    expect(view?.drawCalls).toBeLessThan(250);
+    expect(view.from).toBe('none');
+    expect(view.triangles).toBeLessThan(450_000);
+    expect(view.drawCalls).toBeLessThan(250);
+    // The night: every lamp and window lit, and the moon's shadows in all four maps. It
+    // costs no more than the costliest picture by day.
+    const night = await page.evaluate(() => {
+      window.__sim?.setTime('night');
+      return { ...window.__sim?.getStats(), sky: window.__sim?.getSky() };
+    });
+    expect(night.sky?.lightFrom).toBe('moon');
+    expect(night.sky?.lamps).toBe(1);
+    expect(night.triangles).toBeGreaterThan(view.triangles ?? 0);
+    expect(night.triangles).toBeLessThan(2_200_000);
+    expect(night.drawCalls).toBeLessThan(1000);
     // Then the costliest picture there is: the morning again, with all four shadow maps
     // drawn for it. An ordinary picture draws the two small ones only.
     const stats = await page.evaluate(() => {
       window.__sim?.setTime(10);
       return window.__sim?.getStats();
     });
-    expect(stats?.triangles).toBeGreaterThan(view?.triangles ?? 0);
+    expect(stats?.triangles).toBeGreaterThan(view.triangles ?? 0);
     expect(stats?.triangles).toBeLessThan(2_200_000);
     expect(stats?.drawCalls).toBeLessThan(1000);
     await hideOverlays(page);

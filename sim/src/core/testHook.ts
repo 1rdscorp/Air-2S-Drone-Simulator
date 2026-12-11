@@ -96,6 +96,22 @@ export interface SkySnapshot {
   skyLightStrength: number;
   /** How bright the picture is made. */
   exposure: number;
+  /**
+   * Automatic exposure: how bright the view was found to be (0 black to 1 white) at the
+   * exposure above, and the exposure the picture is drawn with.
+   */
+  metered: number;
+  exposureUsed: number;
+  /** What casts the shadows: the sun, the moon once the sun is down, or nothing. */
+  lightFrom: 'sun' | 'moon' | 'none';
+  lightStrength: number;
+  /** The moon: how much of its disc is lit (0 to 1), its height and its compass bearing. */
+  moonLit: number;
+  moonElevationDeg: number;
+  moonBearingDeg: number;
+  /** How well the stars show, and how far lamps are switched on, both 0 to 1. */
+  stars: number;
+  lamps: number;
   /** The sky at the horizon as [red, green, blue], linear. */
   horizon: readonly [number, number, number];
   /** True while the time of day panel is open. */

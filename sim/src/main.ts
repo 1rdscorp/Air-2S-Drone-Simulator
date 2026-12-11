@@ -16,6 +16,9 @@ import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
 import { installTestHook, type ScriptedControls } from './core/testHook';
+import { ExposureMeter } from './core/exposureMeter';
+import { DroneLights } from './drone/droneLights';
+import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
 import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
 import type { SceneLight } from './sky/skyModel';
@@ -129,11 +132,61 @@ function start(): void {
     };
     light = lightAt(clock, place?.lighting ?? TEST_FIELD_LIGHTING);
     applyLight(base, light);
-    renderer.toneMappingExposure = light.exposure;
+  };
+  // Automatic exposure: the view is measured now and then, and the exposure of the time
+  // of day is corrected by what was found. See `sky/exposure.ts`.
+  const meter = new ExposureMeter();
+  const exposure = {
+    /** The brightness last measured, and the correction it asks for. */
+    metered: 0,
+    target: 1,
+    /** The correction in use, which follows the target. */
+    correction: 1,
+    /** Pictures drawn since the view was measured. */
+    sinceMetered: Number.POSITIVE_INFINITY,
+    /** The next picture is measured, and gets its exposure at once. */
+    settleNow: true,
+  };
+  // The renderer's counts are added up over a whole picture, measuring included, and the
+  // counts of the picture itself are kept here: its shadow maps and the view, once.
+  renderer.info.autoReset = false;
+  const drawn = { calls: 0, triangles: 0 };
+  const drawPicture = (): void => {
+    renderer.info.reset();
+    const settle = exposure.settleNow;
+    exposure.settleNow = false;
+    let measured = false;
+    if (!params.autoExposure) {
+      exposure.correction = 1;
+    } else {
+      exposure.sinceMetered += 1;
+      if (settle || exposure.sinceMetered >= AUTO_EXPOSURE.everyFrames) {
+        exposure.sinceMetered = 0;
+        renderer.toneMappingExposure = light.exposure;
+        // This small picture draws the shadow maps that are due; the real one finds them drawn.
+        exposure.metered = meter.measure(renderer, scene, camera);
+        exposure.target = exposureCorrection(exposure.metered);
+        drawn.calls = renderer.info.render.calls;
+        drawn.triangles = renderer.info.render.triangles;
+        measured = true;
+      }
+      exposure.correction = settle
+        ? exposure.target
+        : easeCorrection(exposure.correction, exposure.target, frameSeconds);
+    }
+    renderer.toneMappingExposure = light.exposure * exposure.correction;
+    renderer.render(scene, camera);
+    if (!measured) {
+      drawn.calls = renderer.info.render.calls;
+      drawn.triangles = renderer.info.render.triangles;
+    }
   };
   const viewDirection = new Vector3();
   const drone = createDroneModel();
   scene.add(drone.root);
+  const droneLights = new DroneLights();
+  drone.root.add(droneLights.onAircraft);
+  scene.add(droneLights.onGround);
 
   const camera = new PerspectiveCamera(VIEW_FOV_DEG, 1, 0.1, MIN_VIEW_DISTANCE_M);
   const cameraRig = new CameraRig(params.camera);
@@ -249,15 +302,33 @@ function start(): void {
       refreshLight();
       camera.getWorldDirection(viewDirection);
       aimSun(base, {
-        sunDirection: sunlightDirection(light.sunDirection),
+        sunDirection: sunlightDirection(light.lightDirection),
         aircraft: pose,
         ground: sim.state.groundY,
         camera: camera.position,
         view: viewDirection,
         moment: loop.simTime + alpha * SIM_DT,
       });
-      worlds.update({ simTime: loop.simTime, camera: camera.position, aircraft: pose, light });
-      renderer.render(scene, camera);
+      // What lies below the aircraft, for the light underneath: land, a roof, or water.
+      const place = worlds.current;
+      const surface = Math.max(
+        place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0,
+        place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity,
+      );
+      droneLights.update(
+        loop.simTime,
+        sim.phase,
+        { x: pose.x, z: pose.z, surface, height: pose.y - surface },
+        light.lamps,
+      );
+      worlds.update({
+        simTime: loop.simTime,
+        camera: camera.position,
+        aircraft: pose,
+        light,
+        hour: clock.hour,
+      });
+      drawPicture();
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
       audio.setPaused(loop.paused);
       audio.update(soundFrame(sim.state, listener(pose)));
@@ -279,8 +350,8 @@ function start(): void {
       fps: stats.fps,
       frameMs: stats.frameMs,
       maxFrameMs: stats.maxFrameMs,
-      drawCalls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
+      drawCalls: drawn.calls,
+      triangles: drawn.triangles,
       tick: loop.tick,
       simTime: loop.simTime,
       timeScale: loop.timeScale,
@@ -330,6 +401,7 @@ function start(): void {
   const drawNow = (shadows: 'all' | 'due' = 'all'): void => {
     cameraRig.snap();
     frameSeconds = 0;
+    exposure.settleNow = true;
     if (shadows === 'all') {
       base.sun.refreshAll();
     } else {
@@ -682,8 +754,8 @@ function start(): void {
       fps: stats.fps,
       frameMs: stats.frameMs,
       maxFrameMs: stats.maxFrameMs,
-      drawCalls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
+      drawCalls: drawn.calls,
+      triangles: drawn.triangles,
     }),
     getInput: () => ({
       source: input.activeSource.id,
@@ -732,6 +804,18 @@ function start(): void {
         sunStrength: light.sunStrength,
         skyLightStrength: light.skyLightStrength,
         exposure: light.exposure,
+        // What automatic exposure makes of it: the brightness measured in the view (0 to 1),
+        // and the exposure the picture is drawn with.
+        metered: exposure.metered,
+        exposureUsed: light.exposure * exposure.correction,
+        lightFrom: light.lightFrom,
+        lightStrength: light.lightStrength,
+        moonLit: light.moonLit,
+        moonElevationDeg: (Math.asin(light.moonDirection.y) * 180) / Math.PI,
+        moonBearingDeg:
+          ((Math.atan2(light.moonDirection.x, -light.moonDirection.z) * 180) / Math.PI + 360) % 360,
+        stars: light.stars,
+        lamps: light.lamps,
         horizon: light.horizon,
         menuOpen: timeMenu.isOpen,
       };

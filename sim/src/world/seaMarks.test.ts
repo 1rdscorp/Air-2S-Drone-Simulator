@@ -2,18 +2,30 @@ import { Box3, Group, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BUOY,
+  buoyLamp,
   hullHalfBeam,
   LIGHTHOUSE,
   LIGHTHOUSE_GALLERY_M,
+  LIGHTHOUSE_LIGHT,
   LIGHTHOUSE_TOP_M,
+  lighthouseBeamAngle,
+  lighthouseLamp,
   lighthouseTop,
   SeaMarks,
   type SeaMarksLayout,
   SHIP,
   SHIP_LANDING,
+  shipLamps,
   shipTop,
 } from './seaMarks';
-import { buildBuoy, buildLighthouse, buildShip, SeaMarksView } from './seaMarksView';
+import {
+  buildBuoy,
+  buildLighthouse,
+  buildLighthouseLight,
+  buildShip,
+  SeaMarksView,
+} from './seaMarksView';
+import { LAMP_COLOURS, lampLit } from '../core/lamps';
 import { makeWaves, waveHeight } from './water/waves';
 
 const swell = makeWaves(4, {
@@ -260,7 +272,9 @@ describe('what is drawn', () => {
     expect(yellow?.position.z).toBe(160);
     expect(yellow?.position.y).toBe(marks.buoyPose(2, 9).y);
     expect(root.getObjectByName('lighthouse')?.position.toArray()).toEqual([-300, 16, 400]);
-    expect(root.children).toHaveLength(5);
+    // The lighthouse, its light, the ship and three buoys.
+    expect(root.children).toHaveLength(6);
+    expect(root.getObjectByName('lighthouse-light')?.position.toArray()).toEqual([-300, 16, 400]);
   });
 
   it('turns the lighthouse so that its house stands where the solid one does', () => {
@@ -272,5 +286,101 @@ describe('what is drawn', () => {
     const middle = new Box3().setFromObject(roof ?? root).getCenter(new Vector3());
 
     expect(marks.topAt(middle.x, middle.z, 0)).toBeCloseTo(16 + house.ridge, 6);
+  });
+});
+
+describe('the lights of the sea marks', () => {
+  it('burns the lighthouse lamp inside the lantern, and turns its beams steadily', () => {
+    const lamp = lighthouseLamp();
+
+    expect(lamp.y).toBeGreaterThan(LIGHTHOUSE_GALLERY_M);
+    expect(lamp.y).toBeLessThan(LIGHTHOUSE_GALLERY_M + LIGHTHOUSE.lantern.height);
+    expect(lamp.beam?.turn).toBe(LIGHTHOUSE_LIGHT.turn);
+    expect(lamp.beam?.flare).toBeGreaterThan(3);
+    expect(lighthouseBeamAngle(0)).toBe(0);
+    expect(lighthouseBeamAngle(LIGHTHOUSE_LIGHT.turn)).toBeCloseTo(2 * Math.PI, 9);
+    expect(lighthouseBeamAngle(LIGHTHOUSE_LIGHT.turn / 4)).toBeCloseTo(Math.PI / 2, 9);
+  });
+
+  it('draws two beams from the lamp, opposite each other, only when lamps are on', () => {
+    const { group, beams, lamps } = buildLighthouseLight();
+    const box = new Box3().setFromObject(beams);
+
+    expect(beams.children).toHaveLength(2);
+    expect(beams.position.y).toBe(LIGHTHOUSE_LIGHT.height);
+    expect(box.min.x).toBeCloseTo(-LIGHTHOUSE_LIGHT.reach, 3);
+    expect(box.max.x).toBeCloseTo(LIGHTHOUSE_LIGHT.reach, 3);
+    // Narrow: far thinner than long.
+    expect(box.max.z - box.min.z).toBeLessThan(LIGHTHOUSE_LIGHT.reach / 10);
+    expect(beams.visible).toBe(false);
+    expect(lamps.count).toBe(1);
+    expect(group.children).toContain(beams);
+    lamps.dispose();
+  });
+
+  it('turns the beams with the time and switches everything on at night', () => {
+    const root = new Group();
+    const view = new SeaMarksView(marks, LEVEL, root);
+    const beams = root.getObjectByName('lighthouse-beams');
+
+    view.update(3, 0);
+    expect(beams?.visible).toBe(false);
+
+    view.update(3, 1);
+    expect(beams?.visible).toBe(true);
+    expect(beams?.rotation.y).toBeCloseTo(-lighthouseBeamAngle(3), 9);
+    // At a quarter of a turn the beam that began along +x points along +z.
+    view.update(LIGHTHOUSE_LIGHT.turn / 4, 1);
+    root.updateMatrixWorld(true);
+    const tip = beams?.localToWorld(new Vector3(100, 0, 0));
+    expect((tip?.x ?? 0) - -300).toBeCloseTo(0, 6);
+    expect((tip?.z ?? 0) - 400).toBeCloseTo(100, 6);
+    view.dispose();
+  });
+
+  it('shows red to port and green to starboard, and white on the masts and astern', () => {
+    const lamps = shipLamps();
+    const red = lamps.filter((lamp) => lamp.color === LAMP_COLOURS.red);
+    const green = lamps.filter((lamp) => lamp.color === LAMP_COLOURS.green);
+
+    // z runs to starboard.
+    expect(red).toHaveLength(1);
+    expect(green).toHaveLength(1);
+    expect(red[0]?.z).toBeLessThan(-SHIP.halfBeam + 0.5);
+    expect(green[0]?.z).toBeGreaterThan(SHIP.halfBeam - 0.5);
+    expect(lamps.some((lamp) => lamp.y > SHIP.mast.top && lamp.x === SHIP.mast.x)).toBe(true);
+    expect(lamps.some((lamp) => lamp.x < SHIP.stern + 1)).toBe(true);
+    expect(lamps.every((lamp) => !lamp.period)).toBe(true);
+  });
+
+  it('lights the hatch with the landing mark, and nothing beside it', () => {
+    const pools = shipLamps().flatMap((lamp) => (lamp.pool ? [lamp.pool] : []));
+    const hatch = SHIP.hatches[0];
+
+    expect(pools.length).toBeGreaterThan(0);
+    for (const pool of pools) {
+      expect(pool.y).toBe(SHIP_LANDING.top);
+      expect((pool.x ?? NaN) - pool.radius).toBeGreaterThanOrEqual(hatch.minX);
+      expect((pool.x ?? NaN) + pool.radius).toBeLessThanOrEqual(hatch.maxX);
+      expect(Math.abs(pool.z ?? NaN) + pool.radius).toBeLessThanOrEqual(hatch.maxZ + 1);
+    }
+  });
+
+  it('flashes a buoy in its own colour, each at its own moment', () => {
+    const red = buoyLamp('red', 0);
+    const green = buoyLamp('green', 1);
+    const yellow = buoyLamp('yellow', 2);
+
+    expect(red.color).toBe(LAMP_COLOURS.red);
+    expect(green.color).toBe(LAMP_COLOURS.green);
+    expect(yellow.color).toBe(LAMP_COLOURS.amber);
+    for (const lamp of [red, green, yellow]) {
+      expect(lamp.y).toBeGreaterThan(BUOY.top);
+      expect(lamp.period).toBeGreaterThan(1);
+    }
+    const differ = Array.from({ length: 80 }, (_, i) => i * 0.1).some(
+      (time) => lampLit(red, time) !== lampLit(buoyLamp('red', 1), time),
+    );
+    expect(differ).toBe(true);
   });
 });

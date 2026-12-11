@@ -48,7 +48,8 @@ export function applyLight(base: BaseScene, light: SceneLight): void {
   fog.near = light.hazeStart;
   fog.far = light.hazeEnd;
 
-  base.sun.setLight(light.sunColor, light.sunStrength);
+  // The sun's lights and shadow maps serve the moon once the sun is down.
+  base.sun.setLight(light.lightColor, light.lightStrength);
   base.skyLight.color.setRGB(...light.skyLightColor);
   base.skyLight.groundColor.setRGB(...light.groundLightColor);
   base.skyLight.intensity = light.skyLightStrength;
