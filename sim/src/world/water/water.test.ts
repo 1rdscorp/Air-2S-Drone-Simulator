@@ -306,12 +306,27 @@ describe('the sea off a straight coast', () => {
     expect(value('uBodyLight')[1]).toBeLessThan((noon[1] ?? 0) * 0.5);
     expect(value('uSunLight')[2]).toBeLessThan((value('uSunLight')[0] ?? 0) * 0.5);
 
+    // A night with the moon up: the moon is what glitters, coolly and far weaker.
     const night = lightAt({ hour: 0, day: 172, latitudeDeg: 45 }, LIGHTING);
+    expect(night.lightFrom).toBe('moon');
     water.update(0, { x: 0, y: 10, z: 0 }, night);
-    expect(value('uSunLight')).toEqual([0, 0, 0]);
-    // Light from the sky only, and little of it.
+    expect(value('uSunDirection')).toEqual([
+      night.moonDirection.x,
+      night.moonDirection.y,
+      night.moonDirection.z,
+    ]);
+    const moonlight = value('uSunLight');
+    expect(moonlight[2]).toBeGreaterThan(moonlight[0] ?? 0);
+    expect(moonlight[2]).toBeLessThan(LIGHTING.sunStrength * 0.15);
     expect(value('uBodyLight')[2]).toBeGreaterThan(0);
     expect(value('uBodyLight')[2]).toBeLessThan((noon[2] ?? 0) * 0.3);
+
+    // A night without a moon (it is new, and down with the sun): light from the sky only.
+    const dark = lightAt({ hour: 0, day: 6, latitudeDeg: 45 }, LIGHTING);
+    expect(dark.lightFrom).toBe('none');
+    water.update(0, { x: 0, y: 10, z: 0 }, dark);
+    expect(value('uSunLight')).toEqual([0, 0, 0]);
+    expect(value('uBodyLight')[2]).toBeGreaterThan(0);
 
     // Without a light, it keeps the last one.
     water.update(1, { x: 0, y: 10, z: 0 });

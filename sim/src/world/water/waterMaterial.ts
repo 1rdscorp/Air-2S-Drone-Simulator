@@ -402,7 +402,11 @@ export function createWaterMaterial(options: WaterMaterialOptions): ShaderMateri
  * and the light that falls on it.
  */
 export function setWaterLight(uniforms: WaterUniforms, light: SceneLight): void {
-  const { sunDirection, sunColor, sunStrength, skyLightColor } = light;
+  // The sun, or the moon at night: it glitters on the water all the same.
+  const { skyLightColor } = light;
+  const sunDirection = light.lightDirection;
+  const sunColor = light.lightColor;
+  const sunStrength = light.lightStrength;
   uniforms.uSky.value.set(...light.horizon);
   uniforms.uZenith.value.set(...light.zenith);
   uniforms.uSunDirection.value.set(sunDirection.x, sunDirection.y, sunDirection.z);

@@ -249,7 +249,7 @@ function start(): void {
       refreshLight();
       camera.getWorldDirection(viewDirection);
       aimSun(base, {
-        sunDirection: sunlightDirection(light.sunDirection),
+        sunDirection: sunlightDirection(light.lightDirection),
         aircraft: pose,
         ground: sim.state.groundY,
         camera: camera.position,

@@ -159,3 +159,106 @@ describe('sceneLight after dark', () => {
     expect(a.skyLightStrength).toBe(b.skyLightStrength);
   });
 });
+
+/** The light with the sun `sunDegrees` up in the west and the moon `moonDegrees` up in the south. */
+const lightWithMoon = (sunDegrees: number, moonDegrees: number, phase: number) =>
+  sceneLight({ elevation: sunDegrees * DEG, azimuth: 270 * DEG }, PROFILE, {
+    moon: { position: { elevation: moonDegrees * DEG, azimuth: 180 * DEG }, phase },
+  });
+
+describe('sceneLight at night', () => {
+  it('has the sun cast the shadows by day, whatever the moon does', () => {
+    const day = lightWithMoon(40, 30, 0.5);
+    expect(day.lightFrom).toBe('sun');
+    expect(day.lightStrength).toBe(day.sunStrength);
+    expect(day.lightDirection).toEqual(day.sunDirection);
+    expect(day.lightColor).toEqual(day.sunColor);
+  });
+
+  it('has the moon cast them once the sun is well down: weakly, coolly, from where it stands', () => {
+    const night = lightWithMoon(-30, 40, 0.5);
+    expect(night.lightFrom).toBe('moon');
+    expect(night.lightDirection).toEqual(night.moonDirection);
+    expect(night.moonDirection.y).toBeCloseTo(Math.sin(40 * DEG), 9);
+    expect(night.moonDirection.z).toBeCloseTo(Math.cos(40 * DEG), 9); // south is +Z
+    expect(night.lightStrength).toBeGreaterThan(0);
+    expect(night.lightStrength).toBeLessThan(PROFILE.sunStrength * 0.15);
+    expect(night.lightColor[2]).toBeGreaterThan(night.lightColor[0]);
+    expect(night.sunStrength).toBe(0);
+  });
+
+  it('gets less light from less of a moon, and none from a new one', () => {
+    const full = lightWithMoon(-30, 40, 0.5);
+    const half = lightWithMoon(-30, 40, 0.25);
+    const none = lightWithMoon(-30, 40, 0);
+    expect(full.moonLit).toBeCloseTo(1, 9);
+    expect(half.moonLit).toBeCloseTo(0.5, 9);
+    expect(half.lightStrength).toBeCloseTo(full.lightStrength / 2, 9);
+    expect(none.lightStrength).toBe(0);
+    expect(none.lightFrom).toBe('none');
+  });
+
+  it('gets less light from a low moon, and none from one that is down', () => {
+    const high = lightWithMoon(-30, 40, 0.5);
+    const low = lightWithMoon(-30, 3, 0.5);
+    const down = lightWithMoon(-30, -5, 0.5);
+    expect(low.lightStrength).toBeLessThan(high.lightStrength * 0.6);
+    expect(low.lightStrength).toBeGreaterThan(0);
+    expect(down.lightStrength).toBe(0);
+    expect(down.lightFrom).toBe('none');
+  });
+
+  it('never has sun and moon shine at once, and changes over in the dark', () => {
+    for (let degrees = 10; degrees >= -20; degrees -= 0.25) {
+      const light = lightWithMoon(degrees, 40, 0.5);
+      if (light.sunStrength > 0) {
+        expect(light.lightFrom).toBe('sun');
+      }
+      // Around the change from one to the other there is next to no light to change.
+      if (degrees <= -0.8 && degrees >= -4) {
+        expect(light.lightStrength).toBe(0);
+      }
+    }
+    // The moonlight comes steadily.
+    let before = 0;
+    for (let degrees = -4; degrees >= -12; degrees -= 0.5) {
+      const now = lightWithMoon(degrees, 40, 0.5).lightStrength;
+      expect(now).toBeGreaterThanOrEqual(before);
+      expect(now - before).toBeLessThan(PROFILE.sunStrength * 0.03);
+      before = now;
+    }
+  });
+
+  it('works without a moon', () => {
+    const night = lightWithSunAt(-30);
+    expect(night.lightFrom).toBe('none');
+    expect(night.lightStrength).toBe(0);
+    expect(night.moonLit).toBe(0);
+  });
+
+  it('lets the stars come out as the sky gets dark', () => {
+    expect(lightWithSunAt(20).stars).toBe(0);
+    expect(lightWithSunAt(-3).stars).toBe(0);
+    expect(lightWithSunAt(-9).stars).toBeGreaterThan(0.2);
+    expect(lightWithSunAt(-9).stars).toBeLessThan(0.8);
+    expect(lightWithSunAt(-15).stars).toBe(1);
+  });
+
+  it('switches the lamps on at dusk', () => {
+    expect(lightWithSunAt(10).lamps).toBe(0);
+    expect(lightWithSunAt(2).lamps).toBe(0);
+    expect(lightWithSunAt(-1).lamps).toBeGreaterThan(0.2);
+    expect(lightWithSunAt(-1).lamps).toBeLessThan(0.8);
+    expect(lightWithSunAt(-5).lamps).toBe(1);
+    expect(lightWithSunAt(-40).lamps).toBe(1);
+  });
+
+  it('passes on how the sky has turned', () => {
+    const light = sceneLight({ elevation: -0.5, azimuth: 0 }, PROFILE, {
+      starsTurn: 1.25,
+      pole: { x: 0, y: 0.6, z: -0.8 },
+    });
+    expect(light.starsTurn).toBe(1.25);
+    expect(light.pole).toEqual({ x: 0, y: 0.6, z: -0.8 });
+  });
+});
