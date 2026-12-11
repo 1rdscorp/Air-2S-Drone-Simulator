@@ -41,8 +41,10 @@ export interface FrameState {
   simTime: number;
   camera: Vec3;
   aircraft: Vec3;
-  /** The light of the moment, for what does its own lighting (the water). */
+  /** The light of the moment, for what does its own lighting (the water) and for lamps. */
   light?: SceneLight;
+  /** The hour of the clock, 0 to 24: for what follows the clock, such as lit windows. */
+  hour?: number;
 }
 
 /** Numbers a place reports about itself, for the debug overlay and for tests. */

@@ -23,8 +23,16 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { castsFarShadow } from '../core/sunShadows';
-import { createBuildingMaterial, createWindowTexture, type WindowStyle } from './buildingMaterial';
+import {
+  createBuildingMaterial,
+  createWindowTexture,
+  setWindowsLit,
+  type WindowStyle,
+} from './buildingMaterial';
+import { cityLamps, STREET_LAMP, streetLamps } from './cityLights';
+import { Lamps } from '../core/lamps';
 import { bridgeParts, LANDMARK, type PlainBox } from './cityMarks';
 import {
   AVENUE_M,
@@ -134,6 +142,7 @@ const COLOURS = {
   mast: 0xd4523f,
   trunk: 0x5d4a3a,
   leaves: 0x4f8a3c,
+  lampPost: 0x4a4e54,
 } as const;
 
 /**
@@ -398,11 +407,24 @@ export const LANDMARK_PAD = {
   radius: 2.4,
 } as const;
 
+/** A street lamp, standing at 0, 0 with its arm towards +x: post, arm and the lamp's housing. */
+export function createStreetLampShape(): BufferGeometry {
+  const { thick, height, arm } = STREET_LAMP;
+  return mergeGeometries([
+    new BoxGeometry(thick, height, thick).translate(0, height / 2, 0),
+    new BoxGeometry(arm, 0.12, 0.12).translate(arm / 2, height - 0.06, 0),
+    new BoxGeometry(0.8, 0.16, 0.34).translate(arm, height - 0.14, 0),
+  ]);
+}
+
 export interface CityViewCounts {
   buildings: number;
   houses: number;
   trees: number;
   roadPieces: number;
+  streetLamps: number;
+  /** Everything that is lit at night, street lamps included. */
+  lamps: number;
 }
 
 export class CityView {
@@ -411,6 +433,8 @@ export class CityView {
   private readonly instanced: InstancedMesh[] = [];
   /** The pictures of windows. The roads' pictures are freed with their materials. */
   private readonly textures: DataTexture[] = [];
+  private readonly walls: MeshStandardMaterial[] = [];
+  private readonly lamps: Lamps;
 
   constructor(
     plan: CityPlan,
@@ -501,7 +525,9 @@ export class CityView {
       const windows = createWindowTexture(style, seed);
       this.textures.push(windows);
       const list = plan.boxes.filter((entry: CityBox) => entry.style === style);
-      const mesh = boxes(box, createBuildingMaterial(windows), list, `city-buildings-${style}`);
+      const walls = createBuildingMaterial(windows, style);
+      this.walls.push(walls);
+      const mesh = boxes(box, walls, list, `city-buildings-${style}`);
       // Towers shade streets far away; trees, roofs of houses and machinery do not.
       castsFarShadow(mesh);
       this.instanced.push(mesh);
@@ -593,8 +619,27 @@ export class CityView {
       landingMark(plan.roofPad.x, plan.roofPad.top, plan.roofPad.z, plan.roofPad.radius),
     );
 
+    // --- Street lamps, and everything that is lit at night ------------------------------
+    const streetPosts = streetLamps(plan.roads);
+    const posts = new InstancedMesh(
+      createStreetLampShape(),
+      new MeshStandardMaterial({ color: COLOURS.lampPost, roughness: 0.7 }),
+      streetPosts.length,
+    );
+    streetPosts.forEach((lamp, index) => {
+      matrix.makeRotationY(Math.atan2(-lamp.armZ, lamp.armX));
+      matrix.setPosition(lamp.x, GROUND_M, lamp.z);
+      posts.setMatrixAt(index, matrix);
+    });
+    this.instanced.push(finish(posts, 'city-street-lamps'));
+    group.add(posts);
+    this.lamps = new Lamps(cityLamps(plan, streetPosts, GROUND_M), 'city-lamps');
+    group.add(this.lamps.object);
+
     root.add(group);
     this.counts = {
+      streetLamps: streetPosts.length,
+      lamps: this.lamps.count,
       buildings: plan.boxes.length - machinery.length - plan.gables.length,
       houses: plan.gables.length,
       trees: plan.trees.length,
@@ -602,7 +647,19 @@ export class CityView {
     };
   }
 
+  /**
+   * Sets the moment: the hour of the clock for the windows, how far lamps are switched on
+   * (0 by day, 1 in the dark) and the simulated time for lights that flash.
+   */
+  update(time: number, hour: number, lampsOn: number): void {
+    for (const walls of this.walls) {
+      setWindowsLit(walls, hour, lampsOn);
+    }
+    this.lamps.update(time, lampsOn);
+  }
+
   dispose(): void {
+    this.lamps.dispose();
     for (const mesh of this.instanced) {
       mesh.dispose();
     }

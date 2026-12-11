@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   type BufferGeometry,
   ConeGeometry,
@@ -9,20 +10,29 @@ import {
   Mesh,
   MeshStandardMaterial,
   type Object3D,
+  ShaderMaterial,
   Shape,
   SphereGeometry,
+  UniformsLib,
+  UniformsUtils,
 } from 'three';
 import { castsFarShadow } from '../core/sunShadows';
+import { Lamps } from '../core/lamps';
 import { landingMark } from './landingMark';
 import type { BuoyKind } from './oceanLand';
 import {
   BUOY,
+  buoyLamp,
   hullHalfBeam,
   LIGHTHOUSE,
   LIGHTHOUSE_GALLERY_M,
+  LIGHTHOUSE_LIGHT,
+  lighthouseBeamAngle,
+  lighthouseLamp,
   type SeaMarks,
   SHIP,
   SHIP_LANDING,
+  shipLamps,
 } from './seaMarks';
 
 /**
@@ -30,6 +40,10 @@ import {
  * `seaMarks.ts`, which is also what the aircraft meets: what is drawn here is what is
  * solid there. Nothing here casts a shadow yet (see the test field for why).
  */
+
+/** Glass with a lamp behind it, and the name of every material that glows with it at night. */
+const LIT_GLASS = 0xffd9a0;
+const GLOWS_AT_NIGHT = 'glows-at-night';
 
 const COLOURS = {
   white: 0xf1eee6,
@@ -153,9 +167,15 @@ export function buildLighthouse(): Group {
   parapet.position.y = LIGHTHOUSE_GALLERY_M + gallery.parapet / 2;
   group.add(parapet);
 
-  // The lantern: dark glass by day. TODO(step-18): the lamp and its turning beam at night.
+  // The lantern: dark glass by day. At night it glows; lamp and beams are `buildLighthouseLight`.
   const lanternTop = LIGHTHOUSE_GALLERY_M + lantern.height;
-  const glass = new MeshStandardMaterial({ color: COLOURS.lantern, roughness: 0.15 });
+  const glass = new MeshStandardMaterial({
+    color: COLOURS.lantern,
+    roughness: 0.15,
+    emissive: LIT_GLASS,
+    emissiveIntensity: 0,
+  });
+  glass.name = GLOWS_AT_NIGHT;
   group.add(
     round(lantern.radius, lantern.radius, LIGHTHOUSE_GALLERY_M, lanternTop, glass, 'lantern'),
   );
@@ -261,8 +281,15 @@ export function buildShip(): Group {
 
   group.add(block(SHIP.house, SHIP.deck, SHIP.house.top, white, 'deckhouse'));
   group.add(block(SHIP.bridge, SHIP.house.top, SHIP.bridge.top, white, 'bridge'));
-  // The bridge windows: a dark band that stands a finger's width proud of the wall.
+  // The bridge windows: a dark band that stands a finger's width proud of the wall. Lit at night.
   const band = { ...SHIP.bridge };
+  const bridgeGlass = new MeshStandardMaterial({
+    color: COLOURS.glass,
+    roughness: 0.2,
+    emissive: LIT_GLASS,
+    emissiveIntensity: 0,
+  });
+  bridgeGlass.name = GLOWS_AT_NIGHT;
   group.add(
     block(
       {
@@ -273,7 +300,7 @@ export function buildShip(): Group {
       },
       SHIP.bridge.top - 1.5,
       SHIP.bridge.top - 0.6,
-      paint(COLOURS.glass, 0.2),
+      bridgeGlass,
       'bridge-windows',
     ),
   );
@@ -345,18 +372,103 @@ export function buildBuoy(kind: BuoyKind): Group {
         ? part(new ConeGeometry(0.42, markHeight, 16), colour, 'top-mark')
         : part(new SphereGeometry(markHeight / 2, 14, 10), colour, 'top-mark');
   mark.position.y = tower.top + markHeight / 2;
-  // TODO(step-18): a light on top, flashing at night.
   group.add(mark);
   return group;
 }
 
+const BEAM_VERTEX = /* glsl */ `
+varying float vAlong;
+varying float vFacing;
+varying float vFogDepth;
+void main() {
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  vAlong = abs(position.x) / ${LIGHTHOUSE_LIGHT.reach.toFixed(1)};
+  // Seen through its middle a beam is brightest; its edges fade out.
+  vFacing = abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));
+  vFogDepth = -mvPosition.z;
+}
+`;
+
+const BEAM_FRAGMENT = /* glsl */ `
+uniform float uOn;
+uniform vec3 fogColor;
+uniform float fogNear;
+uniform float fogFar;
+varying float vAlong;
+varying float vFacing;
+varying float vFogDepth;
+void main() {
+  float light = pow(1.0 - vAlong, 2.0) * vFacing * uOn * 0.08;
+  float haze = 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+  gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * light * haze, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 /**
- * Draws the sea marks of a place and moves the ship and the buoys with the sea. It frees
- * nothing itself: the place frees everything under its root.
+ * The light of the lighthouse: its lamp and two beams of light that turn. The group's
+ * origin is the foot of the tower; it must not be turned, only moved. `beams` is what
+ * turns (about y).
+ */
+export function buildLighthouseLight(): {
+  group: Group;
+  beams: Group;
+  lamps: Lamps;
+  beam: ShaderMaterial;
+} {
+  const { height, reach, halfAngleDeg } = LIGHTHOUSE_LIGHT;
+  const group = new Group();
+  group.name = 'lighthouse-light';
+  const lamps = new Lamps([lighthouseLamp()], 'lighthouse-lamp');
+  group.add(lamps.object);
+
+  const beam = new ShaderMaterial({
+    name: 'lighthouse-beam',
+    vertexShader: BEAM_VERTEX,
+    fragmentShader: BEAM_FRAGMENT,
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uOn: { value: 0 } },
+    blending: AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: true,
+  });
+  const beams = new Group();
+  beams.name = 'lighthouse-beams';
+  beams.position.y = height;
+  const radius = reach * Math.tan((halfAngleDeg * Math.PI) / 180);
+  for (const turn of [0, Math.PI]) {
+    // A cone with its point at the lamp, lying along +x (or -x).
+    const cone = new ConeGeometry(radius, reach, 20, 1, true);
+    cone.translate(0, -reach / 2, 0);
+    cone.rotateZ(Math.PI / 2);
+    cone.rotateY(turn);
+    const mesh = new Mesh(cone, beam);
+    mesh.name = 'lighthouse-beam';
+    mesh.renderOrder = 6;
+    beams.add(mesh);
+  }
+  beams.visible = false;
+  group.add(beams);
+  return { group, beams, lamps, beam };
+}
+
+/** How brightly glass with a lamp behind it glows when all lamps are on. */
+const GLASS_GLOW = 0.9;
+
+/**
+ * Draws the sea marks of a place, moves the ship and the buoys with the sea, and lights
+ * their lamps at night. `dispose` frees the lamps; everything else goes with the place's
+ * root (`disposeTree`).
  */
 export class SeaMarksView {
   private readonly ship: Group;
   private readonly buoys: Group[];
+  private readonly lamps: Lamps[] = [];
+  private readonly light: ReturnType<typeof buildLighthouseLight>;
+  private readonly glass: MeshStandardMaterial[] = [];
 
   constructor(
     private readonly marks: SeaMarks,
@@ -368,23 +480,70 @@ export class SeaMarksView {
     tower.position.set(lighthouse.x, lighthouse.ground, lighthouse.z);
     faceHeading(tower, lighthouse.headingDeg);
     root.add(tower);
+    this.light = buildLighthouseLight();
+    this.light.group.position.copy(tower.position);
+    this.lamps.push(this.light.lamps);
+    root.add(this.light.group);
 
     this.ship = buildShip();
     this.ship.position.set(ship.x, level, ship.z);
     faceHeading(this.ship, ship.headingDeg);
+    const shipLights = new Lamps(shipLamps(), 'ship-lamps');
+    this.ship.add(shipLights.object);
+    this.lamps.push(shipLights);
     root.add(this.ship);
 
-    this.buoys = buoys.map((buoy) => {
+    this.buoys = buoys.map((buoy, index) => {
       const group = buildBuoy(buoy.kind);
       group.position.set(buoy.x, level, buoy.z);
+      const lamp = new Lamps([buoyLamp(buoy.kind, index)], 'buoy-lamp');
+      group.add(lamp.object);
+      this.lamps.push(lamp);
       root.add(group);
       return group;
     });
+    for (const thing of [tower, this.ship]) {
+      thing.traverse((object) => {
+        const material = (object as Mesh).material as MeshStandardMaterial | undefined;
+        if (material?.name === GLOWS_AT_NIGHT && !this.glass.includes(material)) {
+          this.glass.push(material);
+        }
+      });
+    }
     this.update(0);
   }
 
-  /** Puts the ship and the buoys where they are at `time` (simulated seconds). */
-  update(time: number): void {
+  /**
+   * Puts the ship and the buoys where they are at `time` (simulated seconds), turns the
+   * beams of the lighthouse, and switches the lamps on as far as `lampsOn` says (0 by
+   * day, 1 in the dark).
+   */
+  update(time: number, lampsOn = 0): void {
+    this.moveWithTheSea(time);
+    for (const lamps of this.lamps) {
+      lamps.update(time, lampsOn);
+    }
+    for (const glass of this.glass) {
+      glass.emissiveIntensity = lampsOn * GLASS_GLOW;
+    }
+    const { beams, beam } = this.light;
+    beams.visible = lampsOn > 0;
+    // Turning about y by an angle takes +x towards -z; the beams turn towards +z.
+    beams.rotation.y = -lighthouseBeamAngle(time);
+    if (beam.uniforms.uOn) {
+      beam.uniforms.uOn.value = lampsOn;
+    }
+  }
+
+  /** Frees the lamps. Call it before the place's root is freed. */
+  dispose(): void {
+    for (const lamps of this.lamps) {
+      lamps.dispose();
+    }
+    this.lamps.length = 0;
+  }
+
+  private moveWithTheSea(time: number): void {
     const pose = this.marks.shipPose(time);
     this.ship.position.y = this.level + pose.heave;
     // Bow up turns +x towards +y; starboard up turns +z towards +y.

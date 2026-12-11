@@ -1,4 +1,4 @@
-import { type Material, Mesh, type Object3D, Texture } from 'three';
+import { type Material, Mesh, type Object3D, Points, Texture } from 'three';
 
 /**
  * Frees everything below `root` that takes up memory on the graphics card: geometries,
@@ -15,7 +15,7 @@ export function disposeTree(root: Object3D): void {
   };
 
   root.traverse((object) => {
-    if (!(object instanceof Mesh)) {
+    if (!(object instanceof Mesh) && !(object instanceof Points)) {
       return;
     }
     free(object.geometry as { dispose(): void });

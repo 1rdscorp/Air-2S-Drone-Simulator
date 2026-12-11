@@ -6,6 +6,7 @@ import {
   RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
+  Vector3,
 } from 'three';
 import { createRandom } from './terrain/noise';
 
@@ -98,9 +99,67 @@ export function createWindowTexture(style: WindowStyle, seed: number): DataTextu
   return texture;
 }
 
+/**
+ * How many windows are lit, by the hour, as a share of all of them: homes in the evening
+ * and a few again before dawn, offices into the early evening and a handful all night.
+ */
+const LIT_BY_HOUR: Record<'homes' | 'offices', readonly (readonly [number, number])[]> = {
+  homes: [
+    [0, 0.12],
+    [1, 0.05],
+    [5, 0.04],
+    [6.5, 0.26],
+    [8, 0.3],
+    [16, 0.3],
+    [18, 0.42],
+    [20, 0.5],
+    [22, 0.42],
+    [23, 0.25],
+    [24, 0.12],
+  ],
+  offices: [
+    [0, 0.09],
+    [5, 0.07],
+    [7, 0.25],
+    [9, 0.5],
+    [18, 0.5],
+    [20, 0.3],
+    [22, 0.16],
+    [24, 0.09],
+  ],
+};
+
+/**
+ * The share of a wall's windows that are lit: by the clock (0 to 24) and by how far lamps
+ * are switched on (`lamps`, 0 by day and 1 in the dark). Walls of single windows are
+ * homes; glass and bands of windows are offices.
+ */
+export function windowsLit(hour: number, lamps: number, style: WindowStyle): number {
+  const curve = LIT_BY_HOUR[style === 'punched' ? 'homes' : 'offices'];
+  const h = ((hour % 24) + 24) % 24;
+  let share = curve[0]?.[1] ?? 0;
+  for (let i = 1; i < curve.length; i++) {
+    const [fromHour, from] = curve[i - 1] ?? [0, 0];
+    const [toHour, to] = curve[i] ?? [24, 0];
+    if (h <= toHour) {
+      share = from + ((to - from) * (h - fromHour)) / Math.max(1e-6, toHour - fromHour);
+      break;
+    }
+  }
+  return share * Math.min(1, Math.max(0, lamps));
+}
+
+/** How many bays in a row are lit together, and how bright a lit window is, by kind of wall. */
+export const LIT_WINDOWS: Record<WindowStyle, { run: number; brightness: number }> = {
+  glass: { run: 2, brightness: 0.5 },
+  punched: { run: 1, brightness: 0.95 },
+  strips: { run: 3, brightness: 0.8 },
+};
+
 const VERTEX_DECLARATIONS = /* glsl */ `
 varying vec4 vCityWall;
 varying vec2 vCityRoof;
+varying float vCityKey;
 `;
 
 /**
@@ -111,6 +170,8 @@ varying vec2 vCityRoof;
 const VERTEX_BODY = /* glsl */ `
 {
   vec3 citySize = vec3(instanceMatrix[0][0], instanceMatrix[1][1], instanceMatrix[2][2]);
+  // A number of its own for every building, so that no two light the same windows.
+  vCityKey = floor(fract(dot(vec2(instanceMatrix[3][0], instanceMatrix[3][2]), vec2(0.0731, 0.1193))) * 251.0);
   if (abs(normal.y) > 0.5) {
     // The roof: metres from its middle, and half its size.
     vCityWall = vec4(position.x * citySize.x, position.z * citySize.z, 0.0, 0.0);
@@ -131,9 +192,15 @@ const VERTEX_BODY = /* glsl */ `
 
 const FRAGMENT_DECLARATIONS = /* glsl */ `
 uniform sampler2D uCityWindows;
+uniform vec3 uCityLit; // share of windows lit, bays lit together, brightness
 varying vec4 vCityWall;
 varying vec2 vCityRoof;
+varying float vCityKey;
 float cityGlass = 0.0;
+vec3 cityLamp = vec3(0.0);
+float cityHash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
 `;
 
 const FRAGMENT_BODY = /* glsl */ `
@@ -143,6 +210,20 @@ if (vCityWall.w > 0.5) {
   cityGlass = smoothstep(0.1, 0.5, pane.a);
   // Darker towards the street, where less of the sky is seen.
   diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 11.0, vCityWall.z));
+  if (uCityLit.x > 0.0) {
+    // Lit windows: each one has a number, and is lit while that is below the share lit.
+    vec2 room = floor(vCityWall.xy);
+    room.x = floor(room.x / uCityLit.y);
+    room += floor(vCityKey + 0.5);
+    float lit = step(cityHash(room), uCityLit.x);
+    float kind = cityHash(room + 3.7);
+    vec3 lamp = kind < 0.68 ? vec3(1.0, 0.6, 0.28) : kind < 0.9 ? vec3(1.0, 0.82, 0.58) : vec3(0.56, 0.72, 1.0);
+    lamp *= 0.4 + 0.8 * cityHash(room + 9.1);
+    // From far off, where a window is smaller than a pixel, the wall glows evenly instead.
+    float far = smoothstep(0.3, 1.0, max(fwidth(vCityWall.x), fwidth(vCityWall.y)));
+    lamp = mix(lamp * lit, vec3(0.78, 0.54, 0.31) * uCityLit.x, far);
+    cityLamp = lamp * pane.a * uCityLit.z;
+  }
 } else {
   // A level roof: grey, with a lighter kerb round its edge.
   vec2 fromEdge = vCityRoof - abs(vCityWall.xy);
@@ -159,6 +240,10 @@ const FRAGMENT_SHINE = /* glsl */ `
 roughnessFactor = mix(roughnessFactor, ${GLASS_ROUGHNESS}, cityGlass);
 `;
 
+const FRAGMENT_GLOW = /* glsl */ `
+totalEmissiveRadiance += cityLamp;
+`;
+
 function insertAfter(source: string, marker: string, addition: string): string {
   if (!source.includes(marker)) {
     throw new Error(`Building material: the renderer's shader has no "${marker}" to build on`);
@@ -169,16 +254,21 @@ function insertAfter(source: string, marker: string, addition: string): string {
 /**
  * The material for buildings that are drawn as stretched boxes (an `InstancedMesh` of
  * `createBuildingBox`): the renderer's standard lit material, each building in its own
- * colour, with windows from `windows` on the walls and a grey roof.
- * TODO(step-18): windows that are lit at night.
+ * colour, with windows from `windows` on the walls and a grey roof. Its windows are dark
+ * until `setWindowsLit` says otherwise.
  */
-export function createBuildingMaterial(windows: DataTexture): MeshStandardMaterial {
+export function createBuildingMaterial(
+  windows: DataTexture,
+  style: WindowStyle = 'punched',
+): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   material.name = `buildings-${windows.name}`;
-  // Kept for whoever frees the material, and for the tests.
-  material.userData = { windows };
+  const lit = { value: new Vector3(0, LIT_WINDOWS[style].run, LIT_WINDOWS[style].brightness) };
+  // Kept for whoever frees the material, for `setWindowsLit` and for the tests.
+  material.userData = { windows, style, lit };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCityWindows = { value: windows };
+    shader.uniforms.uCityLit = lit;
     shader.vertexShader = insertAfter(
       insertAfter(shader.vertexShader, '#include <common>', VERTEX_DECLARATIONS),
       '#include <begin_vertex>',
@@ -193,7 +283,23 @@ export function createBuildingMaterial(windows: DataTexture): MeshStandardMateri
       '#include <roughnessmap_fragment>',
       FRAGMENT_SHINE,
     );
+    shader.fragmentShader = insertAfter(
+      shader.fragmentShader,
+      '#include <emissivemap_fragment>',
+      FRAGMENT_GLOW,
+    );
   };
   material.customProgramCacheKey = () => 'city-buildings';
   return material;
+}
+
+/** Lights the windows of a building material for an hour of the clock and the state of the lamps. */
+export function setWindowsLit(material: MeshStandardMaterial, hour: number, lamps: number): void {
+  const { lit, style } = material.userData as {
+    lit?: { value: Vector3 };
+    style?: WindowStyle;
+  };
+  if (lit && style) {
+    lit.value.x = windowsLit(hour, lamps, style);
+  }
 }

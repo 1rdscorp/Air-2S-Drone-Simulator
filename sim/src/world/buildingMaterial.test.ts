@@ -4,10 +4,13 @@ import {
   BAY_M,
   createBuildingMaterial,
   createWindowTexture,
+  LIT_WINDOWS,
+  setWindowsLit,
   STOREY_M,
   WINDOW_CELL_PX,
   WINDOW_CELLS,
   windowPixels,
+  windowsLit,
   type WindowStyle,
 } from './buildingMaterial';
 
@@ -28,7 +31,7 @@ const shader = () => ({
   uniforms: {} as Record<string, unknown>,
   vertexShader: 'A\n#include <common>\nB\n#include <begin_vertex>\nC',
   fragmentShader:
-    'D\n#include <common>\nE\n#include <color_fragment>\nF\n#include <roughnessmap_fragment>\nG',
+    'D\n#include <common>\nE\n#include <color_fragment>\nF\n#include <roughnessmap_fragment>\nG\n#include <emissivemap_fragment>\nH',
 });
 
 describe('the picture of windows', () => {
@@ -161,7 +164,7 @@ describe('the material of the buildings', () => {
       /#include <color_fragment>\n[\s\S]*texture2D\(uCityWindows[\s\S]*\nF\n/,
     );
     expect(target.fragmentShader).toMatch(
-      /#include <roughnessmap_fragment>\n[\s\S]*roughnessFactor = mix\([\s\S]*\nG$/,
+      /#include <roughnessmap_fragment>\n[\s\S]*roughnessFactor = mix\([\s\S]*\nG\n/,
     );
   });
 
@@ -201,5 +204,61 @@ describe('the material of the buildings', () => {
     expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
     expect(new MeshStandardMaterial().customProgramCacheKey()).not.toBe(a.customProgramCacheKey());
     expect(a.name).not.toBe(b.name);
+  });
+});
+
+describe('lit windows', () => {
+  it('are dark by day, whatever the hour', () => {
+    for (const style of STYLES) {
+      for (const hour of [0, 6, 12, 18, 23]) {
+        expect(windowsLit(hour, 0, style)).toBe(0);
+      }
+    }
+  });
+
+  it('are many in the evening and few in the small hours', () => {
+    for (const style of STYLES) {
+      const evening = windowsLit(19, 1, style);
+      const small = windowsLit(3, 1, style);
+      expect(evening).toBeGreaterThan(0.3);
+      expect(small).toBeGreaterThan(0.02);
+      expect(small).toBeLessThan(evening / 3);
+    }
+  });
+
+  it('go out in homes later than in offices', () => {
+    expect(windowsLit(22, 1, 'punched')).toBeGreaterThan(windowsLit(22, 1, 'glass') * 2);
+    expect(windowsLit(22, 1, 'glass')).toBe(windowsLit(22, 1, 'strips'));
+  });
+
+  it('change steadily with the hour, round midnight too, and with the lamps', () => {
+    for (const style of STYLES) {
+      for (let hour = 0; hour < 24; hour += 0.05) {
+        const step = Math.abs(windowsLit(hour + 0.05, 1, style) - windowsLit(hour, 1, style));
+        expect(step, `${style} at ${hour.toFixed(2)}`).toBeLessThan(0.02);
+      }
+      expect(windowsLit(24, 1, style)).toBeCloseTo(windowsLit(0, 1, style), 9);
+      expect(windowsLit(-1, 1, style)).toBeCloseTo(windowsLit(23, 1, style), 9);
+      expect(windowsLit(20, 0.5, style)).toBeCloseTo(windowsLit(20, 1, style) / 2, 9);
+    }
+  });
+
+  it('are handed to the shader: share lit, bays lit together, brightness', () => {
+    const material = createBuildingMaterial(createWindowTexture('strips', 1), 'strips');
+    const target = shader();
+    (material.onBeforeCompile as unknown as Compile)(target, null);
+    const lit = target.uniforms.uCityLit as { value: { x: number; y: number; z: number } };
+
+    expect(lit.value.x).toBe(0);
+    expect(lit.value.y).toBe(LIT_WINDOWS.strips.run);
+    expect(lit.value.z).toBe(LIT_WINDOWS.strips.brightness);
+    expect(target.fragmentShader).toMatch(
+      /#include <emissivemap_fragment>\s*totalEmissiveRadiance \+= cityLamp;\s*H$/,
+    );
+
+    setWindowsLit(material, 20, 1);
+    expect(lit.value.x).toBe(windowsLit(20, 1, 'strips'));
+    setWindowsLit(material, 20, 0);
+    expect(lit.value.x).toBe(0);
   });
 });

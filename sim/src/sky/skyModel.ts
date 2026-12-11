@@ -146,9 +146,9 @@ const DISC_BRIGHTNESS = 30;
  * real thing does: a camera would open up as the light goes, and this stands in for that.
  */
 const SKY_LIGHT_SHARE: Curve<number> = [
-  [-18, 0.3],
-  [-12, 0.36],
-  [-6, 0.5],
+  [-18, 0.17],
+  [-12, 0.24],
+  [-6, 0.44],
   [-3, 0.66],
   [0, 0.8],
   [6, 0.95],

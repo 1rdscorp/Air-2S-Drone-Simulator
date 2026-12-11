@@ -16,7 +16,8 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type BeachMarks, PIER, PIER_LANDING, TOWER, UMBRELLA } from './beachMarks';
+import { type BeachMarks, PIER, PIER_LANDING, pierLamps, TOWER, UMBRELLA } from './beachMarks';
+import { Lamps } from '../core/lamps';
 import { landingMark } from './landingMark';
 
 /**
@@ -190,7 +191,7 @@ export function buildPier(): Group {
   railing(end, -headEdge, end, headEdge, rails);
   group.add(merged(rails, paint(COLOURS.rail, 0.8), 'pier-rails'));
 
-  // Lamp posts on the left rail. TODO(step-18): they light up at night.
+  // Lamp posts on the left rail. Their light is the view's `lamps`.
   const posts: BufferGeometry[] = [];
   const lanterns: BufferGeometry[] = [];
   const lanternHalf = lamps.radius / Math.SQRT2;
@@ -211,7 +212,7 @@ export function buildPier(): Group {
   }
   group.add(
     merged(posts, paint(COLOURS.iron, 0.6), 'pier-lamp-posts'),
-    merged(lanterns, paint(COLOURS.lantern, 0.4), 'pier-lanterns'),
+    merged(lanterns, lanternGlass(), 'pier-lanterns'),
   );
 
   // The landing mark, its H upright for a pilot who looks along the pier.
@@ -427,11 +428,24 @@ export function buildUmbrellas(
   return group;
 }
 
-/** Puts the marks of a beach into the scene. They stand still, so there is nothing to update. */
+/** The glass of a lantern: pale by day, glowing at night (`emissiveIntensity`). */
+function lanternGlass(): MeshStandardMaterial {
+  const glass = paint(COLOURS.lantern, 0.4);
+  glass.emissive.setHex(0xffc37a);
+  glass.emissiveIntensity = 0;
+  return glass;
+}
+
+/** How brightly a lantern's glass glows when all lamps are on. */
+const LANTERN_GLOW = 1.8;
+
+/** Puts the marks of a beach into the scene. They stand still; only the lamps change. */
 export class BeachMarksView {
   readonly pier: Group;
   readonly tower: Group;
   readonly umbrellas: Group;
+  private readonly lamps: Lamps;
+  private readonly lanterns: MeshStandardMaterial | null;
 
   /** @param level height of the still sea */
   constructor(marks: BeachMarks, level: number, root: Object3D) {
@@ -439,6 +453,10 @@ export class BeachMarksView {
     this.pier = buildPier();
     this.pier.position.set(pier.x, level, pier.z);
     faceHeading(this.pier, pier.headingDeg);
+    this.lamps = new Lamps(pierLamps(), 'pier-lamps');
+    this.pier.add(this.lamps.object);
+    const lanterns = this.pier.getObjectByName('pier-lanterns');
+    this.lanterns = lanterns instanceof Mesh ? (lanterns.material as MeshStandardMaterial) : null;
 
     this.tower = buildTower();
     this.tower.position.set(tower.x, tower.ground, tower.z);
@@ -448,11 +466,21 @@ export class BeachMarksView {
     root.add(this.pier, this.tower, this.umbrellas);
   }
 
+  /** Switches the lamps of the pier on as far as `lampsOn` says: 0 by day, 1 in the dark. */
+  update(time: number, lampsOn: number): void {
+    this.lamps.update(time, lampsOn);
+    if (this.lanterns) {
+      this.lanterns.emissiveIntensity = lampsOn * LANTERN_GLOW;
+    }
+  }
+
   /**
-   * Lets go of what the umbrellas keep on the graphics card besides their shapes and
-   * materials. Those, and everything else here, go with the place's root (`disposeTree`).
+   * Frees the lamps, and lets go of what the umbrellas keep on the graphics card besides
+   * their shapes and materials. Those, and everything else here, go with the place's root
+   * (`disposeTree`).
    */
   dispose(): void {
+    this.lamps.dispose();
     this.umbrellas.traverse((object) => {
       if (object instanceof InstancedMesh) {
         object.dispose();
