@@ -24,7 +24,8 @@ in its decision log (section 9).
   - `sim/src/sky/` — the time of day and the weather: where the sun and the moon stand,
     the light of a moment as plain numbers, the sky that is drawn, automatic exposure,
     the wind and the five kinds of weather.
-  - `sim/src/core/` — the loop, the stage (lights, shadows), lamps, the test hook.
+  - `sim/src/core/` — the loop, the stage (lights, shadows), lamps, the test hook, the
+    graphics qualities, post-processing and dynamic resolution.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
@@ -89,9 +90,10 @@ Notes for headless and cloud sessions:
   second of flight; 0 stands still), `?autoexposure=0` (the picture is not made brighter
   or darker by what is in view), `?weather=clear|hazy|overcast|windy|fog`, `?wind=0..40`
   (m/s at 10 m, in place of the weather's own), `?winddir=0..360` (the bearing it comes
-  from), `?gusts=0..1`, plus `quality`, which is read now and used from Step 20.
+  from), `?gusts=0..1`, `?quality=low|medium|high|ultra` (that graphics quality, whatever
+  is chosen in the panel), `?dynres=1|0` (dynamic resolution on or off).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, L time of day and weather, N DJI controller by cable, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
@@ -109,7 +111,10 @@ Notes for headless and cloud sessions:
   `setTimeSpeed(n)`, `getWeather()` (the weather, its wind at 10 m and at the aircraft,
   what the aircraft warns of (`level`), the wind it can hold against (`holdLimit`), cloud
   and how far one sees), `setWeather(id)` (draws a frame), `setWind({ speed?, fromDeg?,
-gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
+gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuality()`
+  (the quality in use and the choice, shadow map size, post-processing and its samples,
+  pixel ratio, dynamic resolution and its scale), `setQuality('auto' | id)` (not saved;
+  loads the place again; resolves when it is ready), `params`.
 - The aircraft starts on the ground with the motors off. For an exact flight test: open
   with `?paused=1`, call `__sim.reset({ height: 20 })` to start in a hover, then
   `__sim.setControls({ pitch: 1, mode: 'S', buttons: { takeoffLand: true } })`,
@@ -120,7 +125,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
   that high above the land or the water there; browser tests use it instead of flying
   far (see `sim/e2e/ocean.spec.ts`).
 - `reset({ height })` puts the aircraft above the start of the place. The test field has
-  obstacles: the cube is 14 m east and 26 m north, the platform 18 m east and 9 m north
+  obstacles: the cube is 14 m east and 26 m north, the platform 18 m east and 9 m north,
+  the arch 17 to 26 m east and 17 to 23 m south, open from north to south
   (`TEST_FIELD_OBSTACLES`). The four straight lines from the start (north, south, east,
   west) are kept clear for 6 m to either side, so straight test flights hit nothing.
 - A test that flies low, comes down fast or cuts the motors now meets the crash rules:
@@ -200,10 +206,15 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 - The step's rule: loading places again and again must not leave anything on the graphics
   card. `sim/e2e/world.spec.ts` reloads ten times and compares `getWorld().memory`. When a
   new place is added, add it to that test.
-- The flight only knows the world as a height: `FlightWorld.heightAt(x, z)` is the surface
-  below a spot, obstacles included (`sim/src/world/collision.ts`). So nothing can be flown
-  under; a bridge or an arch needs more than this. `raycast` is for obstacle sensing
-  (Step 27).
+- The flight knows the world as heights: `FlightWorld.heightAt(x, z)` is the top of
+  whatever is over a spot, obstacles included (`sim/src/world/collision.ts`). `raycast`
+  is for obstacle sensing (Step 27).
+- Things can be flown under. Over a spot, what is solid is a list of spans from a bottom
+  to a top (`Spans`); `FlightWorld.spaceAt(x, z, y, time, out)` gives the room round a
+  height: its floor and its ceiling (`Gap`). A place without `spaceAt` has only
+  `heightAt` and no ceilings (`roomAt`). A gap lower than `LEAST_ROOM_M` (0.5 m) is not
+  a room, and a height inside something solid gets the room below it, so the flight
+  sees a wall. See "Flying under things".
 - `heightAt(x, z, time)` takes the simulated time as an optional third number, for a
   place in which something solid moves (the ship and the buoys of the Ocean). An aircraft
   that stands on something is carried up and down with it. The cameras' ground
@@ -228,6 +239,69 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
   time of day".
 - The cameras are told the ground of the loaded place (`CameraRig.setGround`) and stay
   above it; on a slope the ground behind the aircraft can be higher than the aircraft.
+
+## Flying under things
+
+- The flight asks for the room at the aircraft's height plus `CRASH_CHOSEN.stepHeight`.
+  The floor of that room is its ground (`state.groundY`), the ceiling its roof. Touching
+  the roof stops the climb `CRASH_CHOSEN.headroom` (0.15 m) below it; climbing into it
+  faster than `maxBumpSpeed` is a crash. The sides of a room are walls as before.
+- What has room below: the arch on the test field, conifers and palms (a crown above a
+  trunk), the trees of the city (an egg-shaped crown above a trunk), the city's bridges
+  (deck, rails and lamp posts; piers and abutments are solid) and the pier of the Beach
+  (deck and beams; every pile is solid). The lifeguard tower, the umbrellas, the
+  lighthouse, the ship and the buoys are solid down to the ground or the water.
+- A solid thing says where its underside is in its plain-number file: `Box.bottom`,
+  `SolidBox.bottom`, `SolidRound.belly`, `Forest.spansAt`, `pierSpans`. Whatever the
+  view draws must agree with it; the unit tests of the places compare them.
+- `heightAt` stays the top of everything over a spot. Use it for "what is the highest
+  thing here", `spaceAt` for "where can the aircraft be".
+- The chase camera stays below the roof of the room the aircraft is in
+  (`CameraRig.setCeiling`). The free camera does not.
+- Browser tests: `sim/e2e/flyUnder.spec.ts` flies through the arch, under a city bridge
+  and under the pier, and into a pile.
+- Not there yet: rays (`raycast`) see undersides of boxes only, not crowns of trees
+  (`TODO(step-27)`); roofs with a slope; rooms inside buildings.
+
+## Graphics quality and post-processing
+
+- `core/quality.ts` is the four qualities as plain numbers (`QUALITIES`): the size of
+  the shadow maps, how far land, trees and water are drawn in detail (`detail`), the
+  most device pixels per pixel, and post-processing (`post`: samples for smooth edges,
+  glow, grade) or none. Medium is the picture as it always was, without post-processing:
+  every older reference picture is Medium. Tune a quality there.
+- Which quality is used (`qualityInUse`): the address (`?quality=`), else the pilot's
+  choice, else by the machine (`automaticQuality`: High with a graphics card, Medium
+  when the renderer's name says software). So headless sessions and CI draw Medium.
+- The choice and dynamic resolution are kept in the browser (`core/graphicsSettings.ts`,
+  key `air2s-sim.graphics`). The panel is `ui/qualityMenu.ts` (key G, or the label
+  `#quality-label`). A change of detail loads the place again (`needsReload`).
+- A place gets the detail in `WorldContext.detail` and hands it on: `Terrain` (`land`,
+  which scales `splitFactor`), `ForestView` (`detail`, its reach) and `Water` (`detail`,
+  the points of its rings). A new place must hand them on too.
+- Post-processing (`core/postProcess.ts`) is our own short pipeline, not three's
+  `EffectComposer`: the scene is drawn into a multisampled half-float target, the
+  bright parts are blurred down and up again six levels (`BLOOM`), and one last pass
+  adds the glow, tone-maps, converts the colour, grades (`GRADE`) and adds a grain of
+  half a step against banding. What glows is whatever is brighter than the threshold,
+  which is lower at night (it follows `light.lamps`).
+- On that path materials are not tone-mapped by the renderer, and the haze is mixed in
+  before tone mapping, so `applyHaze` is told (`beforeToneMapping`) and uses the raw
+  colour of the horizon. Anything new that assumes "the renderer tone-maps" must work
+  on both paths. The exposure meter still draws its small picture the old way.
+- `getStats()` counts the scene and its shadow maps, not the passes of post-processing.
+- Dynamic resolution (`core/dynamicResolution.ts`): plain code told the time of every
+  picture; below 55 pictures a second over three quarters of a second it draws 10 %
+  less sharp, down to half, and tries a step up again after four good seconds, waiting
+  longer each time that fails. It never runs on a software renderer unless `?dynres=1`
+  asks for it, nor while paused, loading or hidden.
+- Budgets (`QUALITY_BUDGETS`): triangles and draw calls of one picture with all four
+  shadow maps, in the Beach from 120 m above its start. `sim/e2e/quality.spec.ts` checks
+  each quality against its budget and counts the tiles of land. When a place or a
+  quality gets heavier on purpose, measure again and move the budget with it.
+- Not there yet: darkening in corners (ambient occlusion), soft shadow edges by
+  distance, reflections of the scenery, motion blur, smooth blending between levels of
+  detail. Nothing here was seen on a real graphics card; see the decision log.
 
 ## Terrain
 
@@ -264,8 +338,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 - Without a graphics card the hills are drawn at two or three pictures a second. Browser
   tests there step the simulation themselves, in long steps, and have long time limits.
 - Not there yet: smooth blending between levels of detail (a tile changes shape slightly
-  when it is replaced), and a choice of detail by quality setting (Step 20,
-  `DEFAULT_DETAIL`).
+  when it is replaced). The graphics quality scales how far fine tiles reach
+  (`scaledDetail`); see "Graphics quality and post-processing".
 - A shape can also have broad valley floors (`valley`), detail that keeps to the high
   ground (`ridgeDetail`), a coast (`coast`, the shore of the Beach), raised domes of land
   (`mounds`, the islands of the Ocean),
@@ -281,8 +355,10 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 
 - `forest.ts` answers, for any spot, whether a tree stands there: one tree at most per
   square of a grid, decided from the seed and the cover rule, never stored. `topAt` is
-  the top of the tree over a spot (a cone); a place adds it to its `heightAt`, which is
-  what makes trees solid. `landAt` leaves trees out, so cameras are not thrown onto them.
+  the top of the tree over a spot (a cone); a place adds it to its `heightAt`. `spansAt`
+  is what of the tree is solid over a spot: the crown from its underside up, and the
+  trunk down to the ground, so there is room under the branches. `landAt` leaves trees
+  out, so cameras are not thrown onto them.
 - `forestView.ts` draws the trees round the camera: one `InstancedMesh` per square of
   forest, full trees close by and single cones further off, out to 1 km. Beyond that
   only the tint of the land says "woods". It builds two squares per frame at most.
@@ -335,7 +411,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
   within `straightWithin` of its spot and beyond `straightBeyond`, where it is dead
   straight. Keep `relief` at 0 where things stand and where the water's edge is.
 - `beachMarks.ts` is the pier, the tower and the umbrellas as plain numbers (`PIER`,
-  `TOWER`, `UMBRELLA`) and what is solid over a spot (`topAt`); `beachMarksView.ts` draws
+  `TOWER`, `UMBRELLA`) and what is solid over a spot (`topAt`, and `spansAt`: the pier's deck and beams with
+  room below, its piles solid, from `pileRows()`); `beachMarksView.ts` draws
   them from the same numbers, the umbrellas and their loungers as three instanced
   objects. Change a size in `beachMarks.ts` only; `beach.test.ts` compares drawn and
   solid. Pier and tower are measured in their own frame: `x` ahead, `z` to the right.
@@ -372,7 +449,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 - `solidGrid.ts` is the spatial grid for collisions: boxes (level, or with a gable) and
   rounds (discs, or domes for tree crowns) sorted into 32 m squares, so `topAt` looks at
   a handful of things, not at six thousand. It is made wider by the aircraft's margin.
-  Its `raycast` sees the boxes only (`TODO(step-27)`).
+  `spansAt` gives the spans over a spot, for boxes with a `bottom` and rounds with a
+  `belly` (the underside of a tree's crown). Its `raycast` sees the boxes only
+  (`TODO(step-27)`).
 - `city.ts` is the place: terrain, river (`Water` with `depthArea.beyond: 'edge'`, right
   because the river is straight), the grid, the view, woods on the hills. `citySolids`
   turns a plan into what is solid. `stats` gives `ground`, `riverZ`, `roofX` / `roofZ` /
@@ -394,7 +473,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
   high roofs).
 - Streets and paving are paint: flat shapes 4 mm above the land with a polygon offset
   that grows by layer (street, crossing, paving), cut into pieces of 200 m at most.
-- A bridge is solid down to the water, like the pier: nothing can be flown under.
+- A bridge can be flown under, along the river: its deck, rails and lamp posts have
+  room below, its piers and abutments are solid down to the bed.
 - Without a graphics card the city is drawn at two to three pictures a second.
 - For pictures of work in progress on a place this heavy, serve a build
   (`npx vite build --outDir <folder>` and `npx vite preview --outDir <folder> --port 4180`)
@@ -604,7 +684,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `params`.
 - At night a place's picture has the moon's shadows in it. The view by itself (no
   shadow map) is counted at blue hour, when neither sun nor moon lights the land; the
   "from high up" tests do that.
-- Not there yet: lamps that light walls and things, bloom (Step 20).
+- Lamps glow beyond their outlines only with post-processing (High and Ultra).
+- Not there yet: lamps that light walls and things.
 
 ## Sound
 
@@ -636,7 +717,8 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - When such a test fails, look at the actual picture before anything else. If the view
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
-  the other overlays (`#time-label` and `#time-menu` among them; a new overlay has to be
+  the other overlays (`#time-label`, `#time-menu`, `#quality-label` and `#quality-menu`
+  among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with
