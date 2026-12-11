@@ -59,9 +59,10 @@ async function hoverInWind(
 function flyOn(page: Page, seconds: number): Promise<{ furthest: number; x: number; z: number }> {
   return page.evaluate((time) => {
     let furthest = 0;
-    // Half a second at a time, so that a swing out and back is not missed.
-    for (let done = 0; done < time; done += 0.5) {
-      window.__sim?.step(60);
+    // Two seconds at a time: every call draws a picture, which is slow without a graphics
+    // card, and a swing out and back in a gust takes longer than that.
+    for (let done = 0; done < time; done += 2) {
+      window.__sim?.step(240);
       const now = window.__sim?.getState();
       furthest = Math.max(furthest, Math.hypot(now?.x ?? 0, now?.z ?? 0));
     }
@@ -121,6 +122,7 @@ test.describe('wind', () => {
   });
 
   test('the aircraft holds its place in a wind of 5 m/s', async ({ page }) => {
+    test.setTimeout(180_000);
     await open(page, '?paused=1');
     // A west wind: it pushes the aircraft east, which is to its right as it faces north.
     await hoverInWind(page, 10, { speed: 5, fromDeg: 270, gusts: 0 });
