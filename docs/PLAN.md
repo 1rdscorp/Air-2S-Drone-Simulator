@@ -9,15 +9,19 @@ The prompts that run the steps are in [PROMPTS.md](PROMPTS.md).
 ## 1. What we are building
 
 A 3D flight simulator of a DJI Air 2S-class camera drone. It runs in the Chrome browser
-on a PC or laptop. You fly the drone on the screen with a real **DJI Smart Controller**
-linked over **Bluetooth**. Keyboard and ordinary gamepads also work, so the simulator can
-be built and tested without the controller.
+on a PC or laptop. You fly the drone on the screen with the keyboard, a gamepad, a flight
+stick, or the Air 2S's own controller, the **DJI RC-N1**, plugged in by USB cable.
+
+The plan began with a real **DJI Smart Controller** linked over **Bluetooth**. The owner
+dropped that on 2026-12-12: they will not use the Smart Controller. Everything about it
+(Milestone 4, the rest of Step 04, section 3) is skipped and kept here only as a record.
 
 Must-haves:
 
 - A drone that behaves like an Air 2S: Cine / Normal / Sport modes, published speeds,
   3-axis gimbal, battery, Return-to-Home, obstacle sensing.
-- Control from the DJI Smart Controller over Bluetooth.
+- ~~Control from the DJI Smart Controller over Bluetooth.~~ Dropped on 2026-12-12. The
+  aircraft is flown with keyboard, gamepad, flight stick or the DJI RC-N1 by cable.
 - Four switchable 3D environments: **mountains, city, ocean, beach**.
 - Lighting with a full **day / night** cycle, plus weather.
 - Built in small steps, each one working and tested before the next starts.
@@ -34,6 +38,9 @@ airplane and a helicopter.
 
 Change these first if any of them is wrong — everything else depends on them.
 
+Decision 3 was dropped by the owner on 2026-12-12 (no Smart Controller); with it the
+`rc-bridge/` app of decision 6 will not be built.
+
 | #   | Decision                 | Choice                                                                                                    | Why                                                                                                                                               | Alternative                                                                                                             |
 | --- | ------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | 1   | Platform                 | Web app: TypeScript + Three.js + Vite, in Chrome                                                          | No install. Web Bluetooth is built in. An AI coding session can build _and_ test it (headless Chromium). Runs on Windows, macOS, Linux, ChromeOS. | Unity or Godot: higher graphics ceiling, but cannot be built or tested in a cloud session and needs a Bluetooth plugin. |
@@ -46,6 +53,9 @@ Change these first if any of them is wrong — everything else depends on them.
 ---
 
 ## 3. Controller reality check (the biggest risk)
+
+**Not pursued any further (2026-12-12): the owner will not use the Smart Controller.**
+What follows is the record of what was found out.
 
 ### What is known (checked November 2026)
 
@@ -261,9 +271,10 @@ and add a line to the decision log (section 9) if something changed.
     Gamepad API source; stick modes 1 / 2 / 3; deadzone and expo; on-screen stick monitor.
   - Done when: mapping, deadzone and expo are unit-tested; the monitor follows keyboard
     and gamepad.
-- [ ] **04 — Controller reality check (needs your hardware)** — the tools were built on
-      2026-11-23; **the check itself is waiting for you to run it** with the real controller,
-      following `docs/CONTROLLER_CHECK.md`. It must be done before Step 21.
+- [ ] ~~**04 — Controller reality check (needs your hardware)**~~ — **closed unfinished on
+      2026-12-12: the owner will not use the Smart Controller.** The tools were built on
+      2026-11-23 and stay in the repository (`rc-probe/`, the check page,
+      `docs/CONTROLLER_CHECK.md`); probe 3 and part A will not be run.
   - Part A, no code, 10 minutes: pair the controller with the PC over Bluetooth and
     look for a game controller; open a gamepad-tester page in the controller's own
     browser; connect by USB and look in Device Manager.
@@ -419,30 +430,34 @@ and add a line to the decision log (section 9) if something changed.
     aiming at 60 FPS; settings saved in the browser.
   - Done when: triangle and draw-call budgets per preset are checked automatically.
 
-### Milestone 4 — DJI Smart Controller over Bluetooth
+### Milestone 4 — DJI Smart Controller over Bluetooth (skipped)
 
-- [ ] **21 — Protocol and simulated controller**
+**Skipped on 2026-12-12 at the owner's decision: they will not use the Smart Controller.**
+Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB cable
+(Step 09b) is the DJI controller the simulator is flown with.
+
+- [ ] ~~**21 — Protocol and simulated controller**~~ — skipped
   - Build: `docs/PROTOCOL.md` (service and characteristic IDs, 20-byte packet layout,
     rates, versioning, failsafe rules); TypeScript codec with golden test vectors
     shared with the Android tests; a mock source that replays packets.
   - Done when: the simulator can be flown end-to-end from recorded packets, no hardware.
-- [ ] **22 — RC Bridge app: read the sticks**
+- [ ] ~~**22 — RC Bridge app: read the sticks**~~ — skipped
   - Build: `rc-bridge/` Kotlin app for Android 7.1; DJI Mobile SDK v4 registration
     (app key from a local file or CI secret, never committed); live stick and button
     display; aircraft-detected safety warning; CI builds an installable APK;
     `docs/BRIDGE_SETUP.md`.
   - Done when (hardware test): sticks move on the controller's screen with the drone off.
-- [ ] **23 — RC Bridge app: Bluetooth transmit**
+- [ ] ~~**23 — RC Bridge app: Bluetooth transmit**~~ — skipped
   - Build: the link chosen in Step 04 (BLE GATT server by default); 50 packets per
     second plus keep-alive; foreground service, screen kept on, reconnect.
   - Done when (hardware test): a BLE scanner or the simulator receives at least 40
     packets per second.
-- [ ] **24 — Simulator: Bluetooth controller source**
+- [ ] ~~**24 — Simulator: Bluetooth controller source**~~ — skipped
   - Build: Web Bluetooth source; "Connect controller" screen with status, packet rate
     and controller battery; auto-reconnect; failsafe (no data for 0.3 s → centre sticks
     and hover; 3 s → signal-lost behaviour); clear notice in unsupported browsers.
   - Done when: tests pass against a mocked Bluetooth API; you can fly with the real controller.
-- [ ] **25 — Full controller mapping**
+- [ ] ~~**25 — Full controller mapping**~~ — skipped
   - Build: flight-mode switch, RTH, pause, record, shutter, gimbal dial, second dial,
     custom buttons, 5D button for menus; calibration wizard; mapping editor.
   - Done when (hardware test): every control on the checklist does what it says.
@@ -528,9 +543,8 @@ the gimbal, Return-to-Home, obstacle sensing — stays with the Air 2S.
 
 ### Your part
 
-- Step 04, 22–25: run the hardware checklists with the real controller (drone off).
-- Before Step 04 part C and Step 22: create a DJI developer account and an app key.
-  Parts A and B of the check need no account.
+- ~~Step 04, 22–25: run the hardware checklists with the real controller (drone off).~~
+  No longer needed: those steps are skipped (2026-12-12).
 - Step 01: allow GitHub Pages for the repository, if you want a link to each version.
 - Any time: say how the flight feels compared with your real Air 2S.
 
@@ -540,9 +554,9 @@ the gimbal, Return-to-Home, obstacle sensing — stays with the Air 2S.
 
 | Risk                                                    | Effect                                | Answer                                                                               |
 | ------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
-| Sticks cannot be read on the controller without a drone | No DJI controller input               | Step 04 finds out early; fallback ladder; gamepad always works.                      |
-| RM500 cannot advertise over BLE                         | No Web Bluetooth link                 | Bluetooth Classic serial, then Wi-Fi.                                                |
-| DJI Mobile SDK v4 is old and in maintenance             | Build problems with new Android tools | Pin tool versions; keep the bridge app tiny.                                         |
+| Sticks cannot be read on the controller without a drone | No DJI controller input               | No longer a risk: the Smart Controller was dropped on 2026-12-12.                    |
+| RM500 cannot advertise over BLE                         | No Web Bluetooth link                 | No longer a risk: dropped with the Smart Controller.                                 |
+| DJI Mobile SDK v4 is old and in maintenance             | Build problems with new Android tools | No longer a risk: the bridge app will not be built.                                  |
 | Browser 3D performance in the city at night             | Low frame rate                        | Instancing, level of detail, quality presets, dynamic resolution (Steps 16, 18, 20). |
 | Scope creep                                             | The project never finishes            | One step per session; optional steps are marked.                                     |
 | Trademarks                                              | Problems if published                 | Original models and UI; "not affiliated with DJI" notice.                            |
@@ -770,6 +784,7 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-11 — step 20 — Dynamic resolution aims at 60 pictures a second: below 55 over three quarters of a second it draws 10 % less sharp, down to half; after four good seconds it tries a step up, and waits twice as long after each failed try. It is off on a software renderer. — Steps with a wait rather than a controller: a picture that keeps changing sharpness is worse than one that is a little soft.
 - 2026-12-11 — step 20 — Budgets per quality are measured in the Beach from 120 m above its start, one picture with all four shadow maps: Low 1.1 million triangles and 520 draw calls, Medium 1.5 million and 670, High 2.0 million and 780, Ultra 3.0 million and 1,060 (measured: 0.95, 1.34, 1.77, 2.64 million). A browser test holds each quality to its budget and checks that each draws more land than the one below. — One place, one view, the costliest kind of picture: a number that moves when something gets heavier by mistake.
 - 2026-12-11 — step 20 — Not done: darkening in corners (ambient occlusion), softer shadow edges, the scenery mirrored in water, motion blur, smooth blending between levels of detail, rays that see the crowns of trees (Step 27), flying into buildings. Not checked on a real graphics card: how High and Ultra look and how fast they run, the glow and the smooth edges in motion, dynamic resolution on a real screen, and how flying under things feels on the sticks.
+- 2026-12-12 — plan — The owner will not use the DJI Smart Controller, so everything about it is skipped: Milestone 4 (Steps 21 to 25: protocol, the RC Bridge app, the Bluetooth link, the full controller mapping) and the rest of Step 04 (probe 3 with the DJI software, part A). Decision 3 of section 2 is dropped and `rc-bridge/` will not be created. The next step after 20 is 26. — The owner's decision. They fly with the DJI RC-N1 by USB cable (Step 09b), a flight stick, a gamepad or the keyboard. What Step 04 built (`rc-probe/`, the check page, the checklist, their tests and the `rc-probe.yml` workflow) stays in the repository unused; removing it is a separate decision.
 
 ---
 

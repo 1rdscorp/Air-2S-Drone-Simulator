@@ -1,7 +1,11 @@
 # Air 2S Drone Simulator
 
-A 3D drone flight simulator that runs in Chrome and is flown with a real DJI Smart
-Controller linked over Bluetooth. Keyboard and standard gamepads also work.
+A 3D drone flight simulator that runs in Chrome and is flown with the keyboard, a
+standard gamepad, a flight stick or a DJI RC-N1 by USB cable.
+
+The DJI Smart Controller over Bluetooth, which the plan began with, was dropped by the
+owner on 2026-12-12: Steps 21 to 25 and the rest of Step 04 are skipped. Do not build
+anything for it, and do not propose it again.
 
 The full plan, decisions and numbered steps are in `docs/PLAN.md`. Read it before any
 work. Reusable prompts are in `docs/PROMPTS.md`.
@@ -28,9 +32,9 @@ in its decision log (section 9).
     graphics qualities, post-processing and dynamic resolution.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
-  builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
-  test tool, not the start of the bridge app.
-- `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
+  builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). A throw-away test
+  tool for the Smart Controller; no longer used, kept until the owner says to remove it.
+  There will be no `rc-bridge/` app.
 - `docs/` — plan, prompts, protocol, setup guides.
 - `.github/workflows/` — `ci.yml` (every push; the browser tests run in six parts side by
   side, one test at a time in each, because drawing in software is slow), `rc-probe.yml` (pushes that touch
@@ -793,6 +797,10 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 
 ## Controller check (Step 04)
 
+The Smart Controller is no longer planned (2026-12-12), so nothing here is being worked
+on. The page and the app are still built, tested and published; keep them passing, or
+ask the owner before removing them.
+
 - `docs/CONTROLLER_CHECK.md` is the checklist the owner follows with the real controller.
   Keep it in step with the app and the page whenever a button or a text changes.
 - `sim/public/controller-check.html` is published next to the simulator. It is written by
@@ -809,5 +817,6 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 
 ## Safety
 
-The Smart Controller always commands a linked, powered-on drone, whatever app is on its
-screen. Hardware tests are run with the drone switched off, and every checklist says so.
+A DJI controller (the RC-N1 by cable, as much as the Smart Controller) always commands a
+linked, powered-on drone, whatever it is plugged into. Hardware tests are run with the
+drone switched off, and every checklist says so.

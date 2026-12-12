@@ -1,15 +1,15 @@
 # Air 2S Drone Simulator
 
-A 3D drone flight simulator for the browser, flown with a real DJI Smart Controller over
-Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
+A 3D drone flight simulator for the browser, flown with the keyboard, a gamepad, a flight
+stick or the Air 2S's own controller (DJI RC-N1) by USB cable. Environments: mountains,
+city, ocean and beach, with day / night and weather.
 
 The project is built in small numbered steps. So far the aircraft can be flown in six
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
 RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
 from sunrise to a night with stars, the moon and lights, and in five kinds of weather,
-with wind that pushes the aircraft about. The link to the Smart Controller comes in a
-later step.
+with wind that pushes the aircraft about.
 
 ## Try it online
 
@@ -306,11 +306,12 @@ of land are drawn and whether more are on their way.
 
 ## Controller check
 
-Before the DJI Smart Controller can be linked, a short test with the real controller has
-to show how it can talk to a PC. The steps are in
-[docs/CONTROLLER_CHECK.md](docs/CONTROLLER_CHECK.md); the test page is
-https://1rdscorp.github.io/Air-2S-Drone-Simulator/controller-check.html. Switch the
-aircraft off before you start.
+The project first aimed at the DJI Smart Controller over Bluetooth. That part is no
+longer planned. The test made for it is still there: the steps are in
+[docs/CONTROLLER_CHECK.md](docs/CONTROLLER_CHECK.md) and the test page is
+https://1rdscorp.github.io/Air-2S-Drone-Simulator/controller-check.html. The page also
+shows what any game controller or flight stick reports to the browser. Switch the
+aircraft off before you test with a DJI controller.
 
 - [Project plan and roadmap](docs/PLAN.md)
 - [Prompts for building it step by step](docs/PROMPTS.md)
