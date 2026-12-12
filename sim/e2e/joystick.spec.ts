@@ -247,6 +247,7 @@ test.describe('flight stick setup', () => {
     await skip(page, 'Camera up');
     await answer(page, 'Take off and land', 'stick', { press: [4] }, { press: [] });
     await skip(page, 'Flight pause');
+    await skip(page, 'Return to home');
     await skip(page, 'Camera level');
     await skip(page, 'Camera straight down');
     await skip(page, 'Cine mode');
@@ -306,7 +307,13 @@ test.describe('flight stick setup', () => {
     for (const title of ['Climb', 'Camera up', 'Take off and land', 'Flight pause']) {
       await skip(page, title);
     }
-    for (const title of ['Camera level', 'Camera straight down', 'Cine mode', 'Normal mode']) {
+    for (const title of [
+      'Return to home',
+      'Camera level',
+      'Camera straight down',
+      'Cine mode',
+      'Normal mode',
+    ]) {
       await skip(page, title);
     }
     await skip(page, 'Sport mode');
@@ -397,7 +404,13 @@ test.describe('stick and throttle together', () => {
     await skip(page, 'Turn right');
     // The lever is pushed forward and stays there.
     await answer(page, 'Climb', 'throttle', { axes: { 0: 1 } }, null);
-    for (const title of ['Camera up', 'Take off and land', 'Flight pause', 'Camera level']) {
+    for (const title of [
+      'Camera up',
+      'Take off and land',
+      'Flight pause',
+      'Return to home',
+      'Camera level',
+    ]) {
       await skip(page, title);
     }
     for (const title of ['Camera straight down', 'Cine mode', 'Normal mode', 'Sport mode']) {

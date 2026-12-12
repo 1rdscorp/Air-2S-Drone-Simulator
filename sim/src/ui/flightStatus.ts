@@ -27,7 +27,11 @@ export function takeoffButtonName(sourceId: string, hasOwnButton = true): string
   return 'the take-off button';
 }
 
-/** The names of the return-to-home button and of flight pause on the device in use. */
+/**
+ * The names of the return-to-home button and of flight pause on the device in use. A
+ * flight stick or a DJI controller on a cable is named as the keyboard: its keys work
+ * next to any device.
+ */
 export function returnButtonNames(sourceId: string): { rth: string; pause: string } {
   return sourceId === 'gamepad' ? { rth: 'Y', pause: 'B' } : { rth: 'H', pause: 'Space' };
 }

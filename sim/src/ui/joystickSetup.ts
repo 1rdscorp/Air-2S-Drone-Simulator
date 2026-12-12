@@ -69,6 +69,12 @@ export const SETUP_STEPS: readonly SetupStep[] = [
   },
   {
     kind: 'button',
+    id: 'rth',
+    title: 'Return to home',
+    ask: 'Press the button that should send the aircraft back to where it started.',
+  },
+  {
+    kind: 'button',
     id: 'c1',
     title: 'Camera level',
     ask: 'Press the button that should level the camera.',
@@ -92,7 +98,7 @@ export const SETUP_STEPS: readonly SetupStep[] = [
     title: 'Sport mode',
     ask: 'Press the button for Sport mode (fast).',
   },
-  // TODO(step-26): return to home; TODO(step-28): record and photo. They do nothing yet.
+  // TODO(step-28): record and photo. They do nothing yet.
 ];
 
 /**

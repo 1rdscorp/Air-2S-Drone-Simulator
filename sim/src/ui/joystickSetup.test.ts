@@ -95,6 +95,7 @@ describe('SetupSession', () => {
       'gimbal',
       'takeoffLand',
       'pause',
+      'rth',
       'c1',
       'c2',
       'modeC',
@@ -179,7 +180,7 @@ describe('SetupSession', () => {
     bench.answerAxis(2, 1); // thumb stick left / right
     bench.answerAxis(3, -1); // thumb stick up
     bench.answerAxis(5, 1);
-    for (const button of [0, 1, 2, 3, 4, 5, 6]) {
+    for (const button of [0, 1, 2, 3, 4, 5, 6, 7]) {
       bench.answerButton(button);
     }
     bench.untilAsked();
@@ -198,11 +199,12 @@ describe('SetupSession', () => {
       buttons: {
         takeoffLand: { device: STICK, button: 0 },
         pause: { device: STICK, button: 1 },
-        c1: { device: STICK, button: 2 },
-        c2: { device: STICK, button: 3 },
-        modeC: { device: STICK, button: 4 },
-        modeN: { device: STICK, button: 5 },
-        modeS: { device: STICK, button: 6 },
+        rth: { device: STICK, button: 2 },
+        c1: { device: STICK, button: 3 },
+        c2: { device: STICK, button: 4 },
+        modeC: { device: STICK, button: 5 },
+        modeN: { device: STICK, button: 6 },
+        modeS: { device: STICK, button: 7 },
       },
     });
   });

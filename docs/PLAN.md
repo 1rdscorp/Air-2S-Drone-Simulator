@@ -233,6 +233,7 @@ the pages themselves could not be opened from the build session.
 | Gimbal tilt range         | −90° to 0°, extended to +24°; up to 100°/s                                                         |
 | Obstacle sensing          | forward 0.38–23.8 m, backward 0.37–23.4 m, upward 0.34–28.6 m, downward 0.1–8 m; none to the sides |
 | Battery                   | 3500 mAh, 11.55 V, 40.42 Wh                                                                        |
+| Max flight distance       | 18.5 km                                                                                            |
 
 Not published, so tuned by feel and by tests: how quickly the aircraft tilts, accelerates,
 brakes and turns in each mode, and the air drag. The drag value was chosen so that the
@@ -242,6 +243,13 @@ Chosen in Step 06, because DJI publishes nothing for them: Cine mode climbs and 
 2 m/s and tilts at most 12°. Take-off height (1.2 m), landing speeds and the hold times for
 starting and stopping the motors are also chosen values; see `FLIGHT_PROCEDURE` in the
 config file.
+
+Chosen in Step 26: the battery warnings (low at 20 %, landing at 10 %) and everything
+about the power the aircraft draws except the three published figures it is fitted to
+(`BATTERY_CHOSEN`). The return to home's numbers (100 m, 12 m/s, 50 m and 5 m, 3 m/s
+and 2 m when near) are the ones the manual is known for, but the manual could not be
+opened from the build session, so they count as chosen until someone has checked them
+(`RTH_CHOSEN`). The 10 seconds of the low-battery countdown are from the manual.
 
 ---
 
@@ -464,9 +472,16 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
 
 ### Milestone 5 — Air 2S behaviour
 
-- [ ] **26 — Battery and Return-to-Home** — power model (31 min maximum, more drain
+- [x] **26 — Battery and Return-to-Home** — power model (31 min maximum, more drain
       when climbing, fast or in wind), optional faster drain; low and critical warnings;
       home point; smart RTH (climb, return, descend), cancel, landing on the pad.
+      _Done: the battery runs down by the power the aircraft draws, and that power gives
+      the three published figures (30 min hovering, 31 min at best, 18.5 km at best). It
+      warns at 20 %, counts down and returns by itself when the charge is only just
+      enough for the way home, lands at 10 % and stops at 0 %. H returns to home: climb
+      to 100 m, straight back at 12 m/s, landing on the home point; H or Space stops it.
+      `?drain=`, `?battery=` and `?rthalt=` set it up. Not done: obstacle sensing on the
+      way home (Step 27), and the return when the controller's signal is lost (Step 29)._
 - [ ] **27 — Obstacle sensing** — four sensing directions using `raycast`; brake,
       bypass or off; disabled in Sport mode as on the real aircraft; HUD distance bars and beeps.
 - [ ] **28 — Camera features** — photo capture, video recording to a file, exposure
@@ -785,6 +800,18 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-11 — step 20 — Budgets per quality are measured in the Beach from 120 m above its start, one picture with all four shadow maps: Low 1.1 million triangles and 520 draw calls, Medium 1.5 million and 670, High 2.0 million and 780, Ultra 3.0 million and 1,060 (measured: 0.95, 1.34, 1.77, 2.64 million). A browser test holds each quality to its budget and checks that each draws more land than the one below. — One place, one view, the costliest kind of picture: a number that moves when something gets heavier by mistake.
 - 2026-12-11 — step 20 — Not done: darkening in corners (ambient occlusion), softer shadow edges, the scenery mirrored in water, motion blur, smooth blending between levels of detail, rays that see the crowns of trees (Step 27), flying into buildings. Not checked on a real graphics card: how High and Ultra look and how fast they run, the glow and the smooth edges in motion, dynamic resolution on a real screen, and how flying under things feels on the sticks.
 - 2026-12-12 — plan — The owner will not use the DJI Smart Controller, so everything about it is skipped: Milestone 4 (Steps 21 to 25: protocol, the RC Bridge app, the Bluetooth link, the full controller mapping) and the rest of Step 04 (probe 3 with the DJI software, part A). Decision 3 of section 2 is dropped and `rc-bridge/` will not be created. The next step after 20 is 26. — The owner's decision. They fly with the DJI RC-N1 by USB cable (Step 09b), a flight stick, a gamepad or the keyboard. What Step 04 built (`rc-probe/`, the check page, the checklist, their tests and the `rc-probe.yml` workflow) stays in the repository unused; removing it is a separate decision.
+- 2026-12-12 — step 26 — The battery runs down by the power the aircraft draws, not by the clock: hover power, a little less in forward flight (air flows through the propellers by itself), plus the push against the air (drag times speed) and the lifting of its weight in a climb. Three numbers are tuned so that the published figures come out together: 30 minutes hovering, 31 minutes at best (at about 5 m/s) and 18.5 km at best (18.3 km here, at about 14 m/s). A unit test holds them. — One model that agrees with everything DJI publishes, and that makes Sport mode, climbing and wind cost what they should without a number for each.
+- 2026-12-12 — step 26 — Airspeed counts, not ground speed: holding against a 12 m/s wind costs as much as flying at 12 m/s. Standing on the ground with the motors running takes a quarter of the hover power, and motors off takes nothing.
+- 2026-12-12 — step 26 — What the battery does: "low" at 20 % (a warning only); a 10-second countdown and then the return by itself when the charge is only just enough for the way home (the climb, the flight back against the wind it feels, the landing, 2 % to spare); the landing that cannot be stopped at 10 %, or sooner from high up; motors off at 0 %. With 10 % or less the motors are not started. Space during the countdown stays out, and the aircraft does not ask again in that flight; stopping a return the battery began counts as the same answer. — 20 % and 10 % are chosen; the countdown and "returns unless the pilot acts" are the manual's.
+- 2026-12-12 — step 26 — A landed aircraft keeps what is left in its battery. A new flight (Backspace, another place, the reset after a crash) starts with a full one, or with what `?battery=` asks for. `?drain=` makes it run down up to 60 times as fast (0: never), so that the warnings can be practised in a minute. With a fast drain the thresholds move with it: the way home and the way down cost that much more.
+- 2026-12-12 — step 26 — Return to home: further than 50 m from home the aircraft turns towards it, climbs to 100 m above the home point (or stays where it is, if higher), flies back in a straight line at 12 m/s and lands on the home point; between 5 m and 50 m it flies back at the height it has (at least 2 m) at 3 m/s; nearer than 5 m it lands where it is. `?rthalt=` sets the height (20 to 500 m). — These are the numbers the Air 2S manual is known for. The manual could not be opened from the build session (the files are too large for it), so they are in `RTH_CHOSEN` as chosen values until checked.
+- 2026-12-12 — step 26 — While it returns the sticks do nothing; H again or Space ends it and the aircraft hovers. The take-off / landing button lands it where it is, and the stick command held for 2 seconds still stops the motors. — The real aircraft lets the pilot change speed and height on the way; left out as not worth its rules. Being able to stop it at any moment is what matters.
+- 2026-12-12 — step 26 — The return flies like Normal mode whatever mode the switch is in, and leans against the wind like any flight, so in a strong headwind it comes home slower than 12 m/s. The battery's sum uses the wind the aircraft feels where it is; higher up the wind is stronger, which the 2 % to spare has to cover.
+- 2026-12-12 — step 26 — On the way home the aircraft looks 24 m ahead along the line, as far as its forward sensors reach, at the heights of the world: where something stands higher than it flies it slows down, climbs to pass 5 m above it and stays that high; over water it keeps 5 m above the surface; under a bridge it stays below the deck until it is out from under it. — This stands in for obstacle sensing until Step 27, which has it look with the real sensors (`TODO(step-27)` in `returnHome.ts`). It is kinder than the real thing: it sees thin things and trees that the sensors may miss.
+- 2026-12-12 — step 26 — H is return to home on the keyboard and Y on a gamepad, as the stick monitor already showed. With an RC-N1 on a cable (it reports no buttons) and with a flight stick, H on the keyboard does it. The display shows a blue "RTH" while it returns, the battery turns amber and red, and the status line says how far it is to home, counts the countdown down and names the key that stops it.
+- 2026-12-12 — step 26 — The flight stick setup (J) asks for one more button, "Return to home", after flight pause. A setup saved earlier has none until the pilot goes through it again; H on the keyboard works next to any device.
+- 2026-12-12 — step 26 — Battery and return each have their tones: rising and falling notes for the return, the harsh square notes for the battery's warnings. An empty battery reports itself ("Battery empty · motors stopped") instead of the pilot's "Emergency stop".
+- 2026-12-12 — step 26 — Not done: obstacle sensing on the way home (Step 27); returning when the controller's signal is lost (Step 29); changing speed and height during the return; a precise landing by the camera; an estimate of the remaining flight time on the display; a battery that sags in the cold or ages. Not checked against DJI's manual: the return's numbers. Not tried by a person: how the warnings and the return feel in a real flight, and how the tones sound.
 
 ---
 
