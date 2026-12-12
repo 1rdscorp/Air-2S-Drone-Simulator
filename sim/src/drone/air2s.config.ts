@@ -9,7 +9,8 @@
  *   MODE_TUNING    Values DJI does not publish (how quickly the aircraft reacts). They
  *                  are tuned by feel and by the tests, and are the ones to change when
  *                  the flight does not feel right. The same goes for CINE_CHOSEN,
- *                  FLIGHT_PROCEDURE, CRASH_CHOSEN, WIND_CHOSEN and PROPULSION_CHOSEN.
+ *                  FLIGHT_PROCEDURE, CRASH_CHOSEN, WIND_CHOSEN, PROPULSION_CHOSEN,
+ *                  BATTERY_CHOSEN and RTH_CHOSEN.
  *
  * Sources:
  *   [support]  DJI support page, https://www.dji.com/support/product/air-2s
@@ -58,9 +59,11 @@ export const AIR_2S_SPECS = {
    */
   maxTilt: { N: 25 * DEG, S: 35 * DEG },
 
-  /** [info] "31 minutes" with no wind; hovering "30 minutes". Used from Step 26. */
+  /** [info] "31 minutes" with no wind; hovering "30 minutes". See BATTERY_CHOSEN. */
   maxFlightTimeMin: 31,
   maxHoverTimeMin: 30,
+  /** [support] "Max Flight Distance (no wind) 18.5 km". */
+  maxFlightDistanceKm: 18.5,
 
   /** [support] Max wind speed resistance "10.7 m/s". See WIND_CHOSEN. */
   maxWindResistance: 10.7,
@@ -98,7 +101,7 @@ export const AIR_2S_SPECS = {
     downward: { min: 0.1, max: 8 },
   },
 
-  /** Battery. [manual] "11.55 V, 3500 mAh"; [support] 40.42 Wh. Used from Step 26. */
+  /** Battery. [manual] "11.55 V, 3500 mAh"; [support] 40.42 Wh. See BATTERY_CHOSEN. */
   battery: {
     capacityMah: 3500,
     voltage: 11.55,
@@ -296,6 +299,108 @@ export const WIND_CHOSEN = {
  * that can fly that fast through still air can stand in air that moves that fast.
  */
 export const WIND_HOLD_LIMIT = Math.sqrt((GRAVITY * Math.tan(WIND_CHOSEN.strongWindTilt)) / DRAG);
+
+/**
+ * The battery: how fast it runs down, and what the aircraft does about it.
+ *
+ * DJI publishes the energy of the battery and three results: 30 minutes of hovering, 31
+ * minutes of flight at the best speed and 18.5 km at the best speed for distance. How much
+ * power the aircraft draws at a given speed is not published. The power below is a small
+ * formula with two chosen numbers (`forwardRelief` and `efficiency`) that gives all three
+ * results back; `battery.test.ts` checks that it does.
+ *
+ * The warnings follow how the manual is known to describe them: a warning when the
+ * battery is low, a return to home by itself when it is only just enough for the way
+ * back, after a countdown of 10 seconds [manual], and a landing that cannot be stopped
+ * when it is nearly empty. The percentages are chosen; DJI's are not published.
+ */
+export const BATTERY_CHOSEN = {
+  /**
+   * Flying forward, air flows through the propellers by itself and hovering takes less
+   * power: at most this share of the hover power, half of it at `forwardReliefSpeed` m/s.
+   */
+  forwardRelief: 0.1,
+  forwardReliefSpeed: 4,
+  /** The share of the motors' power that ends up as push against the air, or as height. */
+  efficiency: 0.8,
+  /** Coming down, the aircraft gets this share of the height's energy back. */
+  descentRecovery: 0.5,
+  /** However fast it comes down, flying never takes less than this share of the hover power. */
+  leastFlightShare: 0.6,
+  /** Standing on the ground with the motors running takes this share of the hover power. */
+  idleShare: 0.25,
+  /** "Low battery" is shown from this charge down, in percent. */
+  lowPercent: 20,
+  /**
+   * From this charge down the aircraft lands where it is and cannot be stopped, and on
+   * the ground it will not start its motors. In percent.
+   */
+  criticalPercent: 10,
+  /** Seconds between "only just enough to fly home" and the return starting by itself. [manual] */
+  returnCountdown: 10,
+  /** The return is started with this much charge to spare over what it needs, in percent. */
+  returnMarginPercent: 2,
+  /**
+   * Seconds of hovering counted on top of the way home: turning towards home, picking up
+   * speed, slowing down over the home point.
+   */
+  returnOverheadSeconds: 15,
+  /** And the landing that cannot be stopped with this much over what the way down needs. */
+  landingMarginPercent: 2,
+  /** How many times faster the battery may be made to run down, for practice. */
+  maxDrain: 60,
+} as const;
+
+/** The power the aircraft draws hovering in still air, in watts: its energy over the published hover time. */
+export const HOVER_POWER_W = AIR_2S_SPECS.battery.energyWh / (AIR_2S_SPECS.maxHoverTimeMin / 60);
+
+/**
+ * Return to home. The manual could not be opened from the build session; the numbers are
+ * the ones it is known for (a return height of 100 m unless the pilot sets another, 12 m/s
+ * on the way, 50 m and 5 m as the distances that decide how it returns) and count as
+ * chosen until someone has checked them against the manual. The rest is tuned.
+ */
+export const RTH_CHOSEN = {
+  /** The height above the home point the aircraft climbs to before it flies back, in metres. */
+  altitude: 100,
+  /** What the pilot may set that height to, in metres. */
+  altitudeMin: 20,
+  altitudeMax: 500,
+  /** Speed over the ground on the way back, in m/s. */
+  speed: 12,
+  /** Further from home than this, in metres, the aircraft climbs to the return height first. */
+  farBeyond: 50,
+  /** Nearer than that it flies back at the height it has, at this speed in m/s ... */
+  nearSpeed: 3,
+  /** ... but at least this high above the surface below it, in metres. */
+  nearMinHeight: 2,
+  /** Nearer than this, in metres, it lands where it is. */
+  landWithin: 5,
+  /** Climb and descent speed on the way to the height it wants, in m/s, and how firmly it closes in on it, in 1/s. */
+  climbSpeed: 5,
+  descentSpeed: 2,
+  altitudeGain: 1,
+  /** How firmly the nose is turned towards home, in 1/s, and how well it must point there before it sets off, in radians. */
+  yawGain: 2,
+  aimWithin: 6 * DEG,
+  /** Coming up to home it slows down: its speed is at most this many times the distance left, in 1/s. */
+  approachGain: 0.4,
+  /** Nearer than this, in metres, position hold takes it the rest of the way. */
+  holdWithin: 4,
+  /** It is over home, and lands, when it is this near, in metres, and this slow, in m/s. */
+  arriveWithin: 0.3,
+  arriveSpeed: 0.3,
+  /**
+   * What it sees of the way ahead: this far, in metres (the reach of the forward sensors
+   * [support]), looked at every `lookStep` metres. It climbs to pass this high above
+   * whatever is there, in metres, and slows down while it still has to climb.
+   */
+  lookAhead: 24,
+  lookStep: 2,
+  clearance: 5,
+  /** It stays this far below the underside of something it is flying under, in metres. */
+  ceilingMargin: 0.5,
+} as const;
 
 /**
  * The aircraft's lights. Chosen values: the real aircraft has red lights on the front arms,

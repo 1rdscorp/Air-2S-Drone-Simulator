@@ -54,10 +54,12 @@ describe('Simulation', () => {
     const sim = airborne();
     run(sim, 10, HOVER);
 
-    // Nothing but the flight clock has moved.
+    // Nothing but the flight clock has moved, and the battery has run down a little:
+    // a full one lasts 30 minutes of hovering.
     expect(sim.snapshot()).toEqual({
       ...createFlyingState(50),
       flightSeconds: expect.closeTo(10, 6) as number,
+      battery: expect.closeTo(100 - 10 / 18, 6) as number,
     });
   });
 
@@ -210,5 +212,61 @@ describe('Simulation', () => {
     for (const hz of [30, 144, 240]) {
       expect(stateAt(hz), `${hz} Hz display`).toEqual(reference);
     }
+  });
+
+  it('starts every flight with the charge that was chosen, and a reset fits a fresh battery', () => {
+    const sim = new Simulation({ startBattery: 40, drain: 10 });
+    expect(sim.state.battery).toBe(40);
+    sim.reset(50);
+    expect(sim.state.battery).toBe(40);
+    run(sim, 18, HOVER);
+    expect(sim.state.battery).toBeCloseTo(30, 6);
+    sim.reset();
+    expect(sim.state.battery).toBe(40);
+    expect(sim.state.batteryLevel).toBe('ok');
+  });
+
+  it('keeps what is left in the battery across a landing; a new place is a new flight', () => {
+    const sim = new Simulation({ drain: 10 });
+    sim.reset(3);
+    run(sim, 18, HOVER);
+    run(sim, 0.1, { ...HOVER, buttons: { ...HOVER.buttons, takeoffLand: true } });
+    run(sim, 10, HOVER);
+    expect(sim.phase).toBe('motorsOff');
+    const left = sim.state.battery;
+    expect(left).toBeLessThan(90);
+    expect(left).toBeGreaterThan(80);
+
+    // Standing there with the motors off takes nothing.
+    run(sim, 30, HOVER);
+    expect(sim.state.battery).toBe(left);
+
+    sim.setWorld(sim.world);
+    expect(sim.state.battery).toBe(100);
+  });
+
+  it('can be given a charge by hand, without a jump in what is drawn or reported', () => {
+    const sim = airborne();
+    sim.setBattery(15);
+    expect(sim.state.battery).toBe(15);
+    expect(sim.state.batteryLevel).toBe('low');
+    const seen: string[] = [];
+    sim.step(SIM_DT, HOVER);
+    sim.drainEvents((event) => seen.push(event.type));
+    expect(seen).toEqual([]);
+  });
+
+  it('brings flight options into what the aircraft allows', () => {
+    const sim = new Simulation({ drain: 1000, startBattery: -5, returnAltitude: 5 });
+    expect(sim.flightOptions.drain).toBe(60);
+    expect(sim.flightOptions.startBattery).toBe(0);
+    expect(sim.flightOptions.returnAltitude).toBe(20);
+    expect(new Simulation({ drain: Number.NaN }).flightOptions.drain).toBe(1);
+    expect(new Simulation().flightOptions).toEqual({
+      gimbalUpward: false,
+      drain: 1,
+      startBattery: 100,
+      returnAltitude: 100,
+    });
   });
 });

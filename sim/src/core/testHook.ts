@@ -220,6 +220,8 @@ export interface SimHook {
   setControls(controls: ScriptedControls | null): void;
   /** A copy of the current simulation state. */
   getState(): SimSnapshot;
+  /** Puts a charge into the battery, in percent. */
+  setBattery(percent: number): void;
   /** Frame-rate and renderer numbers from the most recent frames. */
   getStats(): SimStatsSnapshot;
   /** A copy of the current controls and which device they come from. */

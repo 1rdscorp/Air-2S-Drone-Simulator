@@ -7,7 +7,7 @@ import { type DroneState, type FlightPhase, motorsRunning } from './droneState';
  * the clock to zero. The clock runs for as long as the motors run, also while standing on
  * the ground, and keeps its last value after they stop.
  *
- * TODO(step-26): Return-to-Home flies back to this point.
+ * Return to home flies back to this point (`returnHome.ts`).
  *
  * @param phaseBefore the flight phase before this step's phase decision
  */
@@ -19,6 +19,9 @@ export function updateFlightRecord(state: DroneState, phaseBefore: FlightPhase, 
     state.homeY = state.y;
     state.homeZ = state.z;
     state.flightSeconds = 0;
+    // A new flight: the battery may ask for the return again.
+    state.batteryReturnDeclined = false;
+    state.returnByBattery = false;
   }
   if (running) {
     state.flightSeconds += dt;

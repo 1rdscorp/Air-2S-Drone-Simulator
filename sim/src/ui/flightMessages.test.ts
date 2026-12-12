@@ -41,6 +41,13 @@ describe('flightMessage', () => {
       'controlLost',
       'highWind',
       'windTooStrong',
+      'batteryReturnStarted',
+      'batteryLow',
+      'batteryReturnSoon',
+      'batteryReturnDeclined',
+      'batteryLanding',
+      'batteryEmpty',
+      'takeoffRefused',
     ]);
     expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
   });
@@ -75,5 +82,23 @@ describe('flightMessage', () => {
     );
 
     expect(keys.size).toBe(4);
+  });
+
+  it('tells the pilot about the battery and the return to home', () => {
+    expect(flightMessage({ type: 'returnStarted' })).toEqual({
+      key: 'flight',
+      text: 'Returning to home',
+      kind: 'info',
+    });
+    expect(flightMessage({ type: 'batteryReturnStarted' }).text).toBe(
+      'Low battery · returning to home',
+    );
+    expect(flightMessage({ type: 'homeReached' }).text).toBe('Over the home point · landing');
+    expect(flightMessage({ type: 'batteryReturnSoon' }).text).toContain('returning in 10 s');
+    // Battery news stands next to what the aircraft is doing, not in its place.
+    const keys = (['batteryLow', 'batteryLanding', 'batteryEmpty', 'takeoffRefused'] as const).map(
+      (type) => flightMessage({ type }).key,
+    );
+    expect(new Set(keys)).toEqual(new Set(['battery']));
   });
 });

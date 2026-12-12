@@ -35,9 +35,16 @@ function highUp(): DroneState {
   return createFlyingState(500);
 }
 
-/** The state `start` is in after `seconds` in which nothing but the flight clock moved. */
+/**
+ * The state `start` is in after `seconds` of hovering in which nothing but the flight
+ * clock moved and the battery ran down: a full one lasts 30 minutes of hovering.
+ */
 function unchangedAfter(start: DroneState, seconds: number): DroneState {
-  return { ...start, flightSeconds: expect.closeTo(seconds, 6) as number };
+  return {
+    ...start,
+    flightSeconds: expect.closeTo(seconds, 6) as number,
+    battery: expect.closeTo(start.battery - seconds / 18, 6) as number,
+  };
 }
 
 describe('Normal mode: published speeds', () => {

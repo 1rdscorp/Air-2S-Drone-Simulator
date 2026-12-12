@@ -2,6 +2,7 @@ import { type ControlFrame, noButtonsPressed } from '../input/types';
 import { CALM, type Wind, windAt } from '../sky/wind';
 import { FLAT_WORLD, type FlightWorld, type Gap, roomAt } from '../world/collision';
 import {
+  BATTERY_CHOSEN,
   CRASH_CHOSEN,
   DRAG,
   FLIGHT_PROCEDURE,
@@ -10,13 +11,16 @@ import {
   MODE_LIMITS,
   MODE_TUNING,
   type ModeLimits,
+  RTH_CHOSEN,
   WIND_CHOSEN,
   WIND_HOLD_LIMIT,
 } from './air2s.config';
-import { createDroneState, type DroneState } from './droneState';
+import { setCharge, stepBattery } from './battery';
+import { createDroneState, type DroneState, poweredFlight } from './droneState';
 import { type Sticks, updatePhase } from './flightPhase';
 import { updateFlightRecord } from './flightRecord';
 import { stepGimbal } from './gimbal';
+import { guideReturn } from './returnHome';
 
 const NO_BUTTONS = noButtonsPressed();
 
@@ -30,9 +34,38 @@ interface Air {
 export interface FlightOptions {
   /** Lets the camera tilt above level, up to +24°. */
   gimbalUpward: boolean;
+  /** How many times faster than the real one the battery runs down; 1 is real. */
+  drain: number;
+  /** The charge a flight starts with, in percent. */
+  startBattery: number;
+  /** The height above home a return to home climbs to, in metres. */
+  returnAltitude: number;
 }
 
-export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = { gimbalUpward: false };
+export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = {
+  gimbalUpward: false,
+  drain: 1,
+  startBattery: 100,
+  returnAltitude: RTH_CHOSEN.altitude,
+};
+
+/** Brings flight options into what the aircraft allows. */
+export function checkedFlightOptions(options: Partial<FlightOptions>): FlightOptions {
+  const merged = { ...DEFAULT_FLIGHT_OPTIONS, ...options };
+  const within = (value: number, min: number, max: number, fallback: number): number =>
+    Number.isFinite(value) ? clamp(value, min, max) : fallback;
+  return {
+    gimbalUpward: merged.gimbalUpward,
+    drain: within(merged.drain, 0, BATTERY_CHOSEN.maxDrain, DEFAULT_FLIGHT_OPTIONS.drain),
+    startBattery: within(merged.startBattery, 0, 100, DEFAULT_FLIGHT_OPTIONS.startBattery),
+    returnAltitude: within(
+      merged.returnAltitude,
+      RTH_CHOSEN.altitudeMin,
+      RTH_CHOSEN.altitudeMax,
+      DEFAULT_FLIGHT_OPTIONS.returnAltitude,
+    ),
+  };
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -46,7 +79,9 @@ function stick(value: number): number {
  * Advances the aircraft by one fixed step.
  *
  * First the flight phase is decided (see `updatePhase`): motors off, idle on the ground,
- * automatic take-off, flying, or automatic landing. Then the aircraft moves accordingly,
+ * automatic take-off, flying, automatic landing, or the return to home. The battery runs
+ * down by what the aircraft draws and may decide otherwise: return, land, or stop the
+ * motors (see `battery.ts`). Then the aircraft moves accordingly,
  * and last it is checked against the world: has it come down on something, hit it, or
  * gone into the water?
  *
@@ -81,7 +116,7 @@ export function stepDrone(
   time = 0,
   wind: Readonly<Wind> = CALM,
 ): void {
-  // TODO(step-24): proper signal-loss behaviour. For now a lost controller means centred
+  // TODO(step-29): proper signal-loss behaviour. For now a lost controller means centred
   // sticks and no buttons.
   const live = controls.connected;
   const sticks: Sticks = {
@@ -102,7 +137,8 @@ export function stepDrone(
   state.windZ = air.z;
 
   const phaseBefore = state.phase;
-  updatePhase(state, sticks, buttons, dt, ground);
+  updatePhase(state, sticks, buttons, dt, ground, options.returnAltitude);
+  stepBattery(state, dt, options, ground);
   updateFlightRecord(state, phaseBefore, dt);
   stepGimbal(state, live ? controls.gimbal : 0, buttons, dt, options.gimbalUpward);
 
@@ -155,19 +191,46 @@ export function stepDrone(
       break;
     }
 
+    case 'returning': {
+      // The flight controller flies: the sticks are not listened to, whatever the mode.
+      const command = guideReturn(state, world, time);
+      flyPowered(
+        state,
+        command.sticks,
+        command.climb,
+        dt,
+        MODE_LIMITS.N,
+        MODE_TUNING.N,
+        ground,
+        air,
+      );
+      if (command.arrived) {
+        // Over the home point: down it goes, held on the spot.
+        state.phase = 'landing';
+        state.holdActive = true;
+        state.holdX = state.homeX;
+        state.holdZ = state.homeZ;
+      }
+      landOrCrash(state, before, world, time, 'idle');
+      break;
+    }
+
     case 'crashed':
       if (state.inWater) {
         sink(state, dt, world, time);
-        waitForNewStart(state, dt, world, time);
+        waitForNewStart(state, dt, world, time, options);
       } else if (!state.onGround) {
         fall(state, dt, air);
         if (touches(state, before, world, time) !== 'nothing') {
           comeToRest(state, before, world, time, 'crashed');
         }
       } else {
-        waitForNewStart(state, dt, world, time);
+        waitForNewStart(state, dt, world, time, options);
       }
       break;
+  }
+  if (state.phase !== 'landing') {
+    state.landingForced = false;
   }
 
   const surface = floorBelow(state, world, time);
@@ -191,9 +254,7 @@ export function stepDrone(
  * knows the wind by how far it has to lean into it. Decides what the pilot is warned of.
  */
 function feelWind(state: DroneState, dt: number, air: Air): void {
-  const flying =
-    !state.onGround &&
-    (state.phase === 'flying' || state.phase === 'takingOff' || state.phase === 'landing');
+  const flying = !state.onGround && poweredFlight(state.phase);
   if (!flying) {
     state.windEstimateX = 0;
     state.windEstimateZ = 0;
@@ -219,10 +280,16 @@ function feelWind(state: DroneState, dt: number, air: Air): void {
 }
 
 /** A wreck stays where it is for a moment; then the aircraft is put back at the start. */
-function waitForNewStart(state: DroneState, dt: number, world: FlightWorld, time: number): void {
+function waitForNewStart(
+  state: DroneState,
+  dt: number,
+  world: FlightWorld,
+  time: number,
+  options: Readonly<FlightOptions>,
+): void {
   state.crashSeconds += dt;
   if (state.crashSeconds >= CRASH_CHOSEN.resetDelay) {
-    backToStart(state, world, time);
+    backToStart(state, world, time, options);
   }
 }
 
@@ -400,10 +467,15 @@ function comeToRest(
 }
 
 /**
- * Puts a crashed aircraft back where the flight started, as if it had never flown. Buttons
- * and sticks that are still held do not count as newly pressed.
+ * Puts a crashed aircraft back where the flight started, as if it had never flown, with
+ * a fresh battery. Buttons and sticks that are still held do not count as newly pressed.
  */
-function backToStart(state: DroneState, world: FlightWorld, time: number): void {
+function backToStart(
+  state: DroneState,
+  world: FlightWorld,
+  time: number,
+  options: Readonly<FlightOptions>,
+): void {
   const { spawn } = world;
   const fresh = createDroneState({
     x: spawn.x,
@@ -413,6 +485,8 @@ function backToStart(state: DroneState, world: FlightWorld, time: number): void 
   });
   fresh.takeoffButtonWasDown = state.takeoffButtonWasDown;
   fresh.pauseButtonWasDown = state.pauseButtonWasDown;
+  fresh.rthButtonWasDown = state.rthButtonWasDown;
+  setCharge(fresh, options.startBattery);
   fresh.c1ButtonWasDown = state.c1ButtonWasDown;
   fresh.c2ButtonWasDown = state.c2ButtonWasDown;
   fresh.stickCommandArmed = false;

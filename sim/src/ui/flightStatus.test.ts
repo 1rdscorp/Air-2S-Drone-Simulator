@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FLIGHT_PHASES } from '../drone/droneState';
-import { flightStatusText, PHASE_LABELS, takeoffButtonName } from './flightStatus';
+import {
+  flightStatusText,
+  PHASE_LABELS,
+  returnButtonNames,
+  takeoffButtonName,
+} from './flightStatus';
 
 describe('flightStatusText', () => {
   it('tells the pilot how to take off when the motors are off', () => {
@@ -64,5 +69,55 @@ describe('takeoffButtonName with a flight stick', () => {
     expect(takeoffButtonName('joystick', true)).toBe('the take-off button');
     expect(takeoffButtonName('joystick', false)).toBe('T');
     expect(takeoffButtonName('gamepad', true)).toBe('Start');
+  });
+});
+
+describe('battery and return to home in the status line', () => {
+  it('says how far it is to home and how to stop the return', () => {
+    expect(flightStatusText('returning', false, 'N', 'T', false, { distance: 412.4 })).toBe(
+      'Returning to home · 412 m to go · press H to cancel',
+    );
+    expect(
+      flightStatusText('returning', false, 'S', 'Start', false, { distance: 8, rthButton: 'Y' }),
+    ).toBe('Returning to home · 8 m to go · press Y to cancel');
+  });
+
+  it('counts down to the return the battery asks for, and says how to stay out', () => {
+    expect(flightStatusText('flying', false, 'N', 'T', false, { returnIn: 6.2 })).toBe(
+      'Low battery · returning to home in 7 s · press Space to stay out',
+    );
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, { returnIn: 0.01, pauseButton: 'B' }),
+    ).toBe('Low battery · returning to home in 1 s · press B to stay out');
+    expect(flightStatusText('flying', false, 'N', 'T', false, { returnIn: 0 })).toBe(
+      'Flying · Normal mode · press T to land',
+    );
+  });
+
+  it('says that a landing forced by the battery cannot be stopped', () => {
+    expect(flightStatusText('landing', false, 'N', 'T', false, { landingForced: true })).toBe(
+      'Battery critically low · landing · it can be steered, not stopped',
+    );
+    expect(flightStatusText('landing', false, 'N', 'T')).toBe('Landing… · press T to cancel');
+  });
+
+  it('says on the ground that the battery is too low, and what helps', () => {
+    expect(flightStatusText('motorsOff', true, 'N', 'T', false, { batteryTooLow: true })).toBe(
+      'Battery too low to fly · Backspace fits a full one',
+    );
+    expect(flightStatusText('idle', true, 'N', 'T', false, { batteryTooLow: true })).toContain(
+      'battery too low to fly',
+    );
+    // In the air it is the landing that matters, not this.
+    expect(flightStatusText('motorsOff', false, 'N', 'T', false, { batteryTooLow: true })).toBe(
+      'Motors stopped · falling',
+    );
+  });
+
+  it('names the buttons of the device in use', () => {
+    expect(returnButtonNames('keyboard')).toEqual({ rth: 'H', pause: 'Space' });
+    expect(returnButtonNames('gamepad')).toEqual({ rth: 'Y', pause: 'B' });
+    // A flight stick or a DJI controller on a cable: the keyboard does it.
+    expect(returnButtonNames('joystick')).toEqual({ rth: 'H', pause: 'Space' });
   });
 });

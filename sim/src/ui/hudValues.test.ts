@@ -125,8 +125,16 @@ describe('hudValues', () => {
     expect(hudValues(flying({ windLevel: 'tooStrong' }), 'N').wind).toBe('tooStrong');
   });
 
-  it('shows a full battery until the battery model exists', () => {
-    expect(hudValues(flying({ flightSeconds: 1500 }), 'N').battery).toBe(100);
+  it('shows the charge of the battery and what it means', () => {
+    expect(hudValues(flying(), 'N').battery).toBe(100);
+    const low = hudValues(flying({ battery: 17.3, batteryLevel: 'low' }), 'N');
+    expect(low.battery).toBe(17.3);
+    expect(low.batteryLevel).toBe('low');
+  });
+
+  it('says when the aircraft is flying home by itself', () => {
+    expect(hudValues(flying(), 'N').returning).toBe(false);
+    expect(hudValues(flying({ phase: 'returning' }), 'N').returning).toBe(true);
   });
 });
 
@@ -220,5 +228,10 @@ describe('display text', () => {
     expect(formatBattery(47.6)).toBe('48%');
     expect(formatBattery(-3)).toBe('0%');
     expect(formatBattery(140)).toBe('100%');
+    // Rounded up: "20%" is low, "21%" is not, and "0%" is empty and nothing else.
+    expect(formatBattery(20)).toBe('20%');
+    expect(formatBattery(20.01)).toBe('21%');
+    expect(formatBattery(0.2)).toBe('1%');
+    expect(formatBattery(0)).toBe('0%');
   });
 });

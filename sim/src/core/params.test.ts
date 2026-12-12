@@ -111,6 +111,29 @@ describe('parseParams', () => {
     expect(parseParams('?gimbalup=0').params.gimbalUpward).toBe(false);
   });
 
+  it('reads the battery and return-to-home settings', () => {
+    const { params } = parseParams('');
+    expect(params.drain).toBe(1);
+    expect(params.battery).toBe(100);
+    expect(params.returnAltitude).toBe(100);
+
+    const asked = parseParams('?drain=20&battery=35&rthalt=60');
+    expect(asked.warnings).toEqual([]);
+    expect(asked.params.drain).toBe(20);
+    expect(asked.params.battery).toBe(35);
+    expect(asked.params.returnAltitude).toBe(60);
+    // A battery that never runs down.
+    expect(parseParams('?drain=0').params.drain).toBe(0);
+  });
+
+  it('keeps battery and return-to-home settings within what makes sense', () => {
+    const { params, warnings } = parseParams('?drain=500&battery=120&rthalt=5');
+    expect(params.drain).toBe(1);
+    expect(params.battery).toBe(100);
+    expect(params.returnAltitude).toBe(100);
+    expect(warnings).toHaveLength(3);
+  });
+
   it('ignores settings it does not know', () => {
     const { params, warnings } = parseParams('?utm_source=x&foo=bar');
 

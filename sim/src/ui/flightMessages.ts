@@ -1,4 +1,4 @@
-import { FLIGHT_PROCEDURE, MODE_LIMITS } from '../drone/air2s.config';
+import { BATTERY_CHOSEN, FLIGHT_PROCEDURE, MODE_LIMITS } from '../drone/air2s.config';
 import type { FlightEvent } from '../drone/flightEvents';
 import { FLIGHT_MODE_NAMES } from '../input/types';
 import type { ToastMessage } from './toasts';
@@ -63,5 +63,28 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('wind', 'Wind too strong · the aircraft is drifting · come lower');
     case 'windEased':
       return info('wind', 'The wind has eased');
+    case 'returnStarted':
+      return info('flight', 'Returning to home');
+    case 'batteryReturnStarted':
+      return warning('flight', 'Low battery · returning to home');
+    case 'returnCancelled':
+      return info('flight', 'Return to home cancelled · hovering');
+    case 'homeReached':
+      return info('flight', 'Over the home point · landing');
+    case 'batteryLow':
+      return warning('battery', 'Low battery · time to fly back');
+    case 'batteryReturnSoon':
+      return warning(
+        'battery',
+        `Battery only just enough for the way home · returning in ${BATTERY_CHOSEN.returnCountdown} s`,
+      );
+    case 'batteryReturnDeclined':
+      return warning('battery', 'Staying out · the aircraft will not ask again in this flight');
+    case 'batteryLanding':
+      return warning('battery', 'Battery critically low · landing now');
+    case 'batteryEmpty':
+      return warning('battery', 'Battery empty · motors stopped');
+    case 'takeoffRefused':
+      return warning('battery', 'Battery too low to take off');
   }
 }

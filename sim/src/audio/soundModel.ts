@@ -318,6 +318,32 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
       });
     case 'windEased':
       return melody('windEased', [523, 698], { level: 0.35 });
+    case 'returnStarted':
+      // Away and back again.
+      return melody('returnStarted', [880, 659, 880], { shape: 'triangle' });
+    case 'batteryReturnStarted':
+      return melody('batteryReturnStarted', [880, 659, 880], { shape: 'square', level: 0.3 });
+    case 'returnCancelled':
+      return melody('returnCancelled', [587, 587], { level: 0.4 });
+    case 'homeReached':
+      return melody('homeReached', [659, 880, 659], { shape: 'triangle' });
+    case 'batteryLow':
+      return melody('batteryLow', [784, 784], { shape: 'square', level: 0.28 });
+    case 'batteryReturnSoon':
+      return melody('batteryReturnSoon', [784, 784, 784], { shape: 'square', level: 0.3 });
+    case 'batteryReturnDeclined':
+      return melody('batteryReturnDeclined', [587], { level: 0.4 });
+    case 'batteryLanding':
+      return melody('batteryLanding', [932, 740, 932, 740], {
+        length: 0.11,
+        gap: 0.06,
+        shape: 'square',
+        level: 0.34,
+      });
+    case 'batteryEmpty':
+      return melody('batteryEmpty', [622, 466, 311], { shape: 'square', level: 0.32 });
+    case 'takeoffRefused':
+      return melody('takeoffRefused', [311, 311], { shape: 'square', level: 0.3 });
     case 'modeChanged': {
       // The faster the mode, the higher the note. Sport gets two.
       const notes = { C: [440], N: [554], S: [740, 932] }[event.mode ?? 'N'];
