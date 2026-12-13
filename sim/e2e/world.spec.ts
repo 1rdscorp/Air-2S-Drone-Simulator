@@ -351,7 +351,8 @@ test.describe('obstacles on the test field', () => {
   test('flying into the cube is a crash, and the aircraft is put back at the start', async ({
     page,
   }) => {
-    await open(page, '?paused=1');
+    // With the obstacle sensors off: they would stop the aircraft in front of the cube.
+    await open(page, '?paused=1&avoid=off');
     await page.evaluate(() => window.__sim?.reset({ height: 2.5 }));
     // The cube stands 14 m east and 26 m north of the start.
     await fly(page, 2, { roll: 1 });

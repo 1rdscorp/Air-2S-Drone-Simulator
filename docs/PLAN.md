@@ -482,8 +482,18 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       to 100 m, straight back at 12 m/s, landing on the home point; H or Space stops it.
       `?drain=`, `?battery=` and `?rthalt=` set it up. Not done: obstacle sensing on the
       way home (Step 27), and the return when the controller's signal is lost (Step 29)._
-- [ ] **27 — Obstacle sensing** — four sensing directions using `raycast`; brake,
+- [x] **27 — Obstacle sensing** — four sensing directions using `raycast`; brake,
       bypass or off; disabled in Sport mode as on the real aircraft; HUD distance bars and beeps.
+      _Done: the aircraft senses ahead, behind, above and below, as far as the real
+      sensors reach, and not to the sides. Set to brake (the default) it stops about 2 m
+      short of what is in its way, from full speed in Cine and Normal mode; set to
+      bypass it flies round to the left or the right, or climbs over, and stops where
+      there is no way; off does nothing. In Sport mode the sensors are off. The display
+      shows a bar and the distance for what is nearer than 10 m, and the aircraft beeps
+      faster the nearer it is. O (or the corner label) changes the setting, `?avoid=`
+      sets it in the address. The return to home now looks with the same sensors. The
+      sensors measure the rooms the flight itself meets, not the places' `raycast`; see
+      the decision log._
 - [ ] **28 — Camera features** — photo capture, video recording to a file, exposure
       compensation, digital zoom, grid lines, clean view without HUD.
 - [ ] **29 — Flight limits and signal** — height and distance limits; signal strength
@@ -494,7 +504,8 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
     thrust and distance, air rushing past by speed, tones for flight events and warnings,
     sound on / off and loudness.
   - Still open: spoken-style prompts; sound of the surroundings (needs the environments,
-    Steps 12 to 16); wind (Step 19); battery warnings (Step 26); obstacle beeps (Step 27).
+    Steps 12 to 16); wind (Step 19). Battery warnings came with Step 26 and obstacle
+    beeps with Step 27.
 - [ ] **31 — Intelligent modes (optional)** — QuickShots-style automatic moves (pull
       away, rocket, circle, helix), point-of-interest orbit, cruise control.
 
@@ -812,6 +823,19 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-12 — step 26 — The flight stick setup (J) asks for one more button, "Return to home", after flight pause. A setup saved earlier has none until the pilot goes through it again; H on the keyboard works next to any device.
 - 2026-12-12 — step 26 — Battery and return each have their tones: rising and falling notes for the return, the harsh square notes for the battery's warnings. An empty battery reports itself ("Battery empty · motors stopped") instead of the pilot's "Emergency stop".
 - 2026-12-12 — step 26 — Not done: obstacle sensing on the way home (Step 27); returning when the controller's signal is lost (Step 29); changing speed and height during the return; a precise landing by the camera; an estimate of the remaining flight time on the display; a battery that sags in the cold or ages. Not checked against DJI's manual: the return's numbers. Not tried by a person: how the warnings and the return feel in a real flight, and how the tones sound.
+- 2026-12-13 — step 27 — The sensors do not use the places' `raycast`, as the plan's line for this step says, but measure the rooms the flight itself collides with (`roomAt`): along a line, where could the aircraft no longer be? — The places' rays see the land and boxes only, not trees, the ship, the lighthouse or the pier, and making them complete would have meant a second description of every solid thing that has to agree with the first. This way the sensors see exactly what the aircraft can fly into, undersides of bridges and crowns of trees included, with nothing to keep in step. `raycast` stays in the `Environment` interface, used by nothing in the flight.
+- 2026-12-13 — step 27 — Four sensors with the published reach (forward 23.8 m, backward 23.4 m, upward 28.6 m, downward 8 m), none to the sides. Ahead and behind they look level along the nose, whatever the tilt, on the line of flight and 0.4 m to either side of it, 30 times a second. Up is the underside of what is above the aircraft, down the surface or the water below it. — The real sensors see a cone (about 36° to either side ahead) and fail on thin wires, glass, water and in the dark; these see everything solid, in any light. That is kinder than the real thing and is said in the README.
+- 2026-12-13 — step 27 — Braking: the aircraft is never faster towards something than lets it stop 2 m short of it with gentle braking (0.7 of the hardest braking its flight mode has), and when it first sees something while faster than that, it may tilt up to 35° to brake, whatever the mode. From 15 m/s in Normal mode it stops 1.8 m from a wall, from 5 m/s in Cine mode 1.7 m, and with 8 m/s of wind behind it still more than 1.5 m. The same law holds a climb 0.8 m below a roof. — DJI publishes no braking distances. The published reach of 23.8 m and "effective sensing speed up to 15 m/s" only fit together with braking harder than Normal mode's 25° tilt gives, which is why the 35° is allowed.
+- 2026-12-13 — step 27 — It does not brake for what is to its side (no sensors there, as on the real aircraft): flying sideways or diagonally into something is still a crash. Nor does it brake when it merely drifts towards something with the sticks centred in wind.
+- 2026-12-13 — step 27 — Bypass: flying forward in the phase `flying`, when straight ahead is blocked within 16 m the aircraft tries 15° and then 30° to either side (a way counts as free with 10 m of room and 1.2 m to either side), keeps a way once chosen for as long as it is free, flies round at 5 m/s at most with the nose where the pilot put it, and with no way round climbs over at 2 m/s if it has 3 m of room above; with no way at all it brakes. The pilot's throttle overrules the climb. Backwards it only brakes. — DJI's APAS is not published in such detail; chosen to be simple to predict. It finds no way out of a dead end and does not plan a path.
+- 2026-12-13 — step 27 — Sport mode switches the sensors off, as on the real aircraft, and the corner label says so. A return to home always senses, whatever the setting and the mode.
+- 2026-12-13 — step 27 — The return to home no longer knows the heights of the world ahead (the stand-in of Step 26): it looks with the forward sensors along the line home, at its own height and up to 4 m below it, and where something is in the way it stops 3 m short, climbs in steps of 5 m until the way is free and stays that high. — The sensors do not see water, so over water it now keeps the height it has rather than climbing to 5 m above it.
+- 2026-12-13 — step 27 — A new pilot gets "brake". O, or a click on the corner label, goes round brake, bypass, off; the choice is kept in the browser, and `?avoid=off|brake|bypass` in the address has the last word. The flight model's own default is off, so unit tests of flight are what they were; browser tests that fly into something on purpose say `avoid=off` or fly in Sport mode.
+- 2026-12-13 — step 27 — The display shows what the forward, backward and upward sensors see nearer than 10 m: a bar that grows as it comes nearer, with the distance ("Ahead 4.2 m"), yellow, orange from 5 m, red from 2.5 m; ahead and above over the middle of the picture, behind below it. The downward sensor has no bar: the height is already on the display, and its work is the slow descent near the ground. — Our own layout, not a copy of DJI Fly's.
+- 2026-12-13 — step 27 — Beeps: once a second for something nearer than 10 m, twice from 5 m, four times from 2.5 m, and higher each time. Only for what the aircraft flies towards or is held back from, not for something it hovers next to. — The real controller beeps for as long as something is near; an aircraft parked under a tree would beep for ever.
+- 2026-12-13 — step 27 — Messages: "Obstacle ahead · braking", "Obstacle behind · braking", "Obstacle above", "Obstacle ahead · going round", "Obstacle ahead · climbing over". One at a time, not replaced within 2 seconds, and not repeated while the sensors still hold the aircraft.
+- 2026-12-13 — step 27 — The sensors cost about 8 ms of work for every second of flight in the city and in the mountains, measured in the build session (10 ms set to bypass) — under 1 % of the time there is, so every sensor is simply read every time, 30 times a second.
+- 2026-12-13 — step 27 — Not done: sensors that fail in the dark, on thin things, on glass and over water, as the real ones do; the cone of the real sensors; going round when flying backwards; a way out of a dead end; a map of where it has been (the real APAS 4.0 builds one); obstacle sensing during an automatic landing (the landing protection of the real aircraft). Not checked: how braking and going round feel in the hand, and how the beeps sound — both are for the owner to try.
 
 ---
 

@@ -197,7 +197,8 @@ export class SolidGrid {
    * The first box along a ray, or null when the way is free for `maxDistance`. The ray
    * goes from square to square and only looks at the boxes of the squares it crosses.
    * A pitched roof counts up to the top of its walls.
-   * TODO(step-27): rays see the boxes, not yet the round things or the pitch of a roof.
+   * Rays see the boxes, not the round things or the pitch of a roof. Nothing flies by
+   * them: the obstacle sensors measure the rooms the flight meets (`spansAt`).
    * @param direction unit vector
    */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {

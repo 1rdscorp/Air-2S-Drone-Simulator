@@ -76,7 +76,9 @@ test.describe('flying under things', () => {
     expect(through?.y).toBeCloseTo(2, 1);
     expect(through?.groundY).toBe(0);
 
-    // At the height of the beam it is a wall.
+    // At the height of the beam it is a wall. With the obstacle sensors off, that is:
+    // they would stop the aircraft in front of it.
+    await page.evaluate(() => window.__sim?.setAvoidance('off'));
     await hoverAt(page, 21.5, 34, 4.3);
     const stopped = await fly(page, 5, { pitch: 1 });
     expect(stopped?.phase).toBe('crashed');

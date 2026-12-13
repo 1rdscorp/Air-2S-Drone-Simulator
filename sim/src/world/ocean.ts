@@ -256,7 +256,7 @@ export class Ocean implements Environment {
     return this.water?.probe(renderer, x, z, time) ?? null;
   }
 
-  /** TODO(step-27): rays see the land, not yet the trees, the sea or what stands in it. */
+  /** Rays see the land, not the trees, the sea or what stands in it. Nothing flies by them: the obstacle sensors measure the rooms the flight meets. */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {
     return this.terrain?.raycast(origin, direction, maxDistance) ?? null;
   }
