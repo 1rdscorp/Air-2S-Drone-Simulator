@@ -1,4 +1,12 @@
-import { Group, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Vector3 } from 'three';
+import {
+  type BufferGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  type MeshStandardMaterial,
+  Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { beachTown } from './beachTown';
 import { BeachTownView, plankPixels, PLANKS_PX } from './beachTownView';
@@ -124,7 +132,7 @@ describe('BeachTownView', () => {
     const made = new Set<{ addEventListener(type: 'dispose', listener: () => void): void }>();
     root.traverse((object) => {
       if (object instanceof Mesh) {
-        made.add(object.geometry);
+        made.add(object.geometry as BufferGeometry);
         made.add(object.material as MeshStandardMaterial);
         const map = (object.material as MeshStandardMaterial).map;
         if (map) {
