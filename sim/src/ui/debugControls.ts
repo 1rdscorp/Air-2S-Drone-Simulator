@@ -38,6 +38,8 @@ export interface DebugActions {
   openQualityMenu(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
+  /** The next choice for the obstacle sensors: brake, bypass, off. */
+  nextAvoidance(): void;
   isPaused(): boolean;
 }
 
@@ -53,6 +55,9 @@ export interface DebugActions {
  *   J         flight stick setup
  *   E         places to fly
  *   L         time of day
+ *   G         graphics settings
+ *   N         DJI controller by cable
+ *   O         obstacle sensing: brake, bypass, off
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -118,6 +123,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyN':
         if (!event.repeat) {
           actions.connectDjiRc();
+        }
+        break;
+      case 'KeyO':
+        if (!event.repeat) {
+          actions.nextAvoidance();
         }
         break;
       case 'KeyP':

@@ -1,3 +1,5 @@
+import type { Avoiding } from '../drone/droneState';
+import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
 import type { RcLinkStatus } from '../input/djiRcLink';
 import type { AudioSnapshot } from '../audio/audioEngine';
 import type { CameraMode } from '../camera/cameraRig';
@@ -145,6 +147,22 @@ export interface SkySnapshot {
   menuOpen: boolean;
 }
 
+/** The obstacle sensors: what was chosen, whether they work right now, and what they measure. */
+export interface AvoidanceSnapshot {
+  mode: AvoidanceMode;
+  /** False in Sport mode, on the ground and while the motors are off. */
+  sensing: boolean;
+  /** Metres to what is ahead, behind, above and below; null when nothing is in reach. */
+  front: number | null;
+  back: number | null;
+  up: number | null;
+  down: number | null;
+  /** What the sensors make the aircraft do in this step. */
+  avoiding: Avoiding;
+  /** How urgently it beeps. */
+  beeps: ObstacleLevel;
+}
+
 /** The weather and its wind. */
 export interface WeatherSnapshot {
   id: WeatherId;
@@ -260,6 +278,10 @@ export interface SimHook {
   setTime(time: number | TimePresetId): void;
   /** Sets how many seconds of the day pass in one second of flight (0 stands still). */
   setTimeSpeed(speed: number): void;
+  /** The obstacle sensors. */
+  getAvoidance(): AvoidanceSnapshot;
+  /** Chooses what the aircraft does about obstacles. Not saved. */
+  setAvoidance(mode: AvoidanceMode): void;
   /** The weather and its wind. */
   getWeather(): WeatherSnapshot;
   /** Sets the weather and draws a frame. A wind set by hand stays. */

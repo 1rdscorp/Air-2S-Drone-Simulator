@@ -5,7 +5,13 @@ import { type ButtonId, type ControlFrame, neutralFrame, noButtonsPressed } from
 import type { FlightWorld } from '../world/collision';
 import { CRASH_CHOSEN, FLIGHT_PROCEDURE } from './air2s.config';
 import { createDroneState, createFlyingState } from './droneState';
-import { batteryEvents, type FlightEvent, phaseEvents, windEvents } from './flightEvents';
+import {
+  batteryEvents,
+  type FlightEvent,
+  obstacleEvents,
+  phaseEvents,
+  windEvents,
+} from './flightEvents';
 
 type Input = Partial<
   Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode' | 'connected'>
@@ -414,5 +420,24 @@ describe('return to home and battery events', () => {
     expect(batteryEvents(critical, { ...critical, batteryLevel: 'empty' })).toEqual([
       'batteryEmpty',
     ]);
+  });
+});
+
+describe('obstacle events', () => {
+  const calm = createFlyingState(10);
+
+  it('names what the sensors have begun to do', () => {
+    expect(obstacleEvents(calm, { ...calm, avoidNote: 'front' })).toEqual(['obstacleAhead']);
+    expect(obstacleEvents(calm, { ...calm, avoidNote: 'back' })).toEqual(['obstacleBehind']);
+    expect(obstacleEvents(calm, { ...calm, avoidNote: 'up' })).toEqual(['obstacleAbove']);
+    expect(obstacleEvents(calm, { ...calm, avoidNote: 'round' })).toEqual(['obstacleRound']);
+    expect(obstacleEvents(calm, { ...calm, avoidNote: 'over' })).toEqual(['obstacleOver']);
+  });
+
+  it('says nothing while that stays the same, or when they let the aircraft go', () => {
+    const held = { ...calm, avoidNote: 'front' as const };
+    expect(obstacleEvents(held, { ...held, obstacleFront: 2 })).toEqual([]);
+    expect(obstacleEvents(held, calm)).toEqual([]);
+    expect(obstacleEvents(held, { ...held, avoidNote: 'round' })).toEqual(['obstacleRound']);
   });
 });

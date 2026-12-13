@@ -391,15 +391,67 @@ export const RTH_CHOSEN = {
   arriveWithin: 0.3,
   arriveSpeed: 0.3,
   /**
-   * What it sees of the way ahead: this far, in metres (the reach of the forward sensors
-   * [support]), looked at every `lookStep` metres. It climbs to pass this high above
-   * whatever is there, in metres, and slows down while it still has to climb.
+   * On the way it looks ahead with the forward sensors, at its own height and this far
+   * below it, in metres: what is in the way there, it climbs over.
    */
-  lookAhead: 24,
-  lookStep: 2,
-  clearance: 5,
+  clearance: 4,
+  /** It stops this far short of what is in its way, in metres, and climbs from there ... */
+  standOff: 3,
+  /** ... aiming this far above where it is, in metres, for as long as the way is blocked. */
+  climbStep: 5,
   /** It stays this far below the underside of something it is flying under, in metres. */
   ceilingMargin: 0.5,
+} as const;
+
+/**
+ * Obstacle sensing. Published are the reach of the sensors (`AIR_2S_SPECS.sensing`) and
+ * that there are none to the sides; how the aircraft brakes and how it finds a way
+ * round is not published and is chosen here.
+ */
+export const SENSING_CHOSEN = {
+  /** The sensors are read this often: every so many steps of the simulation (120 a second). */
+  everySteps: 4,
+  /** A line of sight is tried every so many metres. Thinner things than that may be missed. */
+  lookStep: 0.35,
+  /** Ahead and behind, the aircraft looks along its line of flight and this far to either side of it, in metres. */
+  corridor: 0.4,
+  /** It aims to stop this far from what is in its way, in metres ... */
+  standOff: 2,
+  /**
+   * ... and is never faster than lets it stop there with gentle braking: this share of
+   * the hardest braking its flight mode has (the mode's largest tilt).
+   */
+  brakingShare: 0.7,
+  /** Too fast for that when it first sees something, it brakes as hard as this tilt gives, in radians, whatever the mode. */
+  brakeTilt: 35 * DEG,
+  /** The same for what is above it: where it stops, and the share of the mode's hardest braking of a climb. */
+  upStandOff: 0.8,
+  upBrakingShare: 0.7,
+  /** The display shows what is nearer than this, in metres, and the aircraft beeps ... */
+  warnWithin: 10,
+  /** ... orange and faster from here, red and fastest from here. */
+  nearWithin: 5,
+  closeWithin: 2.5,
+  /** Seconds from one beep to the next: far, near, close. */
+  beepEvery: { warn: 1, near: 0.5, close: 0.25 },
+  /** A message about an obstacle is not repeated or replaced within this many seconds. */
+  messageRest: 2,
+  /** Going round ("bypass"). */
+  bypass: {
+    /** It looks for a way round when straight ahead is blocked within this many metres. */
+    look: 16,
+    /** The ways it tries: this far to either side of straight ahead, in radians. The forward sensors see 36° to either side. */
+    angles: [15 * DEG, 30 * DEG],
+    /** A way is free when nothing is in it for this many metres ... */
+    need: 10,
+    /** ... nor within this far to either side of it, in metres. */
+    clearance: 1.2,
+    /** Going round, it flies no faster than this, in m/s. */
+    speed: 5,
+    /** With no way round it climbs over, at this rate in m/s, if it has this much room above it, in metres. */
+    climb: 2,
+    upRoom: 3,
+  },
 } as const;
 
 /**

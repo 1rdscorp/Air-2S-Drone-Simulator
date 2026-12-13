@@ -117,6 +117,7 @@ body {
 #rc-label,
 #time-label,
 #quality-label,
+#avoid-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -460,6 +461,66 @@ body {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
+}
+
+/* Middle: what the obstacle sensors see. Ahead and above sit over the middle of the
+   picture, behind sits below it, so the aircraft itself stays in view. */
+.hud-obstacles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-obstacle {
+  --obstacle: #ffd166;
+
+  position: absolute;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--obstacle);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+  white-space: nowrap;
+}
+
+.hud-obstacle[hidden] {
+  display: none;
+}
+
+.hud-obstacle.is-up {
+  top: 21%;
+}
+
+.hud-obstacle.is-front {
+  top: 30%;
+}
+
+.hud-obstacle.is-back {
+  bottom: 24%;
+  flex-direction: column-reverse;
+}
+
+.hud-obstacle[data-level='near'] {
+  --obstacle: #ff9f43;
+}
+
+.hud-obstacle[data-level='close'] {
+  --obstacle: #ff5d5d;
+}
+
+/* One stroke that grows as the obstacle comes nearer. Its width is set by the display. */
+.hud-obstacle-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--obstacle);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 70%);
 }
 
 /* Top centre: compass tape. */

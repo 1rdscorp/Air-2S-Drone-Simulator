@@ -57,6 +57,16 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('control', 'Controller connection lost · hovering');
     case 'controlRestored':
       return info('control', 'Controller connected again');
+    case 'obstacleAhead':
+      return warning('obstacle', 'Obstacle ahead · braking');
+    case 'obstacleBehind':
+      return warning('obstacle', 'Obstacle behind · braking');
+    case 'obstacleAbove':
+      return warning('obstacle', 'Obstacle above');
+    case 'obstacleRound':
+      return info('obstacle', 'Obstacle ahead · going round');
+    case 'obstacleOver':
+      return info('obstacle', 'Obstacle ahead · climbing over');
     case 'highWind':
       return warning('wind', 'High wind · fly with care');
     case 'windTooStrong':

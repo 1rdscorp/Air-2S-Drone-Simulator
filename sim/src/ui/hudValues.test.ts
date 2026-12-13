@@ -9,6 +9,7 @@ import {
   formatGimbal,
   formatHeading,
   formatHeight,
+  formatObstacle,
   formatSpeed,
   formatWindWarning,
   hudValues,
@@ -136,6 +137,19 @@ describe('hudValues', () => {
     expect(hudValues(flying(), 'N').returning).toBe(false);
     expect(hudValues(flying({ phase: 'returning' }), 'N').returning).toBe(true);
   });
+
+  it('shows what the obstacle sensors see near the aircraft, and how near', () => {
+    expect(hudValues(flying(), 'N').obstacles).toEqual({ front: null, back: null, up: null });
+    const seen = hudValues(
+      flying({ obstacleFront: 7.26, obstacleBack: 3.1, obstacleUp: 1.2, obstacleDown: 0.5 }),
+      'N',
+    ).obstacles;
+    expect(seen.front).toEqual({ distance: 7.26, level: 'warn' });
+    expect(seen.back).toEqual({ distance: 3.1, level: 'near' });
+    expect(seen.up).toEqual({ distance: 1.2, level: 'close' });
+    // Further off than the display cares about.
+    expect(hudValues(flying({ obstacleFront: 18 }), 'N').obstacles.front).toBeNull();
+  });
 });
 
 describe('wrap180', () => {
@@ -150,6 +164,12 @@ describe('wrap180', () => {
 });
 
 describe('display text', () => {
+  it('names an obstacle and its distance', () => {
+    expect(formatObstacle('front', 7.26)).toBe('Ahead 7.3 m');
+    expect(formatObstacle('back', 3)).toBe('Behind 3.0 m');
+    expect(formatObstacle('up', 0.04)).toBe('Above 0.0 m');
+  });
+
   it('height and speed have one decimal and never read minus zero', () => {
     expect(formatHeight(12.34)).toBe('12.3');
     expect(formatHeight(0)).toBe('0.0');

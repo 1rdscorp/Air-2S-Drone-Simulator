@@ -37,6 +37,11 @@ import { distanceFromHome, type DroneState, motorsRunning } from './droneState';
  *   batteryLanding    the charge is all but gone: it lands where it is
  *   batteryEmpty      nothing is left; the motors stop
  *   takeoffRefused    the pilot asked for the motors with the battery all but empty
+ *   obstacleAhead     the sensors hold the aircraft back from what is ahead of it
+ *   obstacleBehind    the same for what is behind it
+ *   obstacleAbove     the same for what is above it
+ *   obstacleRound     it flies round what is ahead
+ *   obstacleOver      it climbs over what is ahead
  */
 export const FLIGHT_EVENT_TYPES = [
   'homePointSet',
@@ -71,6 +76,11 @@ export const FLIGHT_EVENT_TYPES = [
   'batteryLanding',
   'batteryEmpty',
   'takeoffRefused',
+  'obstacleAhead',
+  'obstacleBehind',
+  'obstacleAbove',
+  'obstacleRound',
+  'obstacleOver',
 ] as const;
 export type FlightEventType = (typeof FLIGHT_EVENT_TYPES)[number];
 
@@ -194,6 +204,33 @@ export function batteryEvents(
     events.push('batteryEmpty');
   }
   return events;
+}
+
+/**
+ * Names what the obstacle sensors have begun to do in one simulation step, if anything.
+ * That they have let the aircraft go again is not news.
+ */
+export function obstacleEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEventType[] {
+  if (before.avoidNote === after.avoidNote) {
+    return [];
+  }
+  switch (after.avoidNote) {
+    case 'front':
+      return ['obstacleAhead'];
+    case 'back':
+      return ['obstacleBehind'];
+    case 'up':
+      return ['obstacleAbove'];
+    case 'round':
+      return ['obstacleRound'];
+    case 'over':
+      return ['obstacleOver'];
+    case 'none':
+      return [];
+  }
 }
 
 /**

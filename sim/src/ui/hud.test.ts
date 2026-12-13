@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { COMPASS_SPAN_DEG, COMPASS_WIDTH_PX, compassHomePosition, compassLabel } from './hud';
+import {
+  COMPASS_SPAN_DEG,
+  COMPASS_WIDTH_PX,
+  compassHomePosition,
+  compassLabel,
+  obstacleBarWidth,
+} from './hud';
+
+describe('obstacleBarWidth', () => {
+  it('grows as the obstacle comes nearer', () => {
+    const widths = [10, 8, 5, 2, 0].map(obstacleBarWidth);
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(widths[0]).toBeGreaterThan(10);
+    expect(widths[4]).toBeGreaterThan(4 * (widths[0] ?? 0));
+    // Whole pixels, and no wider for something that cannot be nearer.
+    expect(widths.every(Number.isInteger)).toBe(true);
+    expect(obstacleBarWidth(-1)).toBe(widths[4]);
+    expect(obstacleBarWidth(30)).toBe(widths[0]);
+  });
+});
 
 const PX_PER_DEGREE = COMPASS_WIDTH_PX / COMPASS_SPAN_DEG;
 

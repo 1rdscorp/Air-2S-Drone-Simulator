@@ -1,7 +1,15 @@
 import { type FlightWorld, type Gap, roomAt } from '../world/collision';
-import { CRASH_CHOSEN, MODE_LIMITS, RTH_CHOSEN } from './air2s.config';
+import {
+  AIR_2S_SPECS,
+  CRASH_CHOSEN,
+  MODE_LIMITS,
+  MODE_TUNING,
+  RTH_CHOSEN,
+  SENSING_CHOSEN,
+} from './air2s.config';
 import { distanceFromHome, type DroneState } from './droneState';
 import type { Sticks } from './flightPhase';
+import { clearCorridor, clearDistance, levelApproachSpeed } from './obstacleSensing';
 
 /**
  * Return to home: the aircraft flies back to its home point by itself and lands there.
@@ -11,15 +19,13 @@ import type { Sticks } from './flightPhase';
  *   2. It flies back in a straight line, slowing down as it comes up to home.
  *   3. Over the home point it lands, and the motors stop.
  *
- * On the way it looks at what lies ahead, as far as its forward sensors reach: where
- * something stands higher than it flies, it slows down and climbs over it, and it stays
- * at that height afterwards. Under a bridge it flies out from under it first.
+ * On the way it looks ahead with its forward sensors, whatever the pilot has chosen for
+ * them: where something is in its way, it stops short of it, climbs until the way is
+ * free and stays at that height afterwards. Under a bridge it flies out from under it
+ * first. The sensors do not see water: over it, the aircraft keeps the height it has.
  *
  * The pilot's sticks are not listened to on the way. The return-to-home button or flight
  * pause ends it, and the aircraft hovers where it is.
- *
- * TODO(step-27): look ahead with the obstacle sensors (`raycast`) instead of the heights
- * of the world, so that it sees what the sensors see and nothing more.
  */
 
 export const RETURN_STAGES = ['climb', 'cruise'] as const;
@@ -33,6 +39,8 @@ export interface ReturnCommand {
   climb: number;
   /** True once the aircraft hovers over its home point: the landing begins. */
   arrived: boolean;
+  /** True while something is in the way home and the aircraft climbs to get over it. */
+  blocked: boolean;
 }
 
 /** Brings an angle in radians into -π to π. */
@@ -105,25 +113,27 @@ function highestHere(state: DroneState, world: FlightWorld, time: number): numbe
 }
 
 /**
- * The height the aircraft must have to pass a spot ahead, given the height it flies at:
- * well above the surface there, above the water, over the top of anything that stands in
- * its way, and below the underside of anything it can fly under.
+ * How far the way home is free, as the forward sensors see it: at the aircraft's own
+ * height and some way below it, so that it passes well above what it flies over. Low
+ * over the ground the lower look is raised, by what the downward sensor measures.
  */
-function heightToPass(world: FlightWorld, x: number, z: number, y: number, time: number): number {
-  const { clearance, ceilingMargin } = RTH_CHOSEN;
-  const gap = roomAt(world, x, z, y + CRASH_CHOSEN.stepHeight, time, ROOM);
-  let needed: number;
-  if (y + CRASH_CHOSEN.headroom > gap.ceiling) {
-    // Something solid at its own height, with room only below it: over the top.
-    needed = world.heightAt(x, z, time) + clearance;
-  } else {
-    needed = Math.min(
-      gap.floor + clearance,
-      Math.max(gap.ceiling - CRASH_CHOSEN.headroom - ceilingMargin, gap.floor),
-    );
+function freeAhead(
+  state: DroneState,
+  world: FlightWorld,
+  time: number,
+  towardsX: number,
+  towardsZ: number,
+): number {
+  const reach = AIR_2S_SPECS.sensing.forward.max;
+  const side = SENSING_CHOSEN.corridor;
+  const { x, y, z } = state;
+  const own = clearCorridor(world, x, y, z, towardsX, towardsZ, side, reach, time);
+  const room = roomAt(world, x, z, y + CRASH_CHOSEN.stepHeight, time, ROOM);
+  const lower = Math.min(RTH_CHOSEN.clearance, Math.max(y - room.floor - 1.5, 0));
+  if (lower <= 0) {
+    return own;
   }
-  const water = world.waterAt?.(x, z, time) ?? null;
-  return water === null ? needed : Math.max(needed, water + clearance);
+  return Math.min(own, clearDistance(world, x, y - lower, z, towardsX, towardsZ, reach, time));
 }
 
 /**
@@ -153,7 +163,7 @@ export function guideReturn(state: DroneState, world: FlightWorld, time: number)
     if (high && Math.abs(off) <= RTH_CHOSEN.aimWithin) {
       state.returnStage = 'cruise';
     }
-    return { sticks, climb: climbTo(state.returnY), arrived: false };
+    return { sticks, climb: climbTo(state.returnY), arrived: false, blocked: false };
   }
 
   if (distance < RTH_CHOSEN.holdWithin) {
@@ -166,6 +176,7 @@ export function guideReturn(state: DroneState, world: FlightWorld, time: number)
       sticks,
       climb: climbTo(state.returnY),
       arrived: distance < RTH_CHOSEN.arriveWithin && slow,
+      blocked: false,
     };
   }
 
@@ -174,30 +185,18 @@ export function guideReturn(state: DroneState, world: FlightWorld, time: number)
     RTH_CHOSEN.approachGain * distance,
   );
 
-  // What lies ahead on the straight line home.
+  // What the sensors see on the straight line home.
   const towardsX = (state.homeX - state.x) / distance;
   const towardsZ = (state.homeZ - state.z) / distance;
-  const reach = Math.min(RTH_CHOSEN.lookAhead, distance);
-  for (let ahead = RTH_CHOSEN.lookStep; ahead <= reach; ahead += RTH_CHOSEN.lookStep) {
-    const needed = heightToPass(
-      world,
-      state.x + towardsX * ahead,
-      state.z + towardsZ * ahead,
-      state.y,
-      time,
-    );
-    if (needed > state.returnY) {
-      state.returnY = needed;
-    }
-    const short = needed - state.y;
-    if (short > 0.2) {
-      // No faster than lets it climb that much before it is there.
-      const room = Math.max(ahead - RTH_CHOSEN.lookStep, 0);
-      speed = Math.min(speed, (0.7 * RTH_CHOSEN.climbSpeed * room) / short);
-    }
+  const free = freeAhead(state, world, time, towardsX, towardsZ);
+  const blocked = free < distance;
+  if (blocked) {
+    // Something is in the way: up, for as long as it is, and no nearer than it can stop.
+    state.returnY = Math.max(state.returnY, state.y + RTH_CHOSEN.climbStep);
+    speed = Math.min(speed, levelApproachSpeed(free, RTH_CHOSEN.standOff, limits, MODE_TUNING.N));
   }
 
   // The aircraft flies where its nose points: not at all while that is away from home.
   sticks.pitch = (speed / limits.maxSpeed) * Math.max(Math.cos(off), 0);
-  return { sticks, climb: climbTo(state.returnY), arrived: false };
+  return { sticks, climb: climbTo(state.returnY), arrived: false, blocked };
 }
