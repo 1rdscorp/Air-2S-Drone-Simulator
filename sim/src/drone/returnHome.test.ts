@@ -282,7 +282,7 @@ describe('return to home: what stands in the way', () => {
   };
 
   it('climbs over something higher than it flies, and comes down only at home', () => {
-    // 40 m beyond the block and 45 m from... no: 125 m east of home, 10 m up, return set low.
+    // 125 m east of home and 10 m up, with the return height set as low as it goes.
     const state = hoverAwayFromHome(125, 0, 10);
     const flight = testFlight(state, { world: block, options: { returnAltitude: 20 } });
     let lowestOverBlock = Infinity;
@@ -304,6 +304,66 @@ describe('return to home: what stands in the way', () => {
     expect(distanceFromHome(flight.state)).toBeLessThan(0.5);
     // Over the top with room to spare.
     expect(lowestOverBlock).toBeGreaterThan(30 + RTH_CHOSEN.clearance - 1);
+  });
+
+  it('stops in time for a wall far higher than it flies, and climbs over it', () => {
+    // 160 m high, 10 m thick, 100 m from home. The aircraft comes at 12 m/s, 100 m up.
+    const wall: FlightWorld = {
+      heightAt: (x) => (x >= 100 && x <= 110 ? 160 : 0),
+      spawn: { x: 0, z: 0, heading: 0 },
+    };
+    const flight = testFlight(hoverAwayFromHome(400, 0, 30), { world: wall });
+    let nearestBelowTop = Infinity;
+    let lowestOverWall = Infinity;
+    press(flight, 'rth');
+    flyFor(
+      flight,
+      400,
+      {},
+      {
+        watch: (now) => {
+          if (now.x > 110 && now.y < 160) {
+            nearestBelowTop = Math.min(nearestBelowTop, now.x - 110);
+          }
+          if (now.x >= 99 && now.x <= 111) {
+            lowestOverWall = Math.min(lowestOverWall, now.y);
+          }
+        },
+        until: (now) => now.phase === 'motorsOff' || now.phase === 'crashed',
+      },
+    );
+    expect(flight.state.phase).toBe('motorsOff');
+    expect(distanceFromHome(flight.state)).toBeLessThan(0.5);
+    // It never came closer to the face of the wall than a metre while below its top.
+    expect(nearestBelowTop).toBeGreaterThan(1);
+    expect(lowestOverWall).toBeGreaterThan(160 + RTH_CHOSEN.clearance - 1);
+  });
+
+  it('follows rising land up and over a ridge', () => {
+    // A ridge 200 m high with slopes of 45°, between 100 m and 500 m from home.
+    const land = (x: number): number => Math.max(0, 200 - Math.abs(x - 300));
+    const ridge: FlightWorld = { heightAt: land, spawn: { x: 0, z: 0, heading: 0 } };
+    const flight = testFlight(hoverAwayFromHome(600, 0, 30), { world: ridge });
+    let least = Infinity;
+    press(flight, 'rth');
+    flyFor(
+      flight,
+      600,
+      {},
+      {
+        watch: (now) => {
+          if (now.phase === 'returning') {
+            least = Math.min(least, now.y - land(now.x));
+          }
+        },
+        until: (now) => now.phase === 'motorsOff' || now.phase === 'crashed',
+      },
+    );
+    expect(flight.state.phase).toBe('motorsOff');
+    expect(distanceFromHome(flight.state)).toBeLessThan(0.5);
+    expect(least).toBeGreaterThan(2.5);
+    // Once over the top it stayed up there until it was home.
+    expect(flight.state.returnY).toBeGreaterThan(200);
   });
 
   it('near home too: it does not fly into what is between it and home', () => {
