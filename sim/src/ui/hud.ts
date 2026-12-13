@@ -123,6 +123,8 @@ export class Hud {
   private readonly time: Cell;
   private readonly battery: Cell;
   private readonly batteryFill: Cell;
+  private readonly batteryLevel: Cell;
+  private readonly returning: HTMLElement;
   private readonly wind: HTMLElement;
   private readonly windText: Cell;
   private readonly windLevel: Cell;
@@ -179,8 +181,14 @@ export class Hud {
     const battery = html('span', 'hud-value');
     battery.dataset.hud = 'battery';
     this.battery = textCell(battery);
-    const batteryItem = html('span', 'hud-item');
+    const batteryItem = html('span', 'hud-item hud-battery');
     batteryItem.append(batteryIcon, battery);
+    this.batteryLevel = new Cell((value) => (batteryItem.dataset.level = value));
+
+    // Shown only while the aircraft flies home by itself.
+    this.returning = html('span', 'hud-rth', 'RTH');
+    this.returning.dataset.hud = 'rth';
+    this.returning.hidden = true;
 
     // Shown only while the wind is a worry.
     this.wind = html('span', 'hud-wind');
@@ -189,7 +197,7 @@ export class Hud {
     this.windText = textCell(this.wind);
     this.windLevel = new Cell((value) => (this.wind.dataset.level = value));
 
-    top.append(mode, timeItem, batteryItem, this.wind);
+    top.append(mode, timeItem, batteryItem, this.returning, this.wind);
 
     // ---- Top centre: compass -----------------------------------------------------------
     const compass = html('div', 'hud-compass');
@@ -306,6 +314,8 @@ export class Hud {
     this.time.set(formatFlightTime(values.flightSeconds));
     this.battery.set(formatBattery(values.battery));
     this.batteryFill.set((20 * Math.min(Math.max(values.battery, 0), 100)) / 100 + '');
+    this.batteryLevel.set(values.batteryLevel);
+    this.returning.hidden = !values.returning;
     this.windText.set(formatWindWarning(values.wind));
     this.windLevel.set(values.wind);
     this.wind.hidden = values.wind === 'none';

@@ -429,6 +429,39 @@ body {
   fill: #7ee787;
 }
 
+.hud-battery[data-level='low'] .hud-battery-fill {
+  fill: #ffb020;
+}
+
+.hud-battery[data-level='low'] .hud-value {
+  color: #ffb020;
+}
+
+.hud-battery[data-level='critical'] .hud-battery-fill,
+.hud-battery[data-level='empty'] .hud-battery-fill {
+  fill: #ff5d5d;
+}
+
+.hud-battery[data-level='critical'] .hud-value,
+.hud-battery[data-level='empty'] .hud-value {
+  color: #ff5d5d;
+}
+
+.hud-battery[data-level='critical'] .hud-battery-case,
+.hud-battery[data-level='empty'] .hud-battery-case {
+  stroke: #ff5d5d;
+}
+
+.hud-rth {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #58a6ff;
+  color: #0d1117;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
 /* Top centre: compass tape. */
 .hud-compass {
   position: absolute;

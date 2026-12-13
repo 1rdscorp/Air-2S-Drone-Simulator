@@ -1,3 +1,4 @@
+import { BATTERY_CHOSEN, RTH_CHOSEN } from '../drone/air2s.config';
 import { CAMERA_MODES, type CameraMode } from '../camera/cameraRig';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
 import { STICK_MODES, type StickMode } from '../input/types';
@@ -62,6 +63,12 @@ export interface SimParams {
   camera: CameraMode;
   /** Lets the camera gimbal tilt above level, up to +24°. Address name: `gimbalup`. */
   gimbalUpward: boolean;
+  /** How many times faster than the real one the battery runs down; 0 never. */
+  drain: number;
+  /** The charge a flight starts with, in percent. */
+  battery: number;
+  /** The height above home a return to home climbs to, in metres. Address name: `rthalt`. */
+  returnAltitude: number;
   /** Start with the sound on. The M key switches it while flying. */
   sound: boolean;
   /** Overall loudness, 0 to 1. */
@@ -90,6 +97,9 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   sticks: true,
   camera: 'chase',
   gimbalUpward: false,
+  drain: 1,
+  battery: 100,
+  returnAltitude: RTH_CHOSEN.altitude,
   sound: true,
   volume: 0.7,
 };
@@ -205,6 +215,11 @@ export function parseParams(search: string): ParsedParams {
   params.sticks = flag('sticks', DEFAULT_PARAMS.sticks);
   params.camera = oneOf('camera', CAMERA_MODES) ?? DEFAULT_PARAMS.camera;
   params.gimbalUpward = flag('gimbalup', DEFAULT_PARAMS.gimbalUpward);
+  params.drain = numberBetween('drain', 0, BATTERY_CHOSEN.maxDrain) ?? DEFAULT_PARAMS.drain;
+  params.battery = numberBetween('battery', 0, 100) ?? DEFAULT_PARAMS.battery;
+  params.returnAltitude =
+    numberBetween('rthalt', RTH_CHOSEN.altitudeMin, RTH_CHOSEN.altitudeMax) ??
+    DEFAULT_PARAMS.returnAltitude;
   params.sound = flag('sound', DEFAULT_PARAMS.sound);
   params.autoExposure = flag('autoexposure', DEFAULT_PARAMS.autoExposure);
   params.volume = numberBetween('volume', 0, 1) ?? DEFAULT_PARAMS.volume;

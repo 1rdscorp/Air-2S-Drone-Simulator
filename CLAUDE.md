@@ -1,7 +1,11 @@
 # Air 2S Drone Simulator
 
-A 3D drone flight simulator that runs in Chrome and is flown with a real DJI Smart
-Controller linked over Bluetooth. Keyboard and standard gamepads also work.
+A 3D drone flight simulator that runs in Chrome and is flown with the keyboard, a
+standard gamepad, a flight stick or a DJI RC-N1 by USB cable.
+
+The DJI Smart Controller over Bluetooth, which the plan began with, was dropped by the
+owner on 2026-12-12: Steps 21 to 25 and the rest of Step 04 are skipped. Do not build
+anything for it, and do not propose it again.
 
 The full plan, decisions and numbered steps are in `docs/PLAN.md`. Read it before any
 work. Reusable prompts are in `docs/PROMPTS.md`.
@@ -28,9 +32,9 @@ in its decision log (section 9).
     graphics qualities, post-processing and dynamic resolution.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
 - `rc-probe/` — small Android app for the controller check of Step 04 (Kotlin). Two
-  builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). It is a throw-away
-  test tool, not the start of the bridge app.
-- `rc-bridge/` — Android app for the Smart Controller (Kotlin, DJI Mobile SDK v4). Created in Step 22.
+  builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). A throw-away test
+  tool for the Smart Controller; no longer used, kept until the owner says to remove it.
+  There will be no `rc-bridge/` app.
 - `docs/` — plan, prompts, protocol, setup guides.
 - `.github/workflows/` — `ci.yml` (every push; the browser tests run in six parts side by
   side, one test at a time in each, because drawing in software is slow), `rc-probe.yml` (pushes that touch
@@ -91,13 +95,16 @@ Notes for headless and cloud sessions:
   or darker by what is in view), `?weather=clear|hazy|overcast|windy|fog`, `?wind=0..40`
   (m/s at 10 m, in place of the weather's own), `?winddir=0..360` (the bearing it comes
   from), `?gusts=0..1`, `?quality=low|medium|high|ultra` (that graphics quality, whatever
-  is chosen in the panel), `?dynres=1|0` (dynamic resolution on or off).
+  is chosen in the panel), `?dynres=1|0` (dynamic resolution on or off), `?drain=0..60`
+  (how many times faster than the real one the battery runs down; 0 never),
+  `?battery=0..100` (the charge a flight starts with), `?rthalt=20..500` (the height a
+  return to home climbs to, in metres).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
   setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getState()`, `getStats()`, `getInput()`, `getAudio()`,
+  `setCamera(mode)`, `getCamera()`, `getState()`, `setBattery(percent)`, `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -262,6 +269,56 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   and under the pier, and into a pile.
 - Not there yet: rays (`raycast`) see undersides of boxes only, not crowns of trees
   (`TODO(step-27)`); roofs with a slope; rooms inside buildings.
+
+## Battery and Return to Home
+
+- `drone/battery.ts` is the battery as plain numbers: `powerDraw(airspeed, climb)` is
+  the power the aircraft draws, `stepBattery` runs the charge down by it and lets the
+  aircraft act on what is left. It is tuned in `BATTERY_CHOSEN` in `air2s.config.ts`,
+  and three of its numbers (`forwardRelief`, `forwardReliefSpeed`, `efficiency`) are
+  fitted so that the published figures come out together: 30 min hovering, 31 min at
+  best, 18.5 km at best. `battery.test.ts` holds them; change those three only together.
+- Airspeed counts, not ground speed, so wind costs charge. Motors off takes nothing.
+- `state.battery` is the charge in percent and `state.batteryLevel` what it means
+  (`ok`, `low` from 20 %, `critical` from 10 %, `empty`). When the charge is only just
+  enough for the way home (`returnNeed`), a countdown runs (`batteryReturnCountdown`)
+  and the aircraft then returns by itself; flight pause during it stays out
+  (`batteryReturnDeclined`, until the motors are next started). At `critical`, or sooner
+  from high up (`landingNeed`), it lands and cannot be stopped (`landingForced`). At 0 %
+  the motors stop. With `critical` or less the motors are not started (`takeoffsRefused`
+  counts the tries, for the message).
+- A landed aircraft keeps its charge. `Simulation.reset` (Backspace, a new place, the
+  test hook) and the reset after a crash start with `FlightOptions.startBattery`.
+- `FlightOptions` (`flightModel.ts`) carries `drain`, `startBattery` and
+  `returnAltitude`; `checkedFlightOptions` keeps them within limits. With a fast drain
+  every threshold moves with it (the way home costs that much more), so a test that
+  wants the real thresholds uses a small drain and `setBattery`.
+- `drone/returnHome.ts` is the return: `startReturn` begins it (or a landing, nearer
+  than 5 m), `guideReturn` says for every step what the aircraft should do (the sticks
+  it would hold and a climb rate) and the flight model flies that with Normal mode's
+  limits. The phase is `returning`, its stages (`returnStage`) are `climb` and `cruise`,
+  and over the home point the phase becomes `landing`. Its numbers are `RTH_CHOSEN`.
+  They are not checked against DJI's manual; see the decision log.
+- While returning, the pilot's sticks are not used. The return-to-home button or flight
+  pause ends it (phase `flying`); the take-off / landing button lands where it is.
+- On the way it looks ahead along the line home at the heights of the world
+  (`heightToPass`: `roomAt`, `heightAt`, `waterAt`) and climbs over what is in the way,
+  or stays under a deck until it is out from under it. That stands in for obstacle
+  sensing: `TODO(step-27)` replaces it with the sensors.
+- `poweredFlight(phase)` (`droneState.ts`) is "the motors carry it": taking off, flying,
+  landing, returning. Use it instead of listing phases.
+- Events: `returnStarted`, `batteryReturnStarted`, `returnCancelled`, `homeReached`,
+  `batteryLow`, `batteryReturnSoon`, `batteryReturnDeclined`, `batteryLanding`,
+  `batteryEmpty`, `takeoffRefused` (`phaseEvents` and `batteryEvents` in
+  `flightEvents.ts`). Each has its words and its tone.
+- The display: `data-hud="battery"` with `data-level` on `.hud-battery`, and
+  `data-hud="rth"` while returning. The status line (`flightStatusText`) takes a
+  `StatusDetail` for the countdown, the distance home and the names of the buttons.
+- Unit tests that fly use `drone/flightTestKit.ts` (`testFlight`, `flyFor`, `press`,
+  `hoverAwayFromHome`). In a browser test the home point is where `reset` put the
+  aircraft, so fly away from it first; see `sim/e2e/returnHome.spec.ts`.
+- Not there yet: the return when the controller's signal is lost (`TODO(step-29)`),
+  changing speed and height on the way, an estimate of the flight time left.
 
 ## Graphics quality and post-processing
 
@@ -701,8 +758,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   - With `npm run dev` running, `node scripts/render-sound.mjs flight.wav` renders a
     scripted flight to a sound file and prints its loudness and strongest note second by
     second. Send the file to the owner to listen to; that is the "screenshot" for sound.
-- A new sound belongs to the step that brings the thing it is for: battery warnings to
-  Step 26, obstacle beeps to Step 27, surroundings to the environments. The rushing air
+- A new sound belongs to the step that brings the thing it is for: obstacle beeps to
+  Step 27, surroundings to the environments. The battery's warnings and the return to
+  home have their tones (`toneForEvent`). The rushing air
   follows the speed through the air, so a hover in wind is heard; wind as a sound of the
   surroundings is not there yet.
 
@@ -757,10 +815,10 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   `dispose()`; see "World".
 - All Air 2S numbers live in `sim/src/drone/air2s.config.ts`: published values with their
   source in `AIR_2S_SPECS`; chosen and tuned values (not published) separately in
-  `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN` and `PROPULSION_CHOSEN`
-  (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
+  `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN`, `BATTERY_CHOSEN`,
+  `RTH_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
 - What the aircraft is doing is its flight phase (motors off, idle, taking off, flying,
-  landing, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
+  landing, returning, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
   buttons; `flightModel.ts` moves the aircraft for that phase and decides what touching
   the world does.
 - The aircraft state is `DroneState` in `sim/src/drone/droneState.ts`. `y` is the height of
@@ -793,6 +851,10 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 
 ## Controller check (Step 04)
 
+The Smart Controller is no longer planned (2026-12-12), so nothing here is being worked
+on. The page and the app are still built, tested and published; keep them passing, or
+ask the owner before removing them.
+
 - `docs/CONTROLLER_CHECK.md` is the checklist the owner follows with the real controller.
   Keep it in step with the app and the page whenever a button or a text changes.
 - `sim/public/controller-check.html` is published next to the simulator. It is written by
@@ -809,5 +871,6 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 
 ## Safety
 
-The Smart Controller always commands a linked, powered-on drone, whatever app is on its
-screen. Hardware tests are run with the drone switched off, and every checklist says so.
+A DJI controller (the RC-N1 by cable, as much as the Smart Controller) always commands a
+linked, powered-on drone, whatever it is plugged into. Hardware tests are run with the
+drone switched off, and every checklist says so.

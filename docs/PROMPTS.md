@@ -14,12 +14,11 @@ when you start with a different AI tool, or when a session seems to have lost th
 
 ```text
 You are helping me build "Air 2S Drone Simulator": a 3D drone flight simulator that runs
-in Chrome and is flown with a real DJI Smart Controller connected over Bluetooth.
+in Chrome and is flown with keyboard, gamepad, flight stick or a DJI RC-N1 by USB cable.
 
 Before you do anything, read CLAUDE.md and docs/PLAN.md in this repository. They hold the
 decisions already made and the numbered roadmap:
 - a TypeScript + Three.js web app in sim/
-- a small Android bridge app for the controller in rc-bridge/
 - four procedural environments (mountains, city, ocean, beach) with day/night and weather
 - our own fixed-timestep flight model using published Air 2S numbers
 
@@ -63,8 +62,9 @@ verify, and anything I should decide before the next step.
 
 Extra lines you can add to the step prompt when they apply:
 
-- For a step with hardware (04, 22, 23, 24, 25):
-  `My controller is the [DJI Smart Controller RM500]. My computer is [Windows 11 with Chrome]. Give me a numbered test checklist I can follow with the drone switched off.`
+- For a step with hardware (a controller or a flight stick; the Smart Controller steps
+  04 and 21 to 25 are skipped):
+  `My controller is the [DJI RC-N1]. My computer is [Windows 11 with Chrome]. Give me a numbered test checklist I can follow with the drone switched off.`
 - For an environment step (12, 14, 15, 16):
   `The look I want: [for example: Alps in summer, green valleys, snow above 2500 m].`
 - For a step you want to preview before it is built:
@@ -74,12 +74,12 @@ Extra lines you can add to the step prompt when they apply:
 
 ## 3. Hardware report prompt
 
-Use after you have run a hardware checklist (Steps 04, 22–25).
+Use after you have run a hardware checklist.
 
 ```text
 Here are my results for the Step [NN] hardware checklist.
 
-Controller model: [DJI Smart Controller RM500]
+Controller model: [DJI RC-N1]
 Computer and browser: [Windows 11, Chrome]
 Drone: switched off
 

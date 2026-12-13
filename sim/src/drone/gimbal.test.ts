@@ -5,7 +5,7 @@ import { SIM_DT, SIM_HZ } from '../core/gameLoop';
 import { type ButtonId, type ControlFrame, neutralFrame, noButtonsPressed } from '../input/types';
 import { AIR_2S_SPECS, GIMBAL_TUNING } from './air2s.config';
 import { createDroneState, createFlyingState, type DroneState } from './droneState';
-import { stepDrone } from './flightModel';
+import { DEFAULT_FLIGHT_OPTIONS, stepDrone } from './flightModel';
 import { gimbalUpperLimit } from './gimbal';
 
 const DEG = Math.PI / 180;
@@ -31,7 +31,7 @@ function controls(input: Input = {}): ControlFrame {
 function run(state: DroneState, seconds: number, input: Input = {}, upward = false): DroneState {
   const frame = controls(input);
   for (let i = 0; i < Math.round(seconds * SIM_HZ); i++) {
-    stepDrone(state, frame, SIM_DT, { gimbalUpward: upward });
+    stepDrone(state, frame, SIM_DT, { ...DEFAULT_FLIGHT_OPTIONS, gimbalUpward: upward });
   }
   return state;
 }

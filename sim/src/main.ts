@@ -34,8 +34,13 @@ import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
-import { CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
-import { headingDegrees, heightAboveHome, horizontalSpeed } from './drone/droneState';
+import { BATTERY_CHOSEN, CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
+import {
+  distanceFromHome,
+  headingDegrees,
+  heightAboveHome,
+  horizontalSpeed,
+} from './drone/droneState';
 import type { SceneLight } from './sky/skyModel';
 import { sunPosition } from './sky/sunPosition';
 import {
@@ -66,7 +71,7 @@ import { KeyboardSource } from './input/keyboardSource';
 import { type ControlFrame, neutralFrame, noButtonsPressed } from './input/types';
 import { bindDebugKeys, nextTimeScale } from './ui/debugControls';
 import { type DebugInfo, DebugOverlay, formatTimeScale } from './ui/debugOverlay';
-import { flightStatusText, takeoffButtonName } from './ui/flightStatus';
+import { flightStatusText, returnButtonNames, takeoffButtonName } from './ui/flightStatus';
 import { flightMessage } from './ui/flightMessages';
 import { bindFreeCameraControls } from './ui/freeCameraControls';
 import { Hud } from './ui/hud';
@@ -366,7 +371,12 @@ function start(): void {
   };
 
   // Simulation and loop. The simulation only changes in `step`; `render` only reads it.
-  const sim = new Simulation({ gimbalUpward: params.gimbalUpward });
+  const sim = new Simulation({
+    gimbalUpward: params.gimbalUpward,
+    drain: params.drain,
+    startBattery: params.battery,
+    returnAltitude: params.returnAltitude,
+  });
   const applyWind = (): void => {
     sim.wind = weatherWind(weather, windOverride, params.seed);
   };
@@ -824,6 +834,7 @@ function start(): void {
   const refreshFlightStatus = (): void => {
     const state = sim.state;
     const source = input.activeSource;
+    const buttonNames = returnButtonNames(source.id);
     const text = flightStatusText(
       state.phase,
       state.onGround,
@@ -834,6 +845,14 @@ function start(): void {
         source === joystick ? joystick.hasButton('takeoffLand') : source !== djiRc,
       ),
       state.inWater,
+      {
+        batteryTooLow: state.battery <= BATTERY_CHOSEN.criticalPercent,
+        returnIn: state.batteryReturnCountdown,
+        landingForced: state.landingForced,
+        distance: distanceFromHome(state),
+        rthButton: buttonNames.rth,
+        pauseButton: buttonNames.pause,
+      },
     );
     if (text !== shownFlightStatus) {
       shownFlightStatus = text;
@@ -930,6 +949,9 @@ function start(): void {
             buttons: { ...noButtonsPressed(), ...controls.buttons },
           }
         : null;
+    },
+    setBattery: (percent: number) => {
+      sim.setBattery(percent);
     },
     getState: () => {
       const state = sim.snapshot();

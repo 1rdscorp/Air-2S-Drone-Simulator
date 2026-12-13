@@ -1,3 +1,4 @@
+import type { BatteryLevel } from '../drone/battery';
 import {
   distanceFromHome,
   type DroneState,
@@ -40,8 +41,12 @@ export interface HudValues {
   gimbal: number;
   /** Seconds the motors have been running. */
   flightSeconds: number;
-  /** Battery charge, 0 to 100. TODO(step-26): the battery model; until then always full. */
+  /** Battery charge, 0 to 100. */
   battery: number;
+  /** What the charge means: ok, low, critical or empty. */
+  batteryLevel: BatteryLevel;
+  /** True while the aircraft flies home by itself. */
+  returning: boolean;
   /** What the pilot is warned of about the wind. */
   wind: WindLevel;
 }
@@ -79,7 +84,9 @@ export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudVal
     roll: state.roll * DEGREES,
     gimbal: state.gimbalTilt * DEGREES,
     flightSeconds: state.flightSeconds,
-    battery: 100,
+    battery: state.battery,
+    batteryLevel: state.batteryLevel,
+    returning: state.phase === 'returning',
     wind: state.windLevel,
   };
 }
@@ -154,7 +161,10 @@ export function formatWindWarning(level: WindLevel): string {
   return level === 'tooStrong' ? 'Wind too strong' : level === 'high' ? 'High wind' : '';
 }
 
-/** Battery charge, for example "100%". */
+/**
+ * Battery charge, for example "100%". Rounded up, so that the number agrees with the
+ * warnings (at 20 % and below it is low) and "0%" is shown only when it is empty.
+ */
 export function formatBattery(percent: number): string {
-  return `${Math.round(Math.min(Math.max(percent, 0), 100))}%`;
+  return `${Math.ceil(Math.min(Math.max(percent, 0), 100) - 1e-9)}%`;
 }

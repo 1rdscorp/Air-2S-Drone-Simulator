@@ -1,15 +1,15 @@
 # Air 2S Drone Simulator
 
-A 3D drone flight simulator for the browser, flown with a real DJI Smart Controller over
-Bluetooth. Environments: mountains, city, ocean and beach, with day / night and weather.
+A 3D drone flight simulator for the browser, flown with the keyboard, a gamepad, a flight
+stick or the Air 2S's own controller (DJI RC-N1) by USB cable. Environments: mountains,
+city, ocean and beach, with day / night and weather.
 
 The project is built in small numbered steps. So far the aircraft can be flown in six
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
 RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
 from sunrise to a night with stars, the moon and lights, and in five kinds of weather,
-with wind that pushes the aircraft about. The link to the Smart Controller comes in a
-later step.
+with wind that pushes the aircraft about.
 
 ## Try it online
 
@@ -161,8 +161,9 @@ above level, add `?gimbalup=1` to the address.
 
 The flight display shows what a pilot needs while flying:
 
-- **Top left:** flight mode, flight time since the motors started, and the battery
-  (always 100 % for now; the battery comes in a later step).
+- **Top left:** flight mode, flight time since the motors started, and the battery. It
+  turns amber at 20 % and red at 10 %. A blue **RTH** stands next to it while the
+  aircraft flies home by itself.
 - **Top centre:** a compass with the direction the aircraft faces. The small **H** shows
   in which direction home is; home is the spot where the motors were started.
 - **Bottom left:** a horizon that tilts as the aircraft tilts, with an **H** on its rim
@@ -171,9 +172,36 @@ The flight display shows what a pilot needs while flying:
 - **Under the compass:** short messages such as "Taking off" or "Sport mode"; warnings
   are red.
 
+The battery runs down as you fly. A full one lasts 30 minutes of hovering and a little
+longer in gentle forward flight; climbing, flying fast and holding against wind take
+more. What it does as it gets low:
+
+- **At 20 %** it warns: "Low battery".
+- **When the charge is only just enough for the way home**, a countdown of 10 seconds
+  starts, and at its end the aircraft returns by itself. Press **Space** during the
+  countdown to stay out; it then does not ask again in that flight.
+- **At 10 %** it lands where it is. That landing cannot be stopped, but you can steer it.
+  From high up it starts a little sooner, since the way down takes charge too.
+- **At 0 %** the motors stop, wherever the aircraft is.
+
+A landed aircraft keeps the charge it has left, and with 10 % or less it will not start
+its motors. **Backspace** starts a new flight with a full battery, and so does a crash.
+
+**Return to home:** press **H** (Y on a gamepad) and the aircraft flies back to the spot
+where its motors were started, and lands there. It first turns towards home and climbs
+to 100 m above it, then flies back in a straight line at 12 m/s, and comes down over
+the home point. Nearer than 50 m it stays at the height it has and flies slowly; nearer
+than 5 m it simply lands. On the way it climbs over whatever stands higher than it
+flies. Your sticks do nothing while it returns. **H** again or **Space** stops it, and
+the aircraft hovers where it is.
+
+To practise, the battery can be made to run down faster and the return height can be
+changed, in the address: `?drain=10` (ten times as fast; up to 60, and 0 never),
+`?battery=30` (start with 30 %) and `?rthalt=60` (return at 60 m; 20 to 500).
+
 There is sound: the four motors, which rise in a climb or at speed and fall in a descent,
-the air rushing past, and short tones for take-off, landing, a change of mode and for
-warnings. Browsers only allow sound after a key press or a click, so it starts with your
+the air rushing past, and short tones for take-off, landing, the return to home, a change of mode and for
+warnings, the battery's among them. Browsers only allow sound after a key press or a click, so it starts with your
 first one; the label in the top-right corner says whether it is on. Press **M** to switch
 it off and on. To start without sound add `?sound=0` to the address, and to make it
 quieter add for example `?volume=0.3` (0 to 1).
@@ -198,12 +226,13 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
 | Arrow left / right | Right stick left / right: fly left / right                                                                                                                                     |
 | 1 / 2 / 3          | Cine (5 m/s) / Normal (15 m/s) / Sport (19 m/s) mode                                                                                                                           |
-| Space              | Flight pause: stops an automatic take-off or landing                                                                                                                           |
+| Space              | Flight pause: stops an automatic take-off, landing or return to home. During the low-battery countdown: stay out                                                               |
+| H                  | Return to home: the aircraft flies back to where it started and lands. H again stops it                                                                                        |
 | K                  | The stick command (both sticks down and inward). On the ground: starts or stops the motors. Held for 2 seconds in the air: cuts the motors, and the aircraft falls and crashes |
 | R / F              | Tilt the camera up / down, between level and straight down                                                                                                                     |
 | Z                  | Camera back to level                                                                                                                                                           |
 | X                  | Camera straight down (Z and X also work while R or F is still held: the key pressed last counts)                                                                               |
-| H, C, B            | Return to home, record, photo (shown, but no effect yet)                                                                                                                       |
+| C, B               | Record, photo (shown, but no effect yet)                                                                                                                                       |
 
 There are two ways to take off and to land, as on the real aircraft:
 
@@ -271,8 +300,10 @@ then says "Flight stick found".
   "Push the stick to the RIGHT and hold it there", and you answer by moving that control.
   Enter skips a control you do not have or do not want; whatever you skip stays on the
   keyboard. At the end it shows the list; Enter saves it, Esc closes without saving.
-- **Buttons** on the stick can take off and land, pause the flight, level the camera, point
-  it down and choose the flight mode. A hat switch counts as buttons.
+- **Buttons** on the stick can take off and land, pause the flight, send the aircraft
+  home, level the camera, point it down and choose the flight mode. A hat switch counts
+  as buttons. (A setup saved before the return to home existed has no button for it:
+  press J and go through it again, or use H on the keyboard.)
 - **A throttle lever** that stays where you put it is recognised: its middle then means
   "hold the height", forward of it climbs and behind it descends.
 - The setup is remembered in this browser. Press J again to change it.
@@ -286,7 +317,7 @@ then says "Flight stick found".
 | P             | Pause or resume                                                     |
 | `.`           | One simulation step forward while paused                            |
 | `-` and `=`   | Slower or faster                                                    |
-| Backspace     | Put the aircraft back at the start                                  |
+| Backspace     | Put the aircraft back at the start, with a full battery             |
 
 The same settings can be put in the address, for example
 `http://localhost:5173/?debug=1&paused=1&speed=0.5`. The place to start in can be given
@@ -300,17 +331,19 @@ of your own goes with any of them: `?wind=12` is its speed in m/s ten metres abo
 ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east wind) and
 `?gusts=0.5` how gusty it is (0 steady, 1 very). The graphics: `?quality=low`, `medium`,
 `high` or `ultra` uses that quality whatever is chosen in the panel, and `?dynres=1` or
-`?dynres=0` switches dynamic resolution on or off.
+`?dynres=0` switches dynamic resolution on or off. The battery: `?drain=10`, `?battery=30`
+and `?rthalt=60`, as described above.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 
 ## Controller check
 
-Before the DJI Smart Controller can be linked, a short test with the real controller has
-to show how it can talk to a PC. The steps are in
-[docs/CONTROLLER_CHECK.md](docs/CONTROLLER_CHECK.md); the test page is
-https://1rdscorp.github.io/Air-2S-Drone-Simulator/controller-check.html. Switch the
-aircraft off before you start.
+The project first aimed at the DJI Smart Controller over Bluetooth. That part is no
+longer planned. The test made for it is still there: the steps are in
+[docs/CONTROLLER_CHECK.md](docs/CONTROLLER_CHECK.md) and the test page is
+https://1rdscorp.github.io/Air-2S-Drone-Simulator/controller-check.html. The page also
+shows what any game controller or flight stick reports to the browser. Switch the
+aircraft off before you test with a DJI controller.
 
 - [Project plan and roadmap](docs/PLAN.md)
 - [Prompts for building it step by step](docs/PROMPTS.md)

@@ -1,6 +1,6 @@
 import type { FlightMode } from '../input/types';
-import { FLIGHT_PROCEDURE } from './air2s.config';
-import { type DroneState, motorsRunning } from './droneState';
+import { FLIGHT_PROCEDURE, RTH_CHOSEN } from './air2s.config';
+import { distanceFromHome, type DroneState, motorsRunning } from './droneState';
 
 /**
  * Things that happen during a flight and are worth telling the pilot.
@@ -27,6 +27,16 @@ import { type DroneState, motorsRunning } from './droneState';
  *   highWind          the wind where the aircraft flies has become strong
  *   windTooStrong     it is stronger than the aircraft can stand against: it drifts
  *   windEased         the wind is no longer a worry
+ *   returnStarted     the pilot sent the aircraft home
+ *   batteryReturnStarted  the aircraft flies home by itself, for want of charge
+ *   returnCancelled   the return to home was stopped; hovering
+ *   homeReached       the return has brought it over the home point; it lands there
+ *   batteryLow        the charge has fallen to "low"
+ *   batteryReturnSoon the charge is only just enough for the way home: a countdown runs
+ *   batteryReturnDeclined  the pilot chose to stay out; the aircraft does not ask again
+ *   batteryLanding    the charge is all but gone: it lands where it is
+ *   batteryEmpty      nothing is left; the motors stop
+ *   takeoffRefused    the pilot asked for the motors with the battery all but empty
  */
 export const FLIGHT_EVENT_TYPES = [
   'homePointSet',
@@ -51,6 +61,16 @@ export const FLIGHT_EVENT_TYPES = [
   'highWind',
   'windTooStrong',
   'windEased',
+  'returnStarted',
+  'batteryReturnStarted',
+  'returnCancelled',
+  'homeReached',
+  'batteryLow',
+  'batteryReturnSoon',
+  'batteryReturnDeclined',
+  'batteryLanding',
+  'batteryEmpty',
+  'takeoffRefused',
 ] as const;
 export type FlightEventType = (typeof FLIGHT_EVENT_TYPES)[number];
 
@@ -92,7 +112,9 @@ export function phaseEvents(
 
   switch (after.phase) {
     case 'motorsOff':
-      if (!after.onGround) {
+      if (before.batteryLevel !== 'empty' && after.batteryLevel === 'empty') {
+        // The battery's doing; `batteryEvents` says so.
+      } else if (!after.onGround) {
         events.push('motorsCut');
       } else if (before.phase === 'landing') {
         events.push('landed');
@@ -116,14 +138,60 @@ export function phaseEvents(
         events.push(reached ? 'takeoffComplete' : 'takeoffStopped');
       } else if (before.phase === 'landing') {
         events.push('landingCancelled');
+      } else if (before.phase === 'returning') {
+        events.push('returnCancelled');
       } else {
         events.push('liftedOff');
       }
       break;
 
     case 'landing':
-      events.push('landingStarted');
+      if (after.landingForced) {
+        // The battery's doing; `batteryEvents` says so.
+      } else if (before.phase === 'returning' && distanceFromHome(after) < RTH_CHOSEN.holdWithin) {
+        events.push('homeReached');
+      } else {
+        events.push('landingStarted');
+      }
       break;
+
+    case 'returning':
+      events.push(after.returnByBattery ? 'batteryReturnStarted' : 'returnStarted');
+      break;
+  }
+  return events;
+}
+
+/**
+ * Names what has changed about the battery in one simulation step, if anything, and what
+ * the aircraft has decided because of it.
+ */
+export function batteryEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEventType[] {
+  const events: FlightEventType[] = [];
+  if (after.takeoffsRefused > before.takeoffsRefused) {
+    events.push('takeoffRefused');
+  }
+  if (before.batteryLevel === 'ok' && after.batteryLevel === 'low') {
+    events.push('batteryLow');
+  }
+  if (before.batteryReturnCountdown <= 0 && after.batteryReturnCountdown > 0) {
+    events.push('batteryReturnSoon');
+  }
+  if (
+    before.batteryReturnCountdown > 0 &&
+    !before.batteryReturnDeclined &&
+    after.batteryReturnDeclined
+  ) {
+    events.push('batteryReturnDeclined');
+  }
+  if (!before.landingForced && after.landingForced) {
+    events.push('batteryLanding');
+  }
+  if (before.batteryLevel !== 'empty' && after.batteryLevel === 'empty') {
+    events.push('batteryEmpty');
   }
   return events;
 }

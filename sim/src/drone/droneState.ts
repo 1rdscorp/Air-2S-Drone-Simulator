@@ -1,3 +1,6 @@
+import type { BatteryLevel } from './battery';
+import type { ReturnStage } from './returnHome';
+
 /**
  * What the aircraft is doing.
  *
@@ -8,6 +11,8 @@
  *   takingOff  Automatic take-off: climbing to hover height.
  *   flying     Normal flight under the pilot's sticks.
  *   landing    Automatic landing: descending until touchdown, then the motors stop.
+ *   returning  Return to home: climbing to the return height and flying back by itself.
+ *              Over the home point it becomes a landing.
  *   crashed    It hit something. The motors are off, it falls to the ground and lies
  *              there for a moment, then it is put back at the start.
  */
@@ -17,13 +22,27 @@ export const FLIGHT_PHASES = [
   'takingOff',
   'flying',
   'landing',
+  'returning',
   'crashed',
 ] as const;
 export type FlightPhase = (typeof FLIGHT_PHASES)[number];
 
 /** True in the phases in which the motors turn. */
 export function motorsRunning(phase: FlightPhase): boolean {
-  return phase === 'idle' || phase === 'takingOff' || phase === 'flying' || phase === 'landing';
+  return (
+    phase === 'idle' ||
+    phase === 'takingOff' ||
+    phase === 'flying' ||
+    phase === 'landing' ||
+    phase === 'returning'
+  );
+}
+
+/** True in the phases in which the aircraft flies under power. On the ground it is false. */
+export function poweredFlight(phase: FlightPhase): boolean {
+  return (
+    phase === 'takingOff' || phase === 'flying' || phase === 'landing' || phase === 'returning'
+  );
 }
 
 /**
@@ -72,9 +91,10 @@ export interface DroneState {
   stickCommandArmed: boolean;
   /** Seconds the throttle has been held fully down while standing with the motors running. */
   throttleDownSeconds: number;
-  /** Whether the take-off / landing and the flight-pause buttons were down in the last step. */
+  /** Whether the take-off / landing, the flight-pause and the return-to-home buttons were down in the last step. */
   takeoffButtonWasDown: boolean;
   pauseButtonWasDown: boolean;
+  rthButtonWasDown: boolean;
   /**
    * Camera tilt against the horizon: 0 is level, negative looks down (-90° is straight
    * down), positive looks up. It does not change when the aircraft tilts.
@@ -118,6 +138,29 @@ export interface DroneState {
   windFelt: number;
   /** What the pilot is warned of: nothing, high wind, or wind the aircraft cannot stand against. */
   windLevel: WindLevel;
+  /** Charge of the battery, 0 to 100 percent. */
+  battery: number;
+  /** What that charge means for the pilot: fine, low, critical or empty. */
+  batteryLevel: BatteryLevel;
+  /**
+   * Seconds until the aircraft returns to home by itself because the charge is only just
+   * enough for the way back; 0 while no such countdown runs.
+   */
+  batteryReturnCountdown: number;
+  /** The pilot chose to stay out when the battery asked for the return: it is not asked again in this flight. */
+  batteryReturnDeclined: boolean;
+  /** How often a start of the motors was refused for want of charge. */
+  takeoffsRefused: number;
+  /** A landing the pilot cannot stop: the battery is all but empty. Only with phase `landing`. */
+  landingForced: boolean;
+  /** Return to home: the part it is in. Only with phase `returning`. */
+  returnStage: ReturnStage;
+  /** The height in the world it returns at. It grows when something higher lies ahead. */
+  returnY: number;
+  /** It started further from home than 50 m, so it flies back fast. */
+  returnFar: boolean;
+  /** The aircraft began the return itself, for want of charge. */
+  returnByBattery: boolean;
 }
 
 export const WIND_LEVELS = ['none', 'high', 'tooStrong'] as const;
@@ -142,6 +185,8 @@ export interface StartPlace {
   /** Height of the ground there. */
   ground?: number;
   heading?: number;
+  /** Charge of the battery in percent; full when left out. */
+  battery?: number;
 }
 
 /** The aircraft at the start: standing on the ground, motors off. */
@@ -173,6 +218,7 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     throttleDownSeconds: 0,
     takeoffButtonWasDown: false,
     pauseButtonWasDown: false,
+    rthButtonWasDown: false,
     gimbalTilt: 0,
     gimbalRate: 0,
     gimbalMovingToTarget: false,
@@ -193,6 +239,16 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     windEstimateZ: 0,
     windFelt: 0,
     windLevel: 'none',
+    battery: Math.min(Math.max(place.battery ?? 100, 0), 100),
+    batteryLevel: 'ok',
+    batteryReturnCountdown: 0,
+    batteryReturnDeclined: false,
+    takeoffsRefused: 0,
+    landingForced: false,
+    returnStage: 'climb',
+    returnY: 0,
+    returnFar: false,
+    returnByBattery: false,
   };
 }
 

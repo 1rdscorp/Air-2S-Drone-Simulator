@@ -5,7 +5,7 @@ import { type ButtonId, type ControlFrame, neutralFrame, noButtonsPressed } from
 import type { FlightWorld } from '../world/collision';
 import { CRASH_CHOSEN, FLIGHT_PROCEDURE } from './air2s.config';
 import { createDroneState, createFlyingState } from './droneState';
-import { type FlightEvent, phaseEvents, windEvents } from './flightEvents';
+import { batteryEvents, type FlightEvent, phaseEvents, windEvents } from './flightEvents';
 
 type Input = Partial<
   Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode' | 'connected'>
@@ -314,5 +314,105 @@ describe('wind', () => {
     expect(windEvents(tooStrong, high)).toEqual(['highWind']);
     expect(windEvents(high, calm)).toEqual(['windEased']);
     expect(windEvents(high, createDroneState())).toEqual([]);
+  });
+});
+
+describe('return to home and battery events', () => {
+  /** A hover 300 m east of the home point. */
+  function away(options: ConstructorParameters<typeof Simulation>[0] = {}): Simulation {
+    const sim = new Simulation(options);
+    sim.reset(30);
+    run(sim, 20, { roll: 1 });
+    return sim;
+  }
+
+  it('reports a return from its start to the landing at home', () => {
+    const sim = away();
+    expect(run(sim, 0.1, { press: ['rth'] })).toEqual(['returnStarted']);
+    const rest = run(sim, 120);
+    expect(rest).toEqual(['homeReached', 'landed']);
+    expect(Math.hypot(sim.state.x, sim.state.z)).toBeLessThan(0.5);
+  });
+
+  it('reports a return that was stopped, by either button', () => {
+    const sim = away();
+    expect(run(sim, 0.1, { press: ['rth'] })).toEqual(['returnStarted']);
+    expect(run(sim, 5)).toEqual([]);
+    expect(run(sim, 0.1, { press: ['rth'] })).toEqual(['returnCancelled']);
+    expect(run(sim, 0.1)).toEqual([]);
+    expect(run(sim, 0.1, { press: ['rth'] })).toEqual(['returnStarted']);
+    expect(run(sim, 0.1, { press: ['pause'] })).toEqual(['returnCancelled']);
+  });
+
+  it('reports a plain landing when the return is asked for right next to home', () => {
+    const sim = airborne(10);
+    expect(run(sim, 0.1, { press: ['rth'] })).toEqual(['landingStarted']);
+  });
+
+  it('reports the battery running down: low, the countdown, the return', () => {
+    const sim = away();
+    sim.setBattery(20.5);
+    const seen = run(sim, 400);
+    expect(seen).toEqual([
+      'batteryLow',
+      'batteryReturnSoon',
+      'batteryReturnStarted',
+      'homeReached',
+      'landed',
+    ]);
+    expect(sim.state.battery).toBeGreaterThan(10);
+  });
+
+  it('reports the pilot staying out, and then the landing that cannot be stopped', () => {
+    const sim = away();
+    sim.setBattery(20.5);
+    const first: string[] = [];
+    while (!first.includes('batteryReturnSoon')) {
+      first.push(...run(sim, 0.5));
+    }
+    expect(run(sim, 0.1, { press: ['pause'] })).toEqual(['batteryReturnDeclined']);
+    expect(first).toEqual(['batteryLow', 'batteryReturnSoon']);
+    const seen = run(sim, 300);
+    expect(seen).toEqual(['batteryLanding', 'landed']);
+    // On the ground with the battery all but empty: no more flying.
+    expect(run(sim, 0.1, { press: ['takeoffLand'] })).toEqual(['takeoffRefused']);
+    expect(run(sim, 0.1)).toEqual([]);
+  });
+
+  it('reports the battery running empty in the air', () => {
+    const sim = new Simulation({ drain: 60 });
+    sim.reset(400);
+    sim.setBattery(1);
+    const seen = run(sim, 30);
+    // Not an emergency stop by the pilot: the battery says what happened.
+    expect(seen).toEqual(['batteryLanding', 'batteryEmpty', 'crashed', 'backAtStart']);
+    // Back at the start with a fresh battery.
+    expect(sim.state.battery).toBe(100);
+  });
+
+  it('is named from what has changed between two states', () => {
+    const fine = createFlyingState(50);
+    expect(batteryEvents(fine, fine)).toEqual([]);
+    expect(batteryEvents(fine, { ...fine, batteryLevel: 'low' })).toEqual(['batteryLow']);
+    expect(batteryEvents(fine, { ...fine, batteryReturnCountdown: 10 })).toEqual([
+      'batteryReturnSoon',
+    ]);
+    const counting = { ...fine, batteryReturnCountdown: 4 };
+    expect(batteryEvents(counting, { ...counting, batteryReturnCountdown: 3.9 })).toEqual([]);
+    expect(
+      batteryEvents(counting, {
+        ...counting,
+        batteryReturnCountdown: 0,
+        batteryReturnDeclined: true,
+      }),
+    ).toEqual(['batteryReturnDeclined']);
+    // A return that began at the end of the countdown is no refusal.
+    expect(batteryEvents(counting, { ...counting, batteryReturnCountdown: 0 })).toEqual([]);
+    expect(batteryEvents(fine, { ...fine, landingForced: true })).toEqual(['batteryLanding']);
+    expect(batteryEvents(fine, { ...fine, takeoffsRefused: 1 })).toEqual(['takeoffRefused']);
+    const critical = { ...fine, batteryLevel: 'critical' as const };
+    expect(batteryEvents(critical, { ...critical, batteryLevel: 'empty' })).toEqual([
+      'batteryEmpty',
+    ]);
   });
 });

@@ -10,7 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { AIR_2S_SPECS } from './air2s.config';
-import type { DronePose, FlightPhase } from './droneState';
+import { type DronePose, type FlightPhase, poweredFlight } from './droneState';
 
 /**
  * The aircraft as a 3D shape: an original, simple folding quadcopter built from basic
@@ -250,7 +250,7 @@ export function lensWorldPosition(pose: Readonly<DronePose>, out: Vector3): Vect
  *   in powered flight   blades too fast to see: a see-through disc instead
  */
 export function animateRotors(model: DroneModel, phase: FlightPhase, simTime: number): void {
-  const blurred = phase === 'takingOff' || phase === 'flying' || phase === 'landing';
+  const blurred = poweredFlight(phase);
   const turned = phase === 'idle' ? simTime * IDLE_TURNS_PER_SECOND * 2 * Math.PI : PARKED_ANGLE;
 
   for (const rotor of model.rotors) {

@@ -7,8 +7,9 @@ import {
   type DroneState,
   type FlightPhase,
 } from '../drone/droneState';
-import { type FlightEvent, phaseEvents, windEvents } from '../drone/flightEvents';
-import { DEFAULT_FLIGHT_OPTIONS, type FlightOptions, stepDrone } from '../drone/flightModel';
+import { setCharge } from '../drone/battery';
+import { batteryEvents, type FlightEvent, phaseEvents, windEvents } from '../drone/flightEvents';
+import { checkedFlightOptions, type FlightOptions, stepDrone } from '../drone/flightModel';
 import type { ControlFrame, FlightMode } from '../input/types';
 import { CALM, type Wind } from '../sky/wind';
 import { FLAT_WORLD, type FlightWorld } from '../world/collision';
@@ -49,7 +50,21 @@ export class Simulation {
   private lastConnected: boolean | null = null;
 
   constructor(options: Partial<FlightOptions> = {}) {
-    this.options = { ...DEFAULT_FLIGHT_OPTIONS, ...options };
+    this.options = checkedFlightOptions(options);
+    setCharge(this.current, this.options.startBattery);
+    copyDroneState(this.previous, this.current);
+  }
+
+  /** What was chosen for this flight: battery drain, return height and the like. */
+  get flightOptions(): Readonly<FlightOptions> {
+    return this.options;
+  }
+
+  /** Puts a charge into the battery, in percent; for tests and for trying things out. */
+  setBattery(percent: number): void {
+    setCharge(this.current, percent);
+    this.previous.battery = this.current.battery;
+    this.previous.batteryLevel = this.current.batteryLevel;
   }
 
   /**
@@ -118,7 +133,8 @@ export class Simulation {
   }
 
   /**
-   * Puts the aircraft back at the start of the world: on the ground with the motors off.
+   * Puts the aircraft back at the start of the world: on the ground with the motors off
+   * and a fresh battery.
    * @param height if given, start hovering this many metres above the start instead
    * @param spot if given, another spot than the start of the world; for tests that need
    *   the aircraft somewhere far off
@@ -132,7 +148,7 @@ export class Simulation {
       // Over water, "above the ground" is above the water: its bed may be far below.
       ground = Math.max(ground, this.flightWorld.waterAt?.(x, z, 0) ?? -Infinity);
     }
-    const place = { x, z, heading: spawn.heading, ground };
+    const place = { x, z, heading: spawn.heading, ground, battery: this.options.startBattery };
     const start = height === undefined ? createDroneState(place) : createFlyingState(height, place);
     copyDroneState(this.current, start);
     copyDroneState(this.previous, start);
@@ -157,6 +173,9 @@ export class Simulation {
       this.pending.push({ type });
     }
     for (const type of windEvents(this.previous, this.current)) {
+      this.pending.push({ type });
+    }
+    for (const type of batteryEvents(this.previous, this.current)) {
       this.pending.push({ type });
     }
     if (this.pending.length > MAX_PENDING_EVENTS) {
