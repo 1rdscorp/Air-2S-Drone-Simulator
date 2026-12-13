@@ -49,6 +49,13 @@ export interface TerrainLook {
    * `below` the ground takes this colour and shines, fading out over `blend` metres above.
    */
   wet?: { color: number; below: number; blend: number };
+  /**
+   * Bare rock on ground much steeper than `steep` is: the face of a cliff. It begins to
+   * show at the slope `from` and has taken over at `to`, in degrees, and is banded
+   * lighter and darker by height, as layers of rock are. From the height `above`, ground
+   * that is merely `steep` is pale rock as well, not the `steep` colour of low ground.
+   */
+  cliff?: { color: number; from: number; to: number; above: number };
 }
 
 /** Side of the speckle texture in pixels, and the size of ground one copy covers, fine and broad, in metres. */
@@ -134,6 +141,9 @@ export interface TerrainUniforms {
   uTerrainWet: { value: Color };
   /** Height below which the ground is wet, and the metres over which that fades out above it. */
   uTerrainWetHeights: { value: Vector2 };
+  uTerrainCliff: { value: Color };
+  /** Cosine of the slope where the rock of a cliff is complete and of the slope where it begins, and `above`. */
+  uTerrainCliffness: { value: Vector3 };
 }
 
 export function terrainUniforms(look: TerrainLook, detail: DataTexture): TerrainUniforms {
@@ -154,6 +164,14 @@ export function terrainUniforms(look: TerrainLook, detail: DataTexture): Terrain
     uTerrainDetailMap: { value: detail },
     uTerrainWet: { value: new Color(look.wet?.color ?? look.low) },
     uTerrainWetHeights: { value: new Vector2(look.wet?.below ?? 0, look.wet?.blend ?? 1) },
+    uTerrainCliff: { value: new Color(look.cliff?.color ?? look.steep) },
+    uTerrainCliffness: {
+      value: new Vector3(
+        Math.cos((look.cliff?.to ?? 90) * DEG),
+        Math.cos((look.cliff?.from ?? 89) * DEG),
+        look.cliff?.above ?? 0,
+      ),
+    },
   };
 }
 
@@ -195,6 +213,10 @@ uniform vec3 uTerrainWet;
 uniform vec2 uTerrainWetHeights;
 float terrainWetness = 0.0;
 #endif
+#ifdef TERRAIN_CLIFF
+uniform vec3 uTerrainCliff;
+uniform vec3 uTerrainCliffness;
+#endif
 `;
 
 const FRAGMENT_BODY = /* glsl */ `
@@ -217,7 +239,20 @@ const FRAGMENT_BODY = /* glsl */ `
   // By slope: bare where it is too steep.
   float upward = normalize(vTerrainNormal).y + (fine - 0.5) * 0.05;
   float steep = 1.0 - smoothstep(uTerrainSteepness.x, uTerrainSteepness.y, upward);
+  float cliff = 0.0;
+  #ifdef TERRAIN_CLIFF
+  // High up, steep ground is weathered rock, not the sand of a dune's face.
+  float rocky = smoothstep(uTerrainCliffness.z, uTerrainCliffness.z + 6.0, height);
+  ground = mix(ground, mix(uTerrainSteep, uTerrainCliff * 1.25, rocky), steep);
+  // The face of a cliff: bare rock, in bands that follow the height and waver, streaked
+  // down its face where the rain runs.
+  cliff = 1.0 - smoothstep(uTerrainCliffness.x, uTerrainCliffness.y, upward);
+  float band = texture2D(uTerrainDetailMap, vec2(vTerrainPosition.y * 0.05 + broad * 0.45, 0.37)).r;
+  float streak = texture2D(uTerrainDetailMap, vec2(dot(vTerrainPosition.xz, vec2(0.017, 0.013)), vTerrainPosition.y * 0.006)).r;
+  ground = mix(ground, uTerrainCliff * (0.82 + 0.3 * band + 0.16 * (streak - 0.5)), cliff);
+  #else
   ground = mix(ground, uTerrainSteep, steep);
+  #endif
 
   float speckle = (fine + broad) - 1.0;
   ground *= 1.0 + speckle * uTerrainDetail.z;
@@ -226,7 +261,9 @@ const FRAGMENT_BODY = /* glsl */ `
   // Wet by the water: darker, and smooth enough to shine. Its upper edge is a little ragged.
   float wetTop = uTerrainWetHeights.x + (fine - 0.5) * 0.12;
   terrainWetness = 1.0 - smoothstep(wetTop, wetTop + uTerrainWetHeights.y, vTerrainPosition.y);
-  ground = mix(ground, uTerrainWet * (1.0 + speckle * uTerrainDetail.z * 0.4), terrainWetness);
+  // Wet rock is the rock, darker; wet sand has a colour of its own.
+  vec3 wetGround = mix(uTerrainWet * (1.0 + speckle * uTerrainDetail.z * 0.4), ground * 0.5, cliff);
+  ground = mix(ground, wetGround, terrainWetness);
   #endif
 
   diffuseColor.rgb = ground;
@@ -269,6 +306,10 @@ export function createTerrainMaterial(
   if (wet) {
     material.defines = { ...material.defines, TERRAIN_WET: '' };
   }
+  const cliff = look.cliff !== undefined;
+  if (cliff) {
+    material.defines = { ...material.defines, TERRAIN_CLIFF: '' };
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = insertAfter(
@@ -290,6 +331,6 @@ export function createTerrainMaterial(
     }
   };
   material.customProgramCacheKey = () =>
-    `terrain${look.cover === undefined ? '' : '-with-cover'}${wet ? '-wet' : ''}`;
+    `terrain${look.cover === undefined ? '' : '-with-cover'}${wet ? '-wet' : ''}${cliff ? '-cliff' : ''}`;
   return material as MeshStandardMaterial & { userData: { uniforms: TerrainUniforms } };
 }

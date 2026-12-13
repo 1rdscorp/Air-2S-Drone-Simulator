@@ -57,6 +57,21 @@ export interface Mound {
   height: number;
 }
 
+/**
+ * A rectangle of land that is levelled to a height, for something built: a street, a row
+ * of houses. Its sides run along the x and z axes.
+ */
+export interface LevelArea {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** The height the land is given inside, in metres. */
+  height: number;
+  /** Over this distance outside its sides the level ground blends into the landscape, in metres. */
+  blend: number;
+}
+
 /** One point of the cut across a coast: how high the land is there, and how hilly. */
 export interface CoastPoint {
   /** Distance inland from the waterline, in metres; negative is out to sea. */
@@ -65,6 +80,37 @@ export interface CoastPoint {
   height: number;
   /** How much of the landscape's hills and hollows stays there, 0 (smooth) to 1. */
   relief: number;
+}
+
+/**
+ * A stretch of a coast with a cut of its own: cliffs where the rest is beach. Distances
+ * along the shore are measured from the coast's spot, growing to the right of someone
+ * who looks out to sea.
+ */
+export interface CoastStretch {
+  /** Where the stretch begins and ends along the shore, in metres; `to` may be Infinity. */
+  from: number;
+  to: number;
+  /** Over this distance inside each end its cut takes over from the coast's own, in metres. */
+  blend: number;
+  profile: readonly CoastPoint[];
+  /**
+   * A ragged shoreline: the whole cut is pushed in and out by up to `depth` metres, in
+   * buttresses and gullies about `length` metres apart, as far along the shore as the
+   * coast has bays (`straightBeyond`). Left out, the stretch is smooth.
+   */
+  jag?: { depth: number; length: number };
+}
+
+/**
+ * A bend in the waterline: a cove where it is pushed inland (`depth` above 0) or a
+ * headland where it is pushed out to sea (below 0), smoothly over `halfWidth` to either
+ * side of `at`. `at` is measured along the shore as a `CoastStretch` is.
+ */
+export interface CoastDent {
+  at: number;
+  halfWidth: number;
+  depth: number;
 }
 
 /**
@@ -88,6 +134,29 @@ export interface Coast {
   straightWithin: number;
   /** From this distance along the shore it is straight again, in metres. */
   straightBeyond: number;
+  /** Stretches with a cut of their own, each laid over what comes before it. */
+  stretches?: readonly CoastStretch[];
+  /** Coves and headlands at given spots. */
+  dents?: readonly CoastDent[];
+}
+
+/** How far along a coast a spot lies, in metres from its spot: see `CoastStretch`. */
+export function coastAlong(coast: Coast): (x: number, z: number) => number {
+  const seaward = (coast.seawardDeg * Math.PI) / 180;
+  const seaX = Math.sin(seaward);
+  const seaZ = -Math.cos(seaward);
+  return (x: number, z: number): number => (x - coast.x) * -seaZ + (z - coast.z) * seaX;
+}
+
+/** How much of a stretch's cut counts at a distance along the shore, 0 to 1. */
+export function stretchShare(stretch: CoastStretch, along: number): number {
+  if (along <= stretch.from || along >= stretch.to) {
+    return 0;
+  }
+  const rising = smoothstep(stretch.from, stretch.from + stretch.blend, along);
+  const falling =
+    stretch.to === Infinity ? 1 : 1 - smoothstep(stretch.to - stretch.blend, stretch.to, along);
+  return rising * falling;
 }
 
 /**
@@ -167,19 +236,28 @@ export function coastDistance(coast: Coast, noise: (x: number, y: number) => num
   // Heading 0 is north, -z. Along the shore is to the right of the way out to sea.
   const seaX = Math.sin(seaward);
   const seaZ = -Math.cos(seaward);
+  const dents = coast.dents ?? [];
   return (x: number, z: number): number => {
     const dx = x - coast.x;
     const dz = z - coast.z;
     const inland = -(dx * seaX + dz * seaZ);
     const along = Math.abs(dx * -seaZ + dz * seaX);
+    const signed = dx * -seaZ + dz * seaX;
+    let dented = inland;
+    for (const dent of dents) {
+      const share = (signed - dent.at) / dent.halfWidth;
+      if (share > -1 && share < 1) {
+        const bump = 1 - share * share;
+        dented -= dent.depth * bump * bump;
+      }
+    }
     const bays =
       smoothstep(coast.straightWithin, coast.straightWithin * 3, along) *
       (1 - smoothstep(coast.straightBeyond * 0.7, coast.straightBeyond, along));
     if (bays === 0) {
-      return inland;
+      return dented;
     }
-    const signed = dx * -seaZ + dz * seaX;
-    return inland + noise(signed / coast.wanderLength + 57.3, -91.7) * coast.wander * bays;
+    return dented + noise(signed / coast.wanderLength + 57.3, -91.7) * coast.wander * bays;
   };
 }
 
@@ -221,6 +299,8 @@ export interface TerrainShape {
   mounds?: readonly Mound[];
   /** Hollows for lakes. */
   basins?: readonly Basin[];
+  /** Rectangles levelled for what is built there. */
+  levels?: readonly LevelArea[];
   /** Where something grows on the land; the tiles are tinted by it. See `cover.ts`. */
   cover?: CoverRules;
   flats: readonly FlatSpot[];
@@ -266,10 +346,42 @@ export function createHeightField(shape: TerrainShape): HeightField {
   if (coast) {
     const inlandOf = coastDistance(coast, noise);
     const cut = profileCurve(coast.profile);
+    const alongOf = coastAlong(coast);
+    const stretches = (coast.stretches ?? []).map((stretch) => ({
+      stretch,
+      cut: profileCurve(stretch.profile),
+    }));
+    const jagged = stretches.some((entry) => entry.stretch.jag);
     shore = (x: number, z: number): number => {
-      const inland = inlandOf(x, z);
-      const relief = reliefAt(coast.profile, inland);
-      const height = cut(inland);
+      let inland = inlandOf(x, z);
+      const along = stretches.length > 0 ? alongOf(x, z) : 0;
+      if (jagged) {
+        for (const { stretch } of stretches) {
+          // Like the bays, the crags end where the coast runs on dead straight.
+          const share = stretch.jag
+            ? stretchShare(stretch, along) *
+              (1 - smoothstep(coast.straightBeyond * 0.7, coast.straightBeyond, Math.abs(along)))
+            : 0;
+          if (stretch.jag && share > 0) {
+            const at = along / stretch.jag.length;
+            inland +=
+              (noise(at + 31.9, 77.1) +
+                0.5 * noise(at * 2.7 - 12.4, 3.3) +
+                0.28 * noise(at * 6.3 + 5.1, -8.6)) *
+              stretch.jag.depth *
+              share;
+          }
+        }
+      }
+      let relief = reliefAt(coast.profile, inland);
+      let height = cut(inland);
+      for (const entry of stretches) {
+        const share = stretchShare(entry.stretch, along);
+        if (share > 0) {
+          height += (entry.cut(inland) - height) * share;
+          relief += (reliefAt(entry.stretch.profile, inland) - relief) * share;
+        }
+      }
       return relief === 0 ? height : height + (hills(x, z) - shape.baseHeight) * relief;
     };
   }
@@ -319,10 +431,27 @@ export function createHeightField(shape: TerrainShape): HeightField {
           }
           return height;
         };
-  const flats = shape.flats.map((spot) => ({ ...spot, height: natural(spot.x, spot.z) }));
+  const levels = shape.levels ?? [];
+  const built =
+    levels.length === 0
+      ? natural
+      : (x: number, z: number): number => {
+          let height = natural(x, z);
+          for (const area of levels) {
+            const outside = Math.hypot(
+              Math.max(area.minX - x, x - area.maxX, 0),
+              Math.max(area.minZ - z, z - area.maxZ, 0),
+            );
+            if (outside < area.blend) {
+              height += (area.height - height) * (1 - smoothstep(0, area.blend, outside));
+            }
+          }
+          return height;
+        };
+  const flats = shape.flats.map((spot) => ({ ...spot, height: built(spot.x, spot.z) }));
 
   const sample = (x: number, z: number): number => {
-    let height = natural(x, z);
+    let height = built(x, z);
     for (const spot of flats) {
       const distance = Math.hypot(x - spot.x, z - spot.z);
       if (distance < spot.radius + spot.blend) {

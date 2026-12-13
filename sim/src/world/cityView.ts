@@ -151,11 +151,11 @@ const COLOURS = {
  * Paint on the ground lies this far above it, in metres, and is pulled a little towards
  * the viewer (`ground`): far away the graphics card cannot tell a few millimetres apart.
  */
-const PAINT_LIFT_M = 0.004;
+export const PAINT_LIFT_M = 0.004;
 /** No flat piece of ground is longer than this, in metres: see "World" in CLAUDE.md. */
 const LONGEST_FLAT_M = 200;
 
-function ground<T extends Material>(material: T, layer: number): T {
+export function ground<T extends Material>(material: T, layer: number): T {
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1 - layer;
   material.polygonOffsetUnits = -2 * (1 + layer);
@@ -163,7 +163,7 @@ function ground<T extends Material>(material: T, layer: number): T {
 }
 
 /** Flat rectangles on the ground, gathered into one shape. */
-class Flats {
+export class Flats {
   private readonly positions: number[] = [];
   private readonly uvs: number[] = [];
   private readonly colours: number[] = [];
@@ -302,7 +302,7 @@ export function createSmallCrown(): BufferGeometry {
 }
 
 /** A roof reaches this far out over the walls of its house, in metres. */
-const EAVES_OVERHANG_M = 0.3;
+export const EAVES_OVERHANG_M = 0.3;
 
 const matrix = new Matrix4();
 const position = new Vector3();
@@ -311,7 +311,7 @@ const upright = new Quaternion();
 const quarterTurn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
 const tint = new Color();
 
-function finish<T extends InstancedMesh>(mesh: T, name: string): T {
+export function finish<T extends InstancedMesh>(mesh: T, name: string): T {
   mesh.name = name;
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) {
@@ -326,7 +326,7 @@ function finish<T extends InstancedMesh>(mesh: T, name: string): T {
 }
 
 /** Boxes as copies of one shape, each stretched to its size and given its colour. */
-function boxes(
+export function boxes(
   shape: BufferGeometry,
   material: Material,
   list: readonly (Rect & { base: number; top: number; colour: number })[],

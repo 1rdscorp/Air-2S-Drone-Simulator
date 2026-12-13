@@ -182,4 +182,26 @@ describe('the land material', () => {
       (wet.onBeforeCompile as unknown as Compile)(shader(), null);
     }).toThrow(/roughnessmap_fragment/);
   });
+
+  it('shows the rock of a cliff on very steep ground, only for a look that asks for it', () => {
+    const plain = createTerrainMaterial(LOOK, createDetailTexture(1));
+    const rocky = createTerrainMaterial(
+      { ...LOOK, cliff: { color: 0x996644, from: 36, to: 50, above: 9 } },
+      createDetailTexture(1),
+    );
+    const target = shader();
+
+    (rocky.onBeforeCompile as unknown as Compile)(target, null);
+
+    expect(plain.defines?.TERRAIN_CLIFF).toBeUndefined();
+    expect(rocky.defines?.TERRAIN_CLIFF).toBe('');
+    expect(rocky.userData.uniforms.uTerrainCliff.value.getHexString()).toBe('996644');
+    const [complete, begins, above] = rocky.userData.uniforms.uTerrainCliffness.value.toArray();
+    expect(complete).toBeCloseTo(Math.cos((50 * Math.PI) / 180), 9);
+    expect(begins).toBeCloseTo(Math.cos((36 * Math.PI) / 180), 9);
+    expect(above).toBe(9);
+    expect(target.fragmentShader).toContain('uTerrainCliff');
+    // The two are different programs for the graphics card.
+    expect(rocky.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+  });
 });

@@ -77,9 +77,14 @@ export class Forest {
   private readonly seed: number;
   private readonly remembered = new Map<number, Tree | null>();
 
+  /**
+   * @param where left out, trees grow wherever the cover rule lets them; given, only on
+   *   the spots it says yes to. A place with two kinds of tree has a forest for each.
+   */
   constructor(
     private readonly field: HeightField,
     readonly rules: TreeRules,
+    private readonly where?: (x: number, z: number) => boolean,
   ) {
     const cover = field.shape.cover;
     if (!cover) {
@@ -199,6 +204,9 @@ export class Forest {
     // Somewhere in its square, but not so near the edge that two crowns grow into one.
     const x = (ix + 0.15 + a * 0.7) * rules.spacing;
     const z = (iz + 0.15 + b * 0.7) * rules.spacing;
+    if (this.where && !this.where(x, z)) {
+      return null;
+    }
 
     const ground = this.field.heightAt(x, z);
     const reach = 2;

@@ -3,10 +3,12 @@ import {
   type Basin,
   basinWaterRadius,
   type Coast,
+  coastAlong,
   type CoastPoint,
   createHeightField,
   LATTICE_M,
   profileCurve,
+  stretchShare,
   type TerrainShape,
 } from './heightField';
 import { createRandom } from './noise';
@@ -462,3 +464,144 @@ describe('a coast', () => {
     expect(east.sample(50 - 12, 20)).toBeCloseTo(cut(12), 9);
   });
 });
+
+describe('a coast with cliffs along a stretch of it', () => {
+  const beach: CoastPoint[] = [
+    { at: -400, height: -12, relief: 0 },
+    { at: 0, height: 0, relief: 0 },
+    { at: 60, height: 3, relief: 0 },
+    { at: 600, height: 12, relief: 0 },
+  ];
+  const cliff: CoastPoint[] = [
+    { at: -400, height: -12, relief: 0 },
+    { at: 0, height: 0, relief: 0 },
+    { at: 12, height: 30, relief: 0 },
+    { at: 600, height: 40, relief: 0 },
+  ];
+  const coast: Coast = {
+    x: 0,
+    z: 50,
+    seawardDeg: 180,
+    profile: beach,
+    wander: 0,
+    wanderLength: 500,
+    straightWithin: 100,
+    straightBeyond: 1200,
+    stretches: [{ from: 200, to: Infinity, blend: 100, profile: cliff }],
+    dents: [
+      { at: 500, halfWidth: 80, depth: 60 },
+      { at: 700, halfWidth: 60, depth: -40 },
+    ],
+  };
+  const shape: TerrainShape = {
+    seed: 3,
+    baseHeight: 0,
+    amplitude: 3,
+    wavelength: 60,
+    octaves: 4,
+    gain: 0.5,
+    lacunarity: 2.1,
+    ridge: 0.3,
+    coast,
+    flats: [],
+  };
+  const land = createHeightField(shape);
+  const along = coastAlong(coast);
+
+  it('measures along the shore to the right of someone looking out to sea', () => {
+    // The sea lies to the south, so west (-x) is to the right.
+    expect(along(-300, 0)).toBeCloseTo(300, 9);
+    expect(along(120, 400)).toBeCloseTo(-120, 9);
+  });
+
+  it('takes the stretch’s cut over smoothly from its beginning', () => {
+    const stretch = coast.stretches?.[0] ?? never();
+
+    expect(stretchShare(stretch, 150)).toBe(0);
+    expect(stretchShare(stretch, 200)).toBe(0);
+    expect(stretchShare(stretch, 250)).toBeCloseTo(0.5, 9);
+    expect(stretchShare(stretch, 300)).toBe(1);
+    expect(stretchShare(stretch, 90000)).toBe(1);
+    expect(stretchShare({ ...stretch, to: 400 }, 350)).toBeCloseTo(0.5, 9);
+    expect(stretchShare({ ...stretch, to: 400 }, 400)).toBe(0);
+  });
+
+  it('is beach before the stretch and cliff in it, 20 m in from the water', () => {
+    expect(land.sample(0, 30)).toBeCloseTo(1, 1);
+    expect(land.sample(-150, 30)).toBeCloseTo(land.sample(0, 30), 9);
+    expect(land.sample(-320, 30)).toBeGreaterThan(29);
+    expect(land.sample(-900, 30)).toBeCloseTo(land.sample(-320, 30), 9);
+    // Half-way into the stretch the land is half-way between the two.
+    expect(land.sample(-250, 30)).toBeCloseTo((land.sample(0, 30) + land.sample(-320, 30)) / 2, 6);
+    // The waterline itself does not move.
+    for (const x of [0, -250, -320, -900]) {
+      expect(land.sample(x, 50)).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('has a cove where the waterline is pushed inland and a headland where it is pushed out', () => {
+    // The cove: sea 50 m inland of the old waterline, land again beyond 60 m.
+    expect(land.sample(-500, 0)).toBeLessThan(0);
+    expect(land.sample(-500, -10)).toBeCloseTo(0, 9);
+    expect(land.sample(-500, -30)).toBeGreaterThan(20);
+    // The headland: land 30 m out to sea of the old waterline.
+    expect(land.sample(-700, 80)).toBeGreaterThan(20);
+    expect(land.sample(-700, 90)).toBeCloseTo(0, 9);
+    expect(land.sample(-700, 100)).toBeLessThan(0);
+    // Beyond their widths the shore is where it was.
+    expect(land.sample(-590, 50)).toBeCloseTo(0, 9);
+    expect(land.sample(-400, 50)).toBeCloseTo(0, 9);
+  });
+
+  it('can be ragged: buttresses and gullies along the stretch, none where the coast is straight', () => {
+    const stretch = coast.stretches?.[0] ?? never();
+    const ragged = createHeightField({
+      ...shape,
+      coast: { ...coast, dents: [], stretches: [{ ...stretch, jag: { depth: 10, length: 40 } }] },
+    });
+    const heights = Array.from({ length: 80 }, (_, i) => ragged.sample(-320 - i * 5, 44));
+
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(8);
+    // On the beach before the stretch, and far along where the coast is straight, nothing moves.
+    expect(ragged.sample(-100, 44)).toBeCloseTo(land.sample(-100, 44), 9);
+    expect(ragged.sample(-1300, 44)).toBeCloseTo(ragged.sample(-5000, 44), 9);
+    expect(ragged.sample(-1300, 50)).toBeCloseTo(0, 9);
+  });
+});
+
+describe('a levelled area', () => {
+  const area = { minX: -40, maxX: 60, minZ: 100, maxZ: 130, height: 33, blend: 20 };
+  const land = createHeightField({ ...SHAPE, flats: [], levels: [area] });
+  const wild = createHeightField({ ...SHAPE, flats: [] });
+
+  it('is dead level at its height, right up to its sides', () => {
+    for (const [x, z] of [
+      [0, 115],
+      [-40, 100],
+      [60, 130],
+      [59.9, 100.1],
+    ] as const) {
+      expect(land.sample(x, z)).toBe(33);
+    }
+  });
+
+  it('blends into the landscape outside, and leaves it alone beyond the blend', () => {
+    const half = land.sample(70, 115);
+    const outside = wild.sample(70, 115);
+
+    expect(half).toBeCloseTo((33 + outside) / 2, 6);
+    expect(land.sample(80.01, 115)).toBe(wild.sample(80.01, 115));
+    expect(land.sample(0, 79.9)).toBe(wild.sample(0, 79.9));
+    // Round a corner the blend is as wide as along a side.
+    expect(land.sample(60 + 15, 130 + 15)).toBe(wild.sample(75, 145));
+    expect(land.sample(60 + 13, 130 + 13)).not.toBe(wild.sample(73, 143));
+  });
+
+  it('is the surface the aircraft meets as well', () => {
+    expect(land.heightAt(10, 110)).toBe(33);
+  });
+});
+
+function never(): never {
+  throw new Error('the coast has no stretch');
+}
