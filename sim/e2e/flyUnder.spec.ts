@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-// Flying under things: the arch of the test field, a bridge of the city and the pier of
-// the beach. The flight used to know the world only as a height seen from above; now it
+// Flying under things: the arch of the test field, a bridge of the city, and the pier
+// and the rock arch of the beach. The flight used to know the world only as a height seen from above; now it
 // asks for the room that holds the aircraft. City and beach are slow to draw without a
 // graphics card, so these tests step in long steps and are given plenty of time.
 test.describe.configure({ timeout: 360_000 });
@@ -148,5 +148,46 @@ test.describe('flying under things', () => {
     const blocked = await fly(page, 5, { roll: 0.5 });
     expect(blocked?.phase).toBe('crashed');
     expect(blocked?.x).toBeGreaterThan(pile);
+  });
+
+  test('the rock arch of the beach is flown through, and the rock beside it stops the aircraft', async ({
+    page,
+  }) => {
+    await open(page, 'beach');
+    const stats = (await world(page))?.stats ?? {};
+    const arch = { x: Number(stats.archX), z: Number(stats.archZ) };
+    const ceiling = Number(stats.archCeiling);
+    // The way through, out to sea. The aircraft faces south: forward is +z, right is −x.
+    const bearing = (Number(stats.archHeadingDeg) * Math.PI) / 180;
+    const sign = Math.cos(bearing) < 0 ? 1 : -1;
+    const way = { x: sign * Math.sin(bearing), z: -sign * Math.cos(bearing) };
+    const through: Controls = { pitch: 0.5 * way.z, roll: -0.5 * way.x };
+    const along = (state: { x: number; z: number } | undefined): number =>
+      ((state?.x ?? 0) - arch.x) * way.x + ((state?.z ?? 0) - arch.z) * way.z;
+
+    // From the landward side, 4 m above the sea, with the obstacle sensors on as they
+    // are when the app starts: they see the opening as free.
+    const start = await hoverAt(page, arch.x - way.x * 30, arch.z - way.z * 30, 4);
+    expect(start?.y).toBeLessThan(ceiling - 5);
+    const under = await fly(page, 5, through);
+    expect(under?.phase).toBe('flying');
+    expect(Math.abs(along(under))).toBeLessThan(4); // in the opening, rock above
+    const roof = await page.evaluate(() => window.__sim?.getAvoidance().up);
+    expect(roof).toBeGreaterThan(2);
+    expect(roof).toBeLessThan(ceiling);
+    const out = await fly(page, 5, through);
+    expect(out?.phase).toBe('flying');
+    expect(along(out)).toBeGreaterThan(18);
+    expect(out?.y).toBeCloseTo(start?.y ?? Number.NaN, 1);
+
+    // The same flight 16 m further east along the rock, where it is long, meets its wall:
+    // the sensors stop the aircraft in front of it.
+    const aside = { x: way.z * 16, z: -way.x * 16 };
+    await hoverAt(page, arch.x + aside.x - way.x * 30, arch.z + aside.z - way.z * 30, 4);
+    await page.evaluate(() => window.__sim?.setControls(null));
+    const held = await fly(page, 8, through);
+    expect(held?.phase).toBe('flying');
+    expect(along(held)).toBeLessThan(-3);
+    expect(along(held)).toBeGreaterThan(-25);
   });
 });

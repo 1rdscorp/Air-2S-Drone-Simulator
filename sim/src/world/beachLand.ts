@@ -247,6 +247,10 @@ export function beachSite(seed: number): BeachSite {
     }
   });
 
+  // Towards the land, from a little to one side: the wash then runs along the sand. Drawn
+  // here, before anything newer than the beach itself, so a seed keeps the swell it had.
+  const swellHeadingDeg = (360 + Math.round(between(-24, 24))) % 360;
+
   const town = beachTown(seed, pier.x, START_INLAND_M, UMBRELLA_COLOURS);
   umbrellas.push(...town.umbrellas);
 
@@ -339,8 +343,7 @@ export function beachSite(seed: number): BeachSite {
     },
     rocks,
     woodsDivideX: -WOODS_DIVIDE_M,
-    // Towards the land, from a little to one side: the wash then runs along the sand.
-    swellHeadingDeg: (360 + Math.round(between(-24, 24))) % 360,
+    swellHeadingDeg,
     depthArea: {
       x: 0,
       z: START_INLAND_M + DEPTH_SIDE_M / 2 - 256,

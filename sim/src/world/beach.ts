@@ -353,6 +353,8 @@ export class Beach implements Environment {
     const arch = rocks.rocks[0]?.archSpot();
     const stack = rocks.rocks[1]?.plan;
     const { town } = site;
+    // The first house on the boardwalk: houses are laid out before the hotel.
+    const house = town.boxes.find((box) => box.style !== 'plain');
     const landing = this.marks.pierLanding();
     const { pier, tower } = this.marks.layout;
     return {
@@ -376,6 +378,9 @@ export class Beach implements Environment {
       townGround: town.ground,
       boardwalkZ: (town.boardwalk.minZ + town.boardwalk.maxZ) / 2,
       houses: townView?.counts.houses ?? 0,
+      houseX: house ? (house.minX + house.maxX) / 2 : 0,
+      houseZ: house ? (house.minZ + house.maxZ) / 2 : 0,
+      houseTop: house?.top ?? 0,
       hotelX: town.hotel.x,
       hotelZ: town.hotel.z,
       hotelPadX: town.hotel.pad.x,
