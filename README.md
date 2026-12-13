@@ -109,8 +109,14 @@ named next to the time in the corner.
   along the sand are rows of umbrellas with loungers. All of it is solid: you can land
   on the pier, and flying into a palm, the tower, a railing or an umbrella is a crash.
   You can fly under the pier, between its rows of piles, and under the fronds of the
-  palms. Further along, the shore swings in and
-  out in bays; they, the dunes and the palms are different for every seed.
+  palms. Behind the sand a boardwalk of planks runs along the shore, with palms and
+  lamps, two rows of beach houses in many colours, and east of the pier a big
+  ocean-front hotel with red roofs, a pool and a landing mark on the roof of its tower.
+  A few hundred metres to the west (your right) the sand ends at brown cliffs some
+  40 m high with pines on top, a cove with a pocket of sand between two headlands, and
+  rocks in the sea. The biggest rock has an arch that you can fly through. To the east
+  the shore swings in and out in bays; they, the dunes, the palms, the houses and the
+  rocks are different for every seed.
 - **City:** a town of about two kilometres across on level ground in a valley. You start
   on a landing pad in the middle of a park and look north, up an avenue to the glass
   towers of the centre; the tallest are 200 m high. Round the centre are office blocks

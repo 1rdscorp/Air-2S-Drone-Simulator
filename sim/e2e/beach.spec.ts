@@ -1,7 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
 // The beach: a long shore of sand with surf, dunes and palms, a pier, a lifeguard tower
-// and umbrellas. Without a graphics card a picture of it takes up to a second to draw, so
+// and umbrellas; behind the sand a boardwalk, beach houses and a hotel; to the west cliffs
+// with a cove, rocks in the sea and an arch. Without a graphics card a picture of it takes up to a second to draw, so
 // these tests put the aircraft where they need it, step the simulation in long steps,
 // and are given plenty of time.
 test.describe.configure({ timeout: 360_000 });
@@ -59,6 +60,15 @@ async function chart(page: Page) {
     tower: { x: number('towerX'), z: number('towerZ'), ground: number('towerGround') },
     umbrella: { x: number('umbrellaX'), z: number('umbrellaZ') },
     umbrellas: number('umbrellas'),
+    town: { ground: number('townGround'), boardwalkZ: number('boardwalkZ') },
+    houses: number('houses'),
+    house: { x: number('houseX'), z: number('houseZ'), top: number('houseTop') },
+    hotel: { x: number('hotelX'), z: number('hotelZ'), top: number('hotelTop') },
+    hotelPad: { x: number('hotelPadX'), z: number('hotelPadZ') },
+    arch: { x: number('archX'), z: number('archZ'), ceiling: number('archCeiling') },
+    stack: { x: number('stackX'), z: number('stackZ') },
+    cove: { x: number('coveX'), z: number('coveZ') },
+    cliffTop: { x: number('cliffTopX'), z: number('cliffTopZ') },
   };
 }
 
@@ -71,6 +81,21 @@ async function hideOverlays(page: Page): Promise<void> {
 }
 
 const PICTURE = { maxDiffPixels: 100, threshold: 0.05, timeout: 60_000 } as const;
+
+/**
+ * Turns the hovering aircraft by a number of degrees (to the right when positive) and lets
+ * it come to rest. At full stick it turns 90° a second, counting its run-up and run-out.
+ */
+async function turnBy(page: Page, degrees: number): Promise<void> {
+  await fly(page, Math.abs(degrees) / 90, { yaw: Math.sign(degrees) });
+  await fly(page, 1.5);
+}
+
+/** The way the aircraft faces, in degrees from north, between 0 and 360. */
+async function facing(page: Page): Promise<number> {
+  const degrees = (((await state(page))?.heading ?? 0) * 180) / Math.PI;
+  return ((degrees % 360) + 360) % 360;
+}
 
 test.describe('beach', () => {
   test('starts on the dry sand, looking out to sea, with the pier to the left and the tower to the right', async ({
@@ -202,5 +227,73 @@ test.describe('beach', () => {
     expect(stats?.drawCalls).toBeLessThan(1000);
     await hideOverlays(page);
     await expect(page).toHaveScreenshot('beach-from-high-up.png', PICTURE);
+  });
+
+  test('behind the sand: a boardwalk, beach houses and a hotel whose roof can be landed on', async ({
+    page,
+  }) => {
+    await openBeach(page, '&camera=fpv');
+    const { town, houses, house, hotel, hotelPad, pier } = await chart(page);
+
+    // The town stands on level ground as high as the pier's deck, behind the dry sand
+    // and east and west of the pier's foot.
+    expect(town.ground).toBeCloseTo(3.1, 6);
+    expect(town.boardwalkZ).toBeLessThan(-15);
+    expect(houses).toBeGreaterThan(20);
+    expect(hotel.x).toBeGreaterThan(pier.x + 40);
+    expect(hotel.top).toBeGreaterThan(town.ground + 25);
+
+    // The boardwalk is the ground there; a house and the hotel are solid.
+    await hoverAt(page, -60, town.boardwalkZ, 3);
+    expect((await fly(page, 0.1))?.groundY).toBeCloseTo(town.ground, 6);
+    await hoverAt(page, house.x, house.z, 5);
+    expect((await fly(page, 0.1))?.groundY).toBeGreaterThanOrEqual(house.top);
+    await hoverAt(page, hotel.x - 40, hotel.z, 5);
+    expect((await fly(page, 0.1))?.groundY).toBeGreaterThan(town.ground + 20);
+
+    // Down onto the landing mark on the hotel's tower.
+    await hoverAt(page, hotelPad.x, hotelPad.z, 6);
+    expect((await state(page))?.y).toBeCloseTo(hotel.top + 6, 1);
+    const landed = await fly(page, 12, { throttle: -1 });
+    expect(landed).toMatchObject({ phase: 'motorsOff', onGround: true });
+    expect(landed?.y).toBeCloseTo(hotel.top, 6);
+
+    // The hotel and its pool from over the sand at the foot of the pier.
+    await hoverAt(page, 20, 75, 22);
+    await turnBy(page, -150);
+    expect(await facing(page)).toBeCloseTo(30, -1);
+    await settled(page);
+    await hideOverlays(page);
+    await expect(page).toHaveScreenshot('beach-hotel-and-boardwalk.png', PICTURE);
+  });
+
+  test('to the west: cliffs with a cove, rocks in the sea and an arch', async ({ page }) => {
+    await openBeach(page, '&camera=fpv');
+    const { arch, stack, cove, cliffTop } = await chart(page);
+
+    // The cliffs begin a few hundred metres west of the start. On top the land is some
+    // forty metres above the sea; in the cove there is sand at the water.
+    expect(arch.x).toBeLessThan(-300);
+    await hoverAt(page, cliffTop.x, cliffTop.z, 5);
+    expect((await state(page))?.groundY).toBeGreaterThan(30);
+    await hoverAt(page, cove.x, cove.z - 10, 5);
+    const sand = (await state(page))?.groundY ?? Number.NaN;
+    expect(sand).toBeGreaterThan(0.2);
+    expect(sand).toBeLessThan(3);
+
+    // A stack and the rock with the arch stand in the sea, well above it. Under the
+    // arch's span there is room to fly: see flyUnder.spec.ts.
+    await hoverAt(page, stack.x, stack.z, 5);
+    expect((await state(page))?.groundY).toBeGreaterThan(4);
+    await hoverAt(page, arch.x, arch.z, 5);
+    expect((await state(page))?.groundY).toBeGreaterThan(arch.ceiling + 2);
+
+    // The cliffs, the arch and the stacks from out at sea, looking north-west.
+    await hoverAt(page, arch.x + 170, arch.z + 90, 45);
+    await turnBy(page, 120);
+    expect(await facing(page)).toBeCloseTo(300, -1);
+    await settled(page);
+    await hideOverlays(page);
+    await expect(page).toHaveScreenshot('beach-cliffs-and-arch.png', PICTURE);
   });
 });

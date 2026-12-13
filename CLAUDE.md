@@ -259,18 +259,19 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   faster than `maxBumpSpeed` is a crash. The sides of a room are walls as before.
 - What has room below: the arch on the test field, conifers and palms (a crown above a
   trunk), the trees of the city (an egg-shaped crown above a trunk), the city's bridges
-  (deck, rails and lamp posts; piers and abutments are solid) and the pier of the Beach
-  (deck and beams; every pile is solid). The lifeguard tower, the umbrellas, the
+  (deck, rails and lamp posts; piers and abutments are solid), the pier of the Beach
+  (deck and beams; every pile is solid), the balconies of its beach houses and the arch
+  in its biggest rock. The lifeguard tower, the umbrellas, the
   lighthouse, the ship and the buoys are solid down to the ground or the water.
 - A solid thing says where its underside is in its plain-number file: `Box.bottom`,
-  `SolidBox.bottom`, `SolidRound.belly`, `Forest.spansAt`, `pierSpans`. Whatever the
+  `SolidBox.bottom`, `SolidRound.belly`, `Forest.spansAt`, `pierSpans`, `SeaRocks.spansAt`. Whatever the
   view draws must agree with it; the unit tests of the places compare them.
 - `heightAt` stays the top of everything over a spot. Use it for "what is the highest
   thing here", `spaceAt` for "where can the aircraft be".
 - The chase camera stays below the roof of the room the aircraft is in
   (`CameraRig.setCeiling`). The free camera does not.
-- Browser tests: `sim/e2e/flyUnder.spec.ts` flies through the arch, under a city bridge
-  and under the pier, and into a pile.
+- Browser tests: `sim/e2e/flyUnder.spec.ts` flies through the arch, under a city bridge,
+  under the pier and into a pile, and through the rock arch of the Beach.
 - Not there yet: roofs with a slope; rooms inside buildings. Rays (`raycast`) see
   undersides of boxes only, not crowns of trees, but nothing flies by rays: see
   "Obstacle sensing".
@@ -452,6 +453,7 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - A shape can also have broad valley floors (`valley`), detail that keeps to the high
   ground (`ridgeDetail`), a coast (`coast`, the shore of the Beach), raised domes of land
   (`mounds`, the islands of the Ocean),
+  rectangles levelled to a height (`levels`, the ground of the Beach's town),
   hollows for lakes (`basins`) and a cover rule (`cover`). All are optional; land without
   them is exactly as it was.
 - Ground cover (`terrain/cover.ts`) says where something grows: below a line, off steep
@@ -467,7 +469,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   the top of the tree over a spot (a cone); a place adds it to its `heightAt`. `spansAt`
   is what of the tree is solid over a spot: the crown from its underside up, and the
   trunk down to the ground, so there is room under the branches. `landAt` leaves trees
-  out, so cameras are not thrown onto them.
+  out, so cameras are not thrown onto them. A `Forest` can be given a third argument,
+  `where(x, z)`: trees stand only where it says yes. The Beach has two forests that way,
+  palms east of a line and conifers on the cliffs west of it.
 - `forestView.ts` draws the trees round the camera: one `InstancedMesh` per square of
   forest, full trees close by and single cones further off, out to 1 km. Beyond that
   only the tint of the land says "woods". It builds two squares per frame at most.
@@ -519,6 +523,41 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   the landscape's hills stays there). The waterline swings in and out in bays, except
   within `straightWithin` of its spot and beyond `straightBeyond`, where it is dead
   straight. Keep `relief` at 0 where things stand and where the water's edge is.
+- A coast can have other cuts along parts of it (`stretches`: from, to, a blend at
+  either end, and `jag`, a ragged shoreline for cliffs) and coves and headlands at spots
+  along it (`dents`: positive depth is a cove, negative a headland). `coastAlong` is the
+  distance along the shore; it grows to the right of someone looking out to sea, so on
+  the Beach west is positive. Jag and dents fade out before `straightBeyond`.
+- The California coast (added 2026-12-13, between Steps 27 and 28): west of
+  `CLIFFS_FROM_M` the cut is `CLIFF_PROFILE` (a rock face from 13 to 36 m, a bluff of
+  some 43 m), with two headlands and a cove between them whose cut is `COVE_PROFILE` (a
+  pocket of sand under the cliffs). `site.cliffs` gives the headland, the cove's
+  waterline and a spot on top; they are found by scanning the real height field
+  (`waterlineZ`), never worked out from the dents. Inland, every cut sinks back to the
+  beach's heights, so no ridge shows where one cut meets another.
+- Rock on the land is the land's look (`TerrainLook.cliff`): very steep ground is
+  banded rock, and merely steep ground above `above` metres is pale rock, so the rim of
+  a cliff is not sand-coloured.
+- `beachTown.ts` is the town behind the sand as plain numbers (`TOWN`, `HOTEL`,
+  `beachTown(seed, pierX, shoreZ, umbrellaColours)`): level ground as high as the pier's
+  deck (`TerrainShape.levels`), the boardwalk, a row of palms and lamp posts, two rows of
+  beach houses (the front row with yard walls and balconies that have room below), a
+  street, and the hotel east of the pier: a long main house, two wings, a tower with a
+  landing mark on its roof, a pool terrace with umbrellas, a car park. `townRounds` is
+  its palms and lamp posts as what is solid, `townLamps` its lamps. The pool, the
+  boardwalk, the street and the parking bays are paint (`TownPaint`), not water or solids.
+- `beachTownView.ts` draws the town with the city's own pieces (exported from
+  `cityView.ts`: `Flats`, `boxes`, `finish`, `ground`; `createBuildingMaterial` for
+  the windows, which are lit at night): every wall of one kind is one instanced object.
+  Do not give a house a mesh of its own. The boardwalk has a plank texture from numbers
+  (`plankPixels`).
+- `seaRocks.ts` is the rocks in the sea as plain numbers: each `Rock` is a grid of
+  heights at 1 m (`tops`), with ledges, and the first one has an arch (`ceilings`: the
+  underside of the rock over the way through). `SeaRocks` answers `topAt`, `spansAt`
+  (room under the arch) and `footingAt` (the rock as land for the water's depth map,
+  which must not count the span over the arch: that gave a slab of foam inside it).
+  `seaRocksView.ts` draws the same grid, flat-shaded; a unit test compares drawn and
+  solid. `site.rocks` places them: the arch rock off the headland, five stacks.
 - `beachMarks.ts` is the pier, the tower and the umbrellas as plain numbers (`PIER`,
   `TOWER`, `UMBRELLA`) and what is solid over a spot (`topAt`, and `spansAt`: the pier's deck and beams with
   room below, its piles solid, from `pileRows()`); `beachMarksView.ts` draws
@@ -527,18 +566,28 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   solid. Pier and tower are measured in their own frame: `x` ahead, `z` to the right.
 - `beach.ts` is the place. `stats` gives `pierX` / `pierZ`, `pierHeadX` / `pierHeadZ` /
   `pierDeck` (the landing mark on the pier's head), `towerX` / `Z` / `Ground`,
-  `umbrellas` and `umbrellaX` / `Z` (the first one) for tests.
+  `umbrellas` and `umbrellaX` / `Z` (the first one), `townGround`, `boardwalkZ`,
+  `houses`, `houseX` / `Z` / `Top` (the first house), `hotelX` / `Z` / `Top`,
+  `hotelPadX` / `Z` (the mark on the hotel's tower), `archX` / `Z` (the middle of the
+  way through, at the water), `archCeiling`, `archHeadingDeg` (the way through),
+  `stackX` / `Z`, `coveX` / `Z` and `cliffTopX` / `Z` for tests.
 - The sea's depth is measured over a 3 km square at 1.5 m a pixel (`depthMapPx`), with
   `depthArea.beyond: 'edge'`: outside the square the depth is that of its nearest edge.
   That is only right because the shore is dead straight and runs east–west out there.
-  A coast that turned, or bays beyond the square, would need another answer.
+  A coast that turned, or bays beyond the square, would need another answer. The cliffs'
+  jag, the cove and the rocks all lie inside the square; a unit test checks it.
 - The wave run-up is nothing new: it is the swell itself meeting sand that rises one
   metre in twenty, so the edge of the water moves metres up and back, and it is the
   same for the aircraft and the picture. The lines of surf (`WaterLook.surf`) are foam
   only: they follow the depth of the bed towards the shore and do not move the surface.
   The wet sand is the land's look (`TerrainLook.wet`): darker and shinier below a height.
 - Palms are the `Forest` with `kind: 'palm'`: a bare trunk and a shallow dome of fronds,
-  solid as that dome (`PALM_DROOP`). They grow by the cover rule like any wood.
+  solid as that dome (`PALM_DROOP`). They grow by the cover rule like any wood, east of
+  `site.woodsDivideX` and not in the town; west of it conifers grow on the cliffs. The
+  town's own palms are not the forest's: they stand where `beachTown` puts them.
+- Not there yet: a waterfall into the cove, a building on the pier's head, people,
+  cars, cyclists, cliffs with overhangs or caves (the land is one height per spot; only
+  the rock in the sea has an arch), surf that breaks on rocks.
 
 ## City
 

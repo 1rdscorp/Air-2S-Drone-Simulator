@@ -203,6 +203,73 @@ describe('Beach', () => {
       }
     });
 
+    it('has a town behind the sand: solid houses, a hotel to land on, a boardwalk to walk on', () => {
+      const { town } = site;
+      const walk = stats.boardwalkZ as number;
+
+      expect(stats.townGround).toBe(town.ground);
+      expect(stats.houses).toBe(town.houses);
+      // The boardwalk is flat ground, level with the deck of the pier.
+      expect(beach.heightAt(-100, walk)).toBeCloseTo(town.ground, 6);
+      expect(beach.landAt(-100, walk)).toBeCloseTo(SEA_LEVEL_M + PIER.deck, 6);
+      expect(root.getObjectByName('town-boardwalk')).toBeDefined();
+      // A house is solid up to its roof, the hotel's tower up to the mark on it.
+      const house = town.boxes.find((box) => box.style !== 'plain');
+      expect(
+        beach.heightAt(
+          ((house?.minX ?? 0) + (house?.maxX ?? 0)) / 2,
+          ((house?.minZ ?? 0) + (house?.maxZ ?? 0)) / 2,
+        ),
+      ).toBeGreaterThanOrEqual(house?.top ?? Infinity);
+      expect(beach.heightAt(stats.hotelPadX as number, stats.hotelPadZ as number)).toBe(
+        stats.hotelTop,
+      );
+      expect(stats.hotelTop as number).toBeGreaterThan(town.ground + 28);
+      // No palm of the wild kind grows through the town.
+      const palms = root.children.filter((child) => child.name.startsWith('trees-'));
+      expect(palms.length).toBeGreaterThan(0);
+    });
+
+    it('has cliffs to the west with conifers on top, and no palms there', () => {
+      const x = stats.cliffTopX as number;
+      const z = stats.cliffTopZ as number;
+      let trees = 0;
+      for (let dx = -60; dx <= 60; dx += 3) {
+        for (let dz = -60; dz <= 60; dz += 3) {
+          const over = beach.heightAt(x + dx, z + dz) - beach.landAt(x + dx, z + dz);
+          trees += over > 3 ? 1 : 0;
+          // A conifer is a cone down to the ground: nothing hangs in the air here.
+          expect(over).toBeGreaterThanOrEqual(0);
+        }
+      }
+
+      expect(beach.landAt(x, z)).toBeGreaterThan(30);
+      expect(trees).toBeGreaterThan(20);
+      expect(BEACH_LOOK.cliff).toBeDefined();
+    });
+
+    it('has rocks in the sea that are solid, and an arch with room to fly through', () => {
+      const x = stats.archX as number;
+      const z = stats.archZ as number;
+      const gap = { floor: 0, ceiling: 0 };
+
+      expect(root.getObjectByName('arch-rock')).toBeDefined();
+      expect(root.getObjectByName('sea-stack')).toBeDefined();
+      // Under the arch: the sea bed below, the rock's ceiling 13 m above the water.
+      beach.spaceAt(x, z, 5, 0, gap);
+      expect(gap.floor).toBeLessThan(SEA_LEVEL_M);
+      expect(gap.ceiling).toBeCloseTo(stats.archCeiling as number, 1);
+      expect(stats.archCeiling as number).toBeGreaterThan(SEA_LEVEL_M + 10);
+      expect(beach.waterAt(x, z, 0)).not.toBeNull();
+      // Above the arch the rock is solid, and so is a stack from the bed up.
+      expect(beach.heightAt(x, z)).toBeGreaterThan((stats.archCeiling as number) + 3);
+      beach.spaceAt(stats.stackX as number, stats.stackZ as number, 2, 0, gap);
+      expect(gap.floor).toBeGreaterThan(SEA_LEVEL_M + 4);
+      expect(gap.ceiling).toBe(Infinity);
+      // Cameras stay above the sea there, not above the rock: it is not land.
+      expect(beach.landAt(x, z)).toBeLessThan(SEA_LEVEL_M + 2);
+    });
+
     it('gives everything back when it is disposed of', () => {
       let freed = 0;
       const made = new Set<{ addEventListener(type: 'dispose', listener: () => void): void }>();

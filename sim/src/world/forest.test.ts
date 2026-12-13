@@ -35,6 +35,17 @@ const forest = new Forest(field, TREES);
 const trees = forest.treesIn(-1000, -1000, 2000);
 
 describe('Forest', () => {
+  it('can be kept to a part of the land: no tree where it is told not to grow', () => {
+    const east = new Forest(field, TREES, (x) => x >= 0);
+    const eastern = east.treesIn(-1000, -1000, 2000);
+
+    expect(eastern.length).toBeGreaterThan(100);
+    expect(eastern.every((tree) => tree.x >= 0)).toBe(true);
+    // Where it may grow, it is the same forest.
+    expect(eastern).toEqual(trees.filter((tree) => tree.x >= 0));
+    expect(east.topAt(-300, 200)).toBeNull();
+  });
+
   it('needs land that says where woods grow', () => {
     expect(() => new Forest(createHeightField({ ...LAND, cover: undefined }), TREES)).toThrow(
       /cover rule/,
