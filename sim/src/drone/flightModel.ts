@@ -12,6 +12,7 @@ import {
   MODE_TUNING,
   type ModeLimits,
   RTH_CHOSEN,
+  SENSING_CHOSEN,
   WIND_CHOSEN,
   WIND_HOLD_LIMIT,
 } from './air2s.config';
@@ -20,6 +21,15 @@ import { createDroneState, type DroneState, poweredFlight } from './droneState';
 import { type Sticks, updatePhase } from './flightPhase';
 import { updateFlightRecord } from './flightRecord';
 import { stepGimbal } from './gimbal';
+import {
+  approachSpeed,
+  AVOIDANCE_MODES,
+  type AvoidanceMode,
+  clearSensing,
+  levelApproachSpeed,
+  senseObstacles,
+  sensorsOn,
+} from './obstacleSensing';
 import { guideReturn } from './returnHome';
 
 const NO_BUTTONS = noButtonsPressed();
@@ -40,6 +50,8 @@ export interface FlightOptions {
   startBattery: number;
   /** The height above home a return to home climbs to, in metres. */
   returnAltitude: number;
+  /** What the aircraft does about obstacles its sensors see: nothing, brake, or go round. */
+  avoidance: AvoidanceMode;
 }
 
 export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = {
@@ -47,6 +59,7 @@ export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = {
   drain: 1,
   startBattery: 100,
   returnAltitude: RTH_CHOSEN.altitude,
+  avoidance: 'off',
 };
 
 /** Brings flight options into what the aircraft allows. */
@@ -64,6 +77,9 @@ export function checkedFlightOptions(options: Partial<FlightOptions>): FlightOpt
       RTH_CHOSEN.altitudeMax,
       DEFAULT_FLIGHT_OPTIONS.returnAltitude,
     ),
+    avoidance: AVOIDANCE_MODES.includes(merged.avoidance)
+      ? merged.avoidance
+      : DEFAULT_FLIGHT_OPTIONS.avoidance,
   };
 }
 
@@ -145,6 +161,15 @@ export function stepDrone(
   const limits = MODE_LIMITS[controls.mode];
   const tuning = MODE_TUNING[controls.mode];
 
+  const sensing = sensorsOn(state, controls.mode, options.avoidance);
+  const goRound = sensing && options.avoidance === 'bypass' && state.phase === 'flying';
+  if (sensing) {
+    senseObstacles(state, world, time, goRound && sticks.pitch > 0);
+  } else {
+    clearSensing(state);
+  }
+  state.avoiding = 'none';
+
   switch (state.phase) {
     case 'motorsOff':
       if (!state.onGround) {
@@ -177,7 +202,7 @@ export function stepDrone(
     }
 
     case 'flying':
-      flyPowered(state, sticks, null, dt, limits, tuning, ground, air);
+      flyPowered(state, sticks, null, dt, limits, tuning, ground, air, goRound);
       // Set down by hand: the motors keep running.
       landOrCrash(state, before, world, time, 'idle');
       break;
@@ -204,6 +229,9 @@ export function stepDrone(
         ground,
         air,
       );
+      if (command.blocked) {
+        state.avoiding = 'over';
+      }
       if (command.arrived) {
         // Over the home point: down it goes, held on the spot.
         state.phase = 'landing';
@@ -232,6 +260,7 @@ export function stepDrone(
   if (state.phase !== 'landing') {
     state.landingForced = false;
   }
+  noteAvoiding(state, dt);
 
   const surface = floorBelow(state, world, time);
   if (!state.inWater && world.waterAt) {
@@ -494,11 +523,46 @@ function backToStart(
 }
 
 /**
- * Powered flight for one step.
+ * Keeps what the sensors make the aircraft do for the pilot's display: a new thing is
+ * noted at once, but not replaced by another within a moment, and it is forgotten only
+ * when the sensors have left the aircraft alone for a while.
+ */
+function noteAvoiding(state: DroneState, dt: number): void {
+  const rest = SENSING_CHOSEN.messageRest;
+  if (state.avoiding === 'none') {
+    if (state.avoidNote !== 'none') {
+      state.avoidQuiet += dt;
+      state.avoidNoteAge += dt;
+      if (state.avoidQuiet >= rest) {
+        state.avoidNote = 'none';
+        state.avoidQuiet = 0;
+        state.avoidNoteAge = 0;
+      }
+    }
+    return;
+  }
+  state.avoidQuiet = 0;
+  if (
+    state.avoidNote === 'none' ||
+    (state.avoidNote !== state.avoiding && state.avoidNoteAge >= rest)
+  ) {
+    state.avoidNote = state.avoiding;
+    state.avoidNoteAge = 0;
+  } else {
+    // No need to count for ever: past the rest it makes no difference.
+    state.avoidNoteAge = Math.min(state.avoidNoteAge + dt, rest);
+  }
+}
+
+/**
+ * Powered flight for one step. What the obstacle sensors last measured (`state`) holds
+ * the aircraft back from what is ahead, behind and above; they measure nothing while
+ * they are off.
  * @param climbOverride climb rate in m/s chosen by the flight controller (take-off,
  *   landing), or null to let the pilot's throttle stick decide
  * @param ground height of the surface below the aircraft, in metres
  * @param air how the air moves where the aircraft is
+ * @param goRound true when the aircraft may fly round what is ahead instead of stopping
  */
 function flyPowered(
   state: DroneState,
@@ -509,6 +573,7 @@ function flyPowered(
   tuning: FlightTuning,
   ground: number,
   air: Air,
+  goRound = false,
 ): void {
   state.onGround = false;
 
@@ -534,6 +599,24 @@ function flyPowered(
           tuning.altitudeMaxSpeed,
         )
       : 0;
+  }
+  // Over the top of what it cannot get round, unless the pilot has the throttle.
+  const climbsOver =
+    goRound && state.bypassClimb > 0 && climbOverride === null && sticks.throttle === 0;
+  if (climbsOver && sticks.pitch > 0) {
+    state.altitudeHoldActive = false;
+    climbTarget = state.bypassClimb;
+  }
+  // Not into what is above it.
+  const upLimit = approachSpeed(
+    state.obstacleUp,
+    SENSING_CHOSEN.upStandOff,
+    SENSING_CHOSEN.upBrakingShare * tuning.maxDownAcceleration,
+    tuning.verticalGain,
+  );
+  if (climbTarget > upLimit) {
+    climbTarget = upLimit;
+    state.avoiding = 'up';
   }
   const climbAcceleration = clamp(
     tuning.verticalGain * (climbTarget - state.vy),
@@ -595,6 +678,39 @@ function flyPowered(
     }
   }
 
+  // ---- Obstacles: round what is ahead, or no faster than lets it stop short of it -----
+  const slowFor = (distance: number): number =>
+    levelApproachSpeed(distance, SENSING_CHOSEN.standOff, limits, tuning);
+  let heldBack = false;
+  if (goRound && forwardStick > 0 && state.bypassAngle !== 0) {
+    const cos = Math.cos(state.bypassAngle);
+    const sin = Math.sin(state.bypassAngle);
+    const turnedX = targetVx * cos - targetVz * sin;
+    const turnedZ = targetVz * cos + targetVx * sin;
+    const wantedSpeed = Math.hypot(turnedX, turnedZ);
+    const allowed = Math.min(SENSING_CHOSEN.bypass.speed, slowFor(state.bypassClear));
+    const scale = wantedSpeed > allowed ? allowed / wantedSpeed : 1;
+    targetVx = turnedX * scale;
+    targetVz = turnedZ * scale;
+    state.avoiding = 'round';
+    heldBack = true;
+  } else {
+    const along = targetVx * forwardX + targetVz * forwardZ;
+    const frontLimit = slowFor(state.obstacleFront);
+    const backLimit = slowFor(state.obstacleBack);
+    if (along > frontLimit) {
+      targetVx += (frontLimit - along) * forwardX;
+      targetVz += (frontLimit - along) * forwardZ;
+      state.avoiding = climbsOver && forwardStick > 0 ? 'over' : 'front';
+      heldBack = true;
+    } else if (along < -backLimit) {
+      targetVx += (-backLimit - along) * forwardX;
+      targetVz += (-backLimit - along) * forwardZ;
+      state.avoiding = 'back';
+      heldBack = true;
+    }
+  }
+
   // Air drag acts against the motion through the air and grows with the square of its speed.
   const throughAirX = state.vx - air.x;
   const throughAirZ = state.vz - air.z;
@@ -622,10 +738,13 @@ function flyPowered(
   let wantedRight = wantedX * rightX + wantedZ * rightZ;
   const wanted = Math.hypot(wantedForward, wantedRight);
   const windEstimate = Math.hypot(state.windEstimateX, state.windEstimateZ);
-  const strongest = Math.min(
-    GRAVITY * Math.tan(limits.maxTilt) + DRAG * windEstimate * windEstimate,
-    GRAVITY * Math.tan(Math.max(limits.maxTilt, WIND_CHOSEN.strongWindTilt)),
-  );
+  // And braking for what its sensors see, as far as that takes.
+  const strongest = heldBack
+    ? GRAVITY * Math.tan(Math.max(limits.maxTilt, SENSING_CHOSEN.brakeTilt))
+    : Math.min(
+        GRAVITY * Math.tan(limits.maxTilt) + DRAG * windEstimate * windEstimate,
+        GRAVITY * Math.tan(Math.max(limits.maxTilt, WIND_CHOSEN.strongWindTilt)),
+      );
   if (wanted > strongest) {
     wantedForward *= strongest / wanted;
     wantedRight *= strongest / wanted;

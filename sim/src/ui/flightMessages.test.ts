@@ -48,8 +48,27 @@ describe('flightMessage', () => {
       'batteryLanding',
       'batteryEmpty',
       'takeoffRefused',
+      'obstacleAhead',
+      'obstacleBehind',
+      'obstacleAbove',
     ]);
     expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
+  });
+
+  it('tells the pilot what the obstacle sensors do, one message at a time', () => {
+    expect(flightMessage({ type: 'obstacleAhead' })).toEqual({
+      key: 'obstacle',
+      text: 'Obstacle ahead · braking',
+      kind: 'warning',
+    });
+    expect(flightMessage({ type: 'obstacleBehind' }).text).toBe('Obstacle behind · braking');
+    expect(flightMessage({ type: 'obstacleAbove' }).text).toBe('Obstacle above');
+    expect(flightMessage({ type: 'obstacleRound' })).toEqual({
+      key: 'obstacle',
+      text: 'Obstacle ahead · going round',
+      kind: 'info',
+    });
+    expect(flightMessage({ type: 'obstacleOver' }).text).toBe('Obstacle ahead · climbing over');
   });
 
   it('tells the pilot about the wind, one message at a time', () => {

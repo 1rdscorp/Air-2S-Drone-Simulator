@@ -306,6 +306,14 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
       return melody('controlLost', [740, 622, 494], { shape: 'square', level: 0.3 });
     case 'controlRestored':
       return melody('controlRestored', [494, 740], { level: 0.45 });
+    case 'obstacleAhead':
+    case 'obstacleBehind':
+    case 'obstacleAbove':
+      // Heard as the beeps that come faster the nearer it is.
+      return null;
+    case 'obstacleRound':
+    case 'obstacleOver':
+      return melody(event.type, [784, 988], { length: 0.07, level: 0.35 });
     case 'highWind':
       // Two notes, the second lower: take care.
       return melody('highWind', [698, 523], { shape: 'square', level: 0.28 });

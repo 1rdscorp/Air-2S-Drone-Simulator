@@ -191,17 +191,38 @@ its motors. **Backspace** starts a new flight with a full battery, and so does a
 where its motors were started, and lands there. It first turns towards home and climbs
 to 100 m above it, then flies back in a straight line at 12 m/s, and comes down over
 the home point. Nearer than 50 m it stays at the height it has and flies slowly; nearer
-than 5 m it simply lands. On the way it climbs over whatever stands higher than it
-flies. Your sticks do nothing while it returns. **H** again or **Space** stops it, and
+than 5 m it simply lands. On the way it looks ahead with its obstacle sensors: it stops
+in front of what stands in its way and climbs over it. Your sticks do nothing while it
+returns. **H** again or **Space** stops it, and
 the aircraft hovers where it is.
 
 To practise, the battery can be made to run down faster and the return height can be
 changed, in the address: `?drain=10` (ten times as fast; up to 60, and 0 never),
 `?battery=30` (start with 30 %) and `?rthalt=60` (return at 60 m; 20 to 500).
 
+**Obstacle sensing:** like the real Air 2S, the aircraft senses what is ahead of it,
+behind it, above it and below it, and nothing to its sides. The label "Obstacles" in the
+top-right corner says what it does about it; press **O** (or click the label) to change
+it:
+
+- **Brake** (to begin with): the aircraft slows down and stops about 2 m in front of
+  what is in its way, however far you push the stick. The same when flying backwards,
+  and when climbing under a roof or a bridge.
+- **Bypass:** flying forward, it flies round to the left or the right, or climbs over,
+  and flies on. Where there is no way, it stops.
+- **Off:** nothing stops it.
+
+Something nearer than 10 m is shown in the middle of the display as a bar with its
+distance, yellow, then orange, then red, and the aircraft beeps, faster the nearer it
+is. **In Sport mode the sensors are off**, as on the real aircraft, and so is anything
+to the side: flying sideways into a wall is still a crash. The simulated sensors see
+everything solid in any light; the real ones can miss thin branches, wires, glass and
+water, and do not work in the dark. Your choice is kept for the next visit; in the
+address, `?avoid=off`, `?avoid=brake` or `?avoid=bypass` sets it.
+
 There is sound: the four motors, which rise in a climb or at speed and fall in a descent,
 the air rushing past, and short tones for take-off, landing, the return to home, a change of mode and for
-warnings, the battery's among them. Browsers only allow sound after a key press or a click, so it starts with your
+warnings, the battery's among them, and the beeps of the obstacle sensors. Browsers only allow sound after a key press or a click, so it starts with your
 first one; the label in the top-right corner says whether it is on. Press **M** to switch
 it off and on. To start without sound add `?sound=0` to the address, and to make it
 quieter add for example `?volume=0.3` (0 to 1).
@@ -221,6 +242,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | E                  | The list of places to fly                                                                                                                                                      |
 | L                  | The time of day and the weather: slider, six moments, how fast time passes, and C H O W F for clear, hazy, overcast, windy, fog                                                |
 | G                  | The graphics settings: Automatic, Low, Medium, High, Ultra, and dynamic resolution                                                                                             |
+| O                  | Obstacle sensing: brake, bypass, off                                                                                                                                           |
 | W / S              | Left stick up / down: climb / descend                                                                                                                                          |
 | A / D              | Left stick left / right: turn left / right                                                                                                                                     |
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
@@ -332,7 +354,7 @@ ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east
 `?gusts=0.5` how gusty it is (0 steady, 1 very). The graphics: `?quality=low`, `medium`,
 `high` or `ultra` uses that quality whatever is chosen in the panel, and `?dynres=1` or
 `?dynres=0` switches dynamic resolution on or off. The battery: `?drain=10`, `?battery=30`
-and `?rthalt=60`, as described above.
+and `?rthalt=60`, as described above. Obstacle sensing: `?avoid=off`, `brake` or `bypass`.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

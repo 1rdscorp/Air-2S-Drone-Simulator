@@ -8,7 +8,14 @@ import {
   type FlightPhase,
 } from '../drone/droneState';
 import { setCharge } from '../drone/battery';
-import { batteryEvents, type FlightEvent, phaseEvents, windEvents } from '../drone/flightEvents';
+import type { AvoidanceMode } from '../drone/obstacleSensing';
+import {
+  batteryEvents,
+  type FlightEvent,
+  obstacleEvents,
+  phaseEvents,
+  windEvents,
+} from '../drone/flightEvents';
 import { checkedFlightOptions, type FlightOptions, stepDrone } from '../drone/flightModel';
 import type { ControlFrame, FlightMode } from '../input/types';
 import { CALM, type Wind } from '../sky/wind';
@@ -58,6 +65,11 @@ export class Simulation {
   /** What was chosen for this flight: battery drain, return height and the like. */
   get flightOptions(): Readonly<FlightOptions> {
     return this.options;
+  }
+
+  /** What the aircraft does about obstacles from now on: nothing, brake, or go round. */
+  setAvoidance(mode: AvoidanceMode): void {
+    this.options.avoidance = checkedFlightOptions({ avoidance: mode }).avoidance;
   }
 
   /** Puts a charge into the battery, in percent; for tests and for trying things out. */
@@ -176,6 +188,9 @@ export class Simulation {
       this.pending.push({ type });
     }
     for (const type of batteryEvents(this.previous, this.current)) {
+      this.pending.push({ type });
+    }
+    for (const type of obstacleEvents(this.previous, this.current)) {
       this.pending.push({ type });
     }
     if (this.pending.length > MAX_PENDING_EVENTS) {

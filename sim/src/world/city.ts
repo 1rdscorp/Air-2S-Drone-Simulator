@@ -261,7 +261,8 @@ export class City implements Environment {
 
   /**
    * Rays see the land and the buildings, bridges included.
-   * TODO(step-27): not yet the trees, the landmark, the pitch of a roof or the river.
+   * Not the trees, the landmark, the pitch of a roof or the river. Nothing flies by
+   * rays: the obstacle sensors measure the rooms the flight meets.
    */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {
     const land = this.terrain?.raycast(origin, direction, maxDistance) ?? null;

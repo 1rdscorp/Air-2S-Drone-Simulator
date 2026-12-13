@@ -267,6 +267,36 @@ describe('Simulation', () => {
       drain: 1,
       startBattery: 100,
       returnAltitude: 100,
+      avoidance: 'off',
     });
+    const options: object = { avoidance: 'sideways' };
+    expect(new Simulation(options).flightOptions.avoidance).toBe('off');
+  });
+
+  it('changes what the aircraft does about obstacles in the middle of a flight', () => {
+    const sim = new Simulation({ avoidance: 'brake' });
+    expect(sim.flightOptions.avoidance).toBe('brake');
+    sim.setAvoidance('bypass');
+    expect(sim.flightOptions.avoidance).toBe('bypass');
+    sim.setAvoidance('off');
+    expect(sim.flightOptions.avoidance).toBe('off');
+  });
+
+  it('reports what the obstacle sensors do, once', () => {
+    // A wall across the way north, 40 m off.
+    const sim = new Simulation({ avoidance: 'brake' });
+    sim.setWorld({
+      heightAt: (_x, z) => (z < -40 ? 30 : 0),
+      spawn: { x: 0, z: 0, heading: 0 },
+    });
+    sim.reset(5);
+    const forward = { ...neutralFrame(0, 'N', true), pitch: 1 };
+    const seen: string[] = [];
+    for (let i = 0; i < 20 * SIM_HZ; i++) {
+      sim.step(SIM_DT, forward, i * SIM_DT);
+      sim.drainEvents((event) => seen.push(event.type));
+    }
+    expect(sim.state.phase).toBe('flying');
+    expect(seen.filter((type) => type.startsWith('obstacle'))).toEqual(['obstacleAhead']);
   });
 });

@@ -161,7 +161,44 @@ export interface DroneState {
   returnFar: boolean;
   /** The aircraft began the return itself, for want of charge. */
   returnByBattery: boolean;
+  /**
+   * Obstacle sensing: metres to the nearest thing ahead, behind, above and below, as the
+   * sensors last measured it. Infinity where they see nothing (or are switched off).
+   */
+  obstacleFront: number;
+  obstacleBack: number;
+  obstacleUp: number;
+  obstacleDown: number;
+  /** Steps of the simulation until the sensors are read again. */
+  senseIn: number;
+  /** What the sensors make the aircraft do right now; see `AVOIDING`. */
+  avoiding: Avoiding;
+  /** The same, held long enough to tell the pilot about it once. */
+  avoidNote: Avoiding;
+  /** Seconds `avoidNote` has stood, and seconds since the sensors last held the aircraft back. */
+  avoidNoteAge: number;
+  avoidQuiet: number;
+  /**
+   * Going round: the way it has chosen, in radians to the right of straight ahead (0:
+   * straight), how far that way is free, in metres, and how fast it climbs to get over
+   * what it cannot get round, in m/s (0: not at all).
+   */
+  bypassAngle: number;
+  bypassClear: number;
+  bypassClimb: number;
 }
+
+/**
+ * What the obstacle sensors make the aircraft do:
+ *   none   nothing
+ *   front  it is held back from what is ahead
+ *   back   ... from what is behind
+ *   up     ... from what is above
+ *   round  it flies round what is ahead
+ *   over   it climbs over what is ahead
+ */
+export const AVOIDING = ['none', 'front', 'back', 'up', 'round', 'over'] as const;
+export type Avoiding = (typeof AVOIDING)[number];
 
 export const WIND_LEVELS = ['none', 'high', 'tooStrong'] as const;
 export type WindLevel = (typeof WIND_LEVELS)[number];
@@ -249,6 +286,18 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     returnY: 0,
     returnFar: false,
     returnByBattery: false,
+    obstacleFront: Infinity,
+    obstacleBack: Infinity,
+    obstacleUp: Infinity,
+    obstacleDown: Infinity,
+    senseIn: 0,
+    avoiding: 'none',
+    avoidNote: 'none',
+    avoidNoteAge: 0,
+    avoidQuiet: 0,
+    bypassAngle: 0,
+    bypassClear: Infinity,
+    bypassClimb: 0,
   };
 }
 

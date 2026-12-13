@@ -371,9 +371,11 @@ describe('ground', () => {
 
     expect(lowest).toBeGreaterThanOrEqual(0);
     expect(secondsInTheAir).toBeGreaterThan(300);
-    for (const value of Object.values(state)) {
+    for (const [name, value] of Object.entries(state)) {
       if (typeof value === 'number') {
-        expect(Number.isFinite(value)).toBe(true);
+        // What the obstacle sensors measure is Infinity when nothing is in reach.
+        const sensor = name.startsWith('obstacle') || name === 'bypassClear';
+        expect(sensor ? !Number.isNaN(value) : Number.isFinite(value), name).toBe(true);
       }
     }
     expect(horizontalSpeed(state)).toBeLessThan(19.5);

@@ -225,7 +225,7 @@ export class Mountains implements Environment {
     return water?.covers(x, z) ? water.probe(renderer, x, z, time) : null;
   }
 
-  /** TODO(step-27): rays see the land, not yet the trees or the water. */
+  /** Rays see the land, not the trees or the water. Nothing flies by them: the obstacle sensors measure the rooms the flight meets. */
   raycast(origin: Vec3, direction: Vec3, maxDistance: number): Hit | null {
     return this.terrain?.raycast(origin, direction, maxDistance) ?? null;
   }

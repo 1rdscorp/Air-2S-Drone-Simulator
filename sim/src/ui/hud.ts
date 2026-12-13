@@ -1,3 +1,4 @@
+import { SENSING_CHOSEN } from '../drone/air2s.config';
 import { FLIGHT_MODE_NAMES, type FlightMode } from '../input/types';
 import {
   compassPoint,
@@ -8,9 +9,12 @@ import {
   formatGimbal,
   formatHeading,
   formatHeight,
+  formatObstacle,
   formatSpeed,
   formatWindWarning,
   type HudValues,
+  OBSTACLE_SIDES,
+  type ObstacleSide,
   wrap180,
 } from './hudValues';
 import type { Toast } from './toasts';
@@ -101,6 +105,25 @@ const textCell = (node: Element): Cell => new Cell((value) => (node.textContent 
 const attributeCell = (node: Element, name: string): Cell =>
   new Cell((value) => node.setAttribute(name, value));
 
+/** One obstacle on the display: its line, its words, its colour and the width of its bar. */
+interface ObstacleCells {
+  node: HTMLElement;
+  text: Cell;
+  level: Cell;
+  width: Cell;
+}
+
+/** The bar of an obstacle grows as it comes nearer: from this width in pixels to that. */
+const OBSTACLE_BAR_PX = { far: 28, touching: 190 };
+
+/** Width of the bar for an obstacle `metres` away, in whole pixels. */
+export function obstacleBarWidth(metres: number): number {
+  const nearness = 1 - Math.min(Math.max(metres / SENSING_CHOSEN.warnWithin, 0), 1);
+  return Math.round(
+    OBSTACLE_BAR_PX.far + (OBSTACLE_BAR_PX.touching - OBSTACLE_BAR_PX.far) * nearness,
+  );
+}
+
 interface Readout {
   value: Cell;
   unit: Cell;
@@ -112,6 +135,8 @@ interface Readout {
  *   top left     flight mode, flight time, battery, and a wind warning while there is one
  *   top centre   compass tape with the heading and a mark for the direction of home
  *   below it     short messages (take-off, landing, mode changes, warnings)
+ *   middle       what the obstacle sensors see near the aircraft: ahead and above it
+ *                over the middle of the picture, behind it below the middle
  *   bottom left  horizon instrument with the direction to home on its rim, and the
  *                numbers: height, distance from home, speed, climb rate, camera tilt
  *
@@ -150,6 +175,8 @@ export class Hud {
   private readonly speed: Readout;
   private readonly climb: Readout;
   private readonly gimbal: Readout;
+
+  private readonly obstacles: Record<ObstacleSide, ObstacleCells>;
 
   private readonly toasts: HTMLElement;
   private shownToasts = '';
@@ -239,6 +266,25 @@ export class Hud {
     this.toasts.setAttribute('role', 'status');
     this.toasts.setAttribute('aria-live', 'polite');
 
+    // ---- Middle: obstacles, each shown only while something is near ---------------------
+    const obstacles = html('div', 'hud-obstacles');
+    const obstacle = (side: ObstacleSide): ObstacleCells => {
+      const node = html('p', `hud-obstacle is-${side}`);
+      node.dataset.hud = `obstacle-${side}`;
+      node.hidden = true;
+      const bar = html('span', 'hud-obstacle-bar');
+      const text = html('span', 'hud-obstacle-text');
+      node.append(bar, text);
+      obstacles.append(node);
+      return {
+        node,
+        text: textCell(text),
+        level: new Cell((value) => (node.dataset.level = value)),
+        width: new Cell((value) => (bar.style.width = value)),
+      };
+    };
+    this.obstacles = { up: obstacle('up'), front: obstacle('front'), back: obstacle('back') };
+
     // ---- Bottom left: horizon and numbers ----------------------------------------------
     const flight = html('div', 'hud-panel hud-flight');
 
@@ -297,7 +343,7 @@ export class Hud {
     this.gimbal = this.buildReadout(readouts, 'gimbal', 'Camera tilt', '');
     flight.append(attitude, readouts);
 
-    root.append(top, compass, this.toasts, flight);
+    root.append(top, compass, this.toasts, obstacles, flight);
   }
 
   get visible(): boolean {
@@ -365,6 +411,17 @@ export class Hud {
     this.speed.value.set(formatSpeed(values.speed));
     this.climb.value.set(formatClimb(values.climb));
     this.gimbal.value.set(formatGimbal(values.gimbal));
+
+    for (const side of OBSTACLE_SIDES) {
+      const reading = values.obstacles[side];
+      const shown = this.obstacles[side];
+      shown.node.hidden = reading === null;
+      if (reading !== null) {
+        shown.text.set(formatObstacle(side, reading.distance));
+        shown.level.set(reading.level);
+        shown.width.set(`${obstacleBarWidth(reading.distance)}px`);
+      }
+    }
 
     this.showToasts(toasts);
   }

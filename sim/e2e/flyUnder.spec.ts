@@ -54,7 +54,7 @@ const cameraHeight = (page: Page) =>
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -76,7 +76,9 @@ test.describe('flying under things', () => {
     expect(through?.y).toBeCloseTo(2, 1);
     expect(through?.groundY).toBe(0);
 
-    // At the height of the beam it is a wall.
+    // At the height of the beam it is a wall. With the obstacle sensors off, that is:
+    // they would stop the aircraft in front of it.
+    await page.evaluate(() => window.__sim?.setAvoidance('off'));
     await hoverAt(page, 21.5, 34, 4.3);
     const stopped = await fly(page, 5, { pitch: 1 });
     expect(stopped?.phase).toBe('crashed');

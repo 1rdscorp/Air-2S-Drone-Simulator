@@ -257,9 +257,18 @@ describe('soundFrame', () => {
 });
 
 describe('tones for flight events', () => {
-  const SILENT = ['homePointSet', 'motorsStarted', 'motorsStopped', 'liftedOff'];
+  // The last three are heard as the beeps of the obstacle sensors.
+  const SILENT = [
+    'homePointSet',
+    'motorsStarted',
+    'motorsStopped',
+    'liftedOff',
+    'obstacleAhead',
+    'obstacleBehind',
+    'obstacleAbove',
+  ];
 
-  it('has a tone for every event that the motors do not already tell', () => {
+  it('has a tone for every event that the motors or the beeps do not already tell', () => {
     for (const type of FLIGHT_EVENT_TYPES) {
       const tone = toneForEvent({ type, mode: 'N' });
       if (SILENT.includes(type)) {

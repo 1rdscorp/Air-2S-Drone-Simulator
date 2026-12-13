@@ -16,6 +16,7 @@ async function openMountains(page: Page, query = ''): Promise<void> {
 
 const world = (page: Page) => page.evaluate(() => window.__sim?.getWorld());
 const state = (page: Page) => page.evaluate(() => window.__sim?.getState());
+const sensors = (page: Page) => page.evaluate(() => window.__sim?.getAvoidance());
 const toasts = (page: Page) => page.locator('#hud .hud-toast');
 
 /** Waits until nothing more is on its way, then draws once more so the picture has it all. */
@@ -51,7 +52,7 @@ const fly = (page: Page, seconds: number, controls: Controls = {}) =>
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -82,13 +83,30 @@ test.describe('the mountains', () => {
     expect(Number(now?.stats.lakeLevel)).toBeLessThan(start?.y ?? 0);
   });
 
-  test('flying low into the woods ends in a tree', async ({ page }) => {
+  test('flying low into the woods: the sensors stop it, and without them it ends in a tree', async ({
+    page,
+  }) => {
     await openMountains(page);
     await page.evaluate(() => window.__sim?.reset({ height: 4 }));
 
-    // Straight ahead off the meadow, four metres up: below the tops of the trees.
-    let now = await state(page);
-    for (let t = 0; t < 90 && now?.phase !== 'crashed'; t += 1) {
+    // Straight ahead off the meadow, four metres up: below the tops of the trees. The
+    // obstacle sensors, which brake to begin with, stop it in front of what is in its way.
+    let seen = await sensors(page);
+    for (let t = 0; t < 90 && seen?.avoiding !== 'front'; t += 1) {
+      await fly(page, 1, { pitch: 0.5 });
+      seen = await sensors(page);
+    }
+    let now = await fly(page, 5, { pitch: 0.5 });
+    seen = await sensors(page);
+    expect(now?.phase).toBe('flying');
+    expect(now?.speed).toBeLessThan(0.1);
+    expect(seen?.avoiding).toBe('front');
+    expect(seen?.front).toBeGreaterThan(1);
+    expect(seen?.front).toBeLessThan(3.5);
+
+    // Switched off, nothing stops it.
+    await page.evaluate(() => window.__sim?.setAvoidance('off'));
+    for (let t = 0; t < 30 && now?.phase !== 'crashed'; t += 1) {
       now = await fly(page, 1, { pitch: 0.5 });
     }
 

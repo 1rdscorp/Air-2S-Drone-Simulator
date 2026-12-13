@@ -378,7 +378,7 @@ describe('return to home: what stands in the way', () => {
     expect(distanceFromHome(flight.state)).toBeLessThan(0.5);
   });
 
-  it('keeps well above water on the way', () => {
+  it('keeps its height over water, which its sensors do not see', () => {
     // A pond 1 m below the banks between the aircraft and home; the aircraft flies low.
     const pond: FlightWorld = {
       heightAt: (x) => (x >= 10 && x <= 30 ? -3 : 0),
@@ -402,7 +402,8 @@ describe('return to home: what stands in the way', () => {
       },
     );
     expect(flight.state.phase).toBe('motorsOff');
-    expect(lowestOverWater).toBeGreaterThan(-1 + RTH_CHOSEN.clearance - 1);
+    // 2 m above the banks all the way, so 3 m above the water.
+    expect(lowestOverWater).toBeGreaterThan(1.9);
   });
 
   it('under a bridge it flies out from under it before it climbs', () => {

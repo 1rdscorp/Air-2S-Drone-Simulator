@@ -1,5 +1,6 @@
 import { BATTERY_CHOSEN, RTH_CHOSEN } from '../drone/air2s.config';
 import { CAMERA_MODES, type CameraMode } from '../camera/cameraRig';
+import { AVOIDANCE_MODES, type AvoidanceMode } from '../drone/obstacleSensing';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
 import { STICK_MODES, type StickMode } from '../input/types';
 import { dayOfYear, daysInMonth } from '../sky/sunPosition';
@@ -69,6 +70,11 @@ export interface SimParams {
   battery: number;
   /** The height above home a return to home climbs to, in metres. Address name: `rthalt`. */
   returnAltitude: number;
+  /**
+   * What the aircraft does about obstacles (`?avoid=off|brake|bypass`), in place of what
+   * was chosen with the O key; null: as chosen.
+   */
+  avoidance: AvoidanceMode | null;
   /** Start with the sound on. The M key switches it while flying. */
   sound: boolean;
   /** Overall loudness, 0 to 1. */
@@ -100,6 +106,7 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   drain: 1,
   battery: 100,
   returnAltitude: RTH_CHOSEN.altitude,
+  avoidance: null,
   sound: true,
   volume: 0.7,
 };
@@ -220,6 +227,7 @@ export function parseParams(search: string): ParsedParams {
   params.returnAltitude =
     numberBetween('rthalt', RTH_CHOSEN.altitudeMin, RTH_CHOSEN.altitudeMax) ??
     DEFAULT_PARAMS.returnAltitude;
+  params.avoidance = oneOf('avoid', AVOIDANCE_MODES);
   params.sound = flag('sound', DEFAULT_PARAMS.sound);
   params.autoExposure = flag('autoexposure', DEFAULT_PARAMS.autoExposure);
   params.volume = numberBetween('volume', 0, 1) ?? DEFAULT_PARAMS.volume;

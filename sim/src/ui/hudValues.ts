@@ -6,6 +6,7 @@ import {
   heightAboveHome,
   type WindLevel,
 } from '../drone/droneState';
+import { type ObstacleLevel, obstacleLevel } from '../drone/obstacleSensing';
 import type { FlightMode } from '../input/types';
 
 const DEGREES = 180 / Math.PI;
@@ -49,6 +50,23 @@ export interface HudValues {
   returning: boolean;
   /** What the pilot is warned of about the wind. */
   wind: WindLevel;
+  /** What the obstacle sensors see near the aircraft; null where there is nothing near, or they are off. */
+  obstacles: Record<ObstacleSide, ObstacleReading | null>;
+}
+
+/** The directions the display shows an obstacle in. */
+export const OBSTACLE_SIDES = ['front', 'back', 'up'] as const;
+export type ObstacleSide = (typeof OBSTACLE_SIDES)[number];
+
+export interface ObstacleReading {
+  /** How far off it is, in metres. */
+  distance: number;
+  level: Exclude<ObstacleLevel, 'none'>;
+}
+
+function obstacleReading(distance: number): ObstacleReading | null {
+  const level = obstacleLevel(distance);
+  return level === 'none' ? null : { distance, level };
 }
 
 /** Brings an angle in degrees into -180 (exclusive) to 180 (inclusive). */
@@ -88,6 +106,11 @@ export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudVal
     batteryLevel: state.batteryLevel,
     returning: state.phase === 'returning',
     wind: state.windLevel,
+    obstacles: {
+      front: obstacleReading(state.obstacleFront),
+      back: obstacleReading(state.obstacleBack),
+      up: obstacleReading(state.obstacleUp),
+    },
   };
 }
 
@@ -159,6 +182,17 @@ export function formatGimbal(degrees: number): string {
 /** The wind warning on the display; nothing while the wind is no worry. */
 export function formatWindWarning(level: WindLevel): string {
   return level === 'tooStrong' ? 'Wind too strong' : level === 'high' ? 'High wind' : '';
+}
+
+const OBSTACLE_WORDS: Record<ObstacleSide, string> = {
+  front: 'Ahead',
+  back: 'Behind',
+  up: 'Above',
+};
+
+/** An obstacle on the display, for example "Ahead 4.2 m". */
+export function formatObstacle(side: ObstacleSide, metres: number): string {
+  return `${OBSTACLE_WORDS[side]} ${oneDecimal(metres)} m`;
 }
 
 /**

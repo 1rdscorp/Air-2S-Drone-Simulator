@@ -98,13 +98,14 @@ Notes for headless and cloud sessions:
   is chosen in the panel), `?dynres=1|0` (dynamic resolution on or off), `?drain=0..60`
   (how many times faster than the real one the battery runs down; 0 never),
   `?battery=0..100` (the charge a flight starts with), `?rthalt=20..500` (the height a
-  return to home climbs to, in metres).
+  return to home climbs to, in metres), `?avoid=off|brake|bypass` (what the obstacle
+  sensors do, whatever was chosen with the O key).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getState()`, `setBattery(percent)`, `getStats()`, `getInput()`, `getAudio()`,
+  `setCamera(mode)`, `getCamera()`, `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -138,6 +139,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   west) are kept clear for 6 m to either side, so straight test flights hit nothing.
 - A test that flies low, comes down fast or cuts the motors now meets the crash rules:
   see "World" below.
+- The app starts with the obstacle sensors set to brake. A browser test that flies into
+  something on purpose opens with `avoid=off` or flies in Sport mode; see "Obstacle
+  sensing".
 - Some browser tests run in real time (the flight stick setup, the keyboard tests of the
   stick monitor). Everything more to draw makes them slower in the software renderer, and
   GitHub's test machines are about four times slower than a cloud session. So every
@@ -267,8 +271,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   (`CameraRig.setCeiling`). The free camera does not.
 - Browser tests: `sim/e2e/flyUnder.spec.ts` flies through the arch, under a city bridge
   and under the pier, and into a pile.
-- Not there yet: rays (`raycast`) see undersides of boxes only, not crowns of trees
-  (`TODO(step-27)`); roofs with a slope; rooms inside buildings.
+- Not there yet: roofs with a slope; rooms inside buildings. Rays (`raycast`) see
+  undersides of boxes only, not crowns of trees, but nothing flies by rays: see
+  "Obstacle sensing".
 
 ## Battery and Return to Home
 
@@ -301,10 +306,12 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   They are not checked against DJI's manual; see the decision log.
 - While returning, the pilot's sticks are not used. The return-to-home button or flight
   pause ends it (phase `flying`); the take-off / landing button lands where it is.
-- On the way it looks ahead along the line home at the heights of the world
-  (`heightToPass`: `roomAt`, `heightAt`, `waterAt`) and climbs over what is in the way,
-  or stays under a deck until it is out from under it. That stands in for obstacle
-  sensing: `TODO(step-27)` replaces it with the sensors.
+- On the way it looks ahead along the line home with the forward sensors (`freeAhead`:
+  at its own height and up to `RTH_CHOSEN.clearance` below it), whatever the pilot has
+  chosen for them. Where something is in the way it stops `standOff` short, raises
+  `returnY` by `climbStep` until the way is free, and stays that high; under a deck it
+  flies out from under it first (`highestHere`). The sensors do not see water: over it
+  the aircraft keeps the height it has.
 - `poweredFlight(phase)` (`droneState.ts`) is "the motors carry it": taking off, flying,
   landing, returning. Use it instead of listing phases.
 - Events: `returnStarted`, `batteryReturnStarted`, `returnCancelled`, `homeReached`,
@@ -319,6 +326,51 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   aircraft, so fly away from it first; see `sim/e2e/returnHome.spec.ts`.
 - Not there yet: the return when the controller's signal is lost (`TODO(step-29)`),
   changing speed and height on the way, an estimate of the flight time left.
+
+## Obstacle sensing
+
+- `drone/obstacleSensing.ts` is the sensors as plain numbers. A sensor measures along a
+  line where the aircraft could no longer be (`blockedAt`, `clearDistance`,
+  `clearCorridor`), asked of the same rooms the flight collides with (`roomAt`). So the
+  sensors see exactly what can be flown into, trees and undersides of bridges included,
+  and there is nothing to keep in step. The places' `raycast` is not used by the flight.
+- Four sensors with the published reach (`AIR_2S_SPECS.sensing`), none to the sides.
+  Ahead and behind they look level along the nose, on the line and `corridor` to either
+  side of it; up is the ceiling of the aircraft's room, down its floor or the water.
+  `senseObstacles` reads them every `everySteps` steps into `state.obstacleFront`,
+  `obstacleBack`, `obstacleUp`, `obstacleDown` (Infinity: nothing in reach, or off).
+- `sensorsOn(state, flightMode, avoidance)`: in powered flight off the ground, not in
+  Sport mode, not when set to off; always on a return to home. Off, the four readings
+  are Infinity (`clearSensing`).
+- `FlightOptions.avoidance` is `off`, `brake` or `bypass`. The flight model's default is
+  off, so unit tests of flight are untouched; the app's default is brake
+  (`core/avoidanceSetting.ts`: the choice kept in the browser, the label's words, the
+  order O goes through). `Simulation.setAvoidance` changes it in flight.
+- Braking is in `flyPowered`: the speed asked for along the nose is held to
+  `levelApproachSpeed(distance, standOff, limits, tuning)`, the climb to `approachSpeed`
+  of what is above. `approachSpeed` is the speed of steady braking less what makes the
+  velocity controller brake that hard (`braking / gain`); change it only with the tests
+  of `obstacleSensing.test.ts` that fly at a wall from full speed. While held back the
+  aircraft may tilt to `SENSING_CHOSEN.brakeTilt`. Sideways it is never held.
+- Going round (`chooseWayRound`, only in phase `flying` with the pitch stick forward):
+  `state.bypassAngle` turns the speed asked for, `bypassClimb` climbs over, and with
+  neither the aircraft brakes. The nose stays where the pilot put it.
+- `state.avoiding` says what the sensors make the aircraft do in this step (`none`,
+  `front`, `back`, `up`, `round`, `over`); `state.avoidNote` is the same held steady
+  for messages (`noteAvoiding`: not replaced within `messageRest`, forgotten after a
+  quiet moment). `obstacleEvents` reports a change of the note: `obstacleAhead`,
+  `obstacleBehind`, `obstacleAbove`, `obstacleRound`, `obstacleOver`.
+- The display: `data-hud="obstacle-front"`, `obstacle-back` and `obstacle-up`, each
+  with `data-level` (`warn`, `near`, `close`), shown while something is nearer than
+  `warnWithin`. The corner label is `#avoid-label`.
+- Beeps (`audio/obstacleBeeps.ts`): `beepLevel(state)` is how urgently, only for what
+  the aircraft flies towards or is held back from; `ObstacleBeeper` says when the next
+  one is due, by simulated time. `main.ts` asks it after every step.
+- All numbers are `SENSING_CHOSEN` in `air2s.config.ts`.
+- Browser tests: `sim/e2e/obstacles.spec.ts`, at the cube and under the arch of the
+  test field.
+- Not there yet: sensors that fail in the dark, on thin things and over water; the cone
+  the real sensors see; going round backwards; a way out of a dead end.
 
 ## Graphics quality and post-processing
 
@@ -425,7 +477,7 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   place: terrain, lake, forest, landing pad.
 - The lake is water (see "Water") in a basin of the land. `heightAt` there is the bed;
   `landAt`, which the cameras stay above, is the water where the land lies under it. Rays
-  (`raycast`) see the land, not yet trees or water (`TODO(step-27)`).
+  (`raycast`) see the land, not trees or water; nothing flies by them.
 - Without a graphics card the mountains are drawn at about one and a half pictures a
   second. Their browser tests step in long steps and have time limits of minutes. The
   ocean is drawn at two to four pictures a second there.
@@ -507,8 +559,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   rounds (discs, or domes for tree crowns) sorted into 32 m squares, so `topAt` looks at
   a handful of things, not at six thousand. It is made wider by the aircraft's margin.
   `spansAt` gives the spans over a spot, for boxes with a `bottom` and rounds with a
-  `belly` (the underside of a tree's crown). Its `raycast` sees the boxes only
-  (`TODO(step-27)`).
+  `belly` (the underside of a tree's crown). Its `raycast` sees the boxes only;
+  nothing flies by it.
 - `city.ts` is the place: terrain, river (`Water` with `depthArea.beyond: 'edge'`, right
   because the river is straight), the grid, the view, woods on the hills. `citySolids`
   turns a plan into what is solid. `stats` gives `ground`, `riverZ`, `roofX` / `roofZ` /
@@ -758,9 +810,9 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   - With `npm run dev` running, `node scripts/render-sound.mjs flight.wav` renders a
     scripted flight to a sound file and prints its loudness and strongest note second by
     second. Send the file to the owner to listen to; that is the "screenshot" for sound.
-- A new sound belongs to the step that brings the thing it is for: obstacle beeps to
-  Step 27, surroundings to the environments. The battery's warnings and the return to
-  home have their tones (`toneForEvent`). The rushing air
+- A new sound belongs to the step that brings the thing it is for: surroundings to the
+  environments. The battery's warnings and the return to home have their tones
+  (`toneForEvent`); the obstacle sensors beep (`audio/obstacleBeeps.ts`). The rushing air
   follows the speed through the air, so a hover in wind is heard; wind as a sound of the
   surroundings is not there yet.
 
@@ -775,7 +827,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - When such a test fails, look at the actual picture before anything else. If the view
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
-  the other overlays (`#time-label`, `#time-menu`, `#quality-label` and `#quality-menu`
+  the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu` and `#avoid-label`
   among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
@@ -816,7 +868,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - All Air 2S numbers live in `sim/src/drone/air2s.config.ts`: published values with their
   source in `AIR_2S_SPECS`; chosen and tuned values (not published) separately in
   `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN`, `BATTERY_CHOSEN`,
-  `RTH_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
+  `RTH_CHOSEN`, `SENSING_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
 - What the aircraft is doing is its flight phase (motors off, idle, taking off, flying,
   landing, returning, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
   buttons; `flightModel.ts` moves the aircraft for that phase and decides what touching

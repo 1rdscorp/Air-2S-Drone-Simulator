@@ -134,6 +134,16 @@ describe('parseParams', () => {
     expect(warnings).toHaveLength(3);
   });
 
+  it('reads what the aircraft does about obstacles', () => {
+    expect(parseParams('').params.avoidance).toBeNull();
+    for (const mode of ['off', 'brake', 'bypass'] as const) {
+      expect(parseParams(`?avoid=${mode}`).params.avoidance).toBe(mode);
+    }
+    const { params, warnings } = parseParams('?avoid=dodge');
+    expect(params.avoidance).toBeNull();
+    expect(warnings).toHaveLength(1);
+  });
+
   it('ignores settings it does not know', () => {
     const { params, warnings } = parseParams('?utm_source=x&foo=bar');
 

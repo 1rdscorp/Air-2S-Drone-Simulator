@@ -70,6 +70,15 @@ import { browserStorage, loadJoystickMapping, saveJoystickMapping } from './inpu
 import { KeyboardSource } from './input/keyboardSource';
 import { type ControlFrame, neutralFrame, noButtonsPressed } from './input/types';
 import { bindDebugKeys, nextTimeScale } from './ui/debugControls';
+import { beepLevel, ObstacleBeeper } from './audio/obstacleBeeps';
+import { sensorsOn } from './drone/obstacleSensing';
+import {
+  avoidanceLabelText,
+  avoidanceMessage,
+  loadAvoidance,
+  nextAvoidance,
+  saveAvoidance,
+} from './core/avoidanceSetting';
 import { type DebugInfo, DebugOverlay, formatTimeScale } from './ui/debugOverlay';
 import { flightStatusText, returnButtonNames, takeoffButtonName } from './ui/flightStatus';
 import { flightMessage } from './ui/flightMessages';
@@ -376,7 +385,11 @@ function start(): void {
     drain: params.drain,
     startBattery: params.battery,
     returnAltitude: params.returnAltitude,
+    // The obstacle sensors: what the address asks for, else what the pilot chose on an
+    // earlier visit, else they brake.
+    avoidance: params.avoidance ?? loadAvoidance(storage),
   });
+  const beeper = new ObstacleBeeper();
   const applyWind = (): void => {
     sim.wind = weatherWind(weather, windOverride, params.seed);
   };
@@ -395,6 +408,10 @@ function start(): void {
           audio.playTone(tone);
         }
       });
+      const beep = beeper.due((tick + 1) * dt, beepLevel(sim.state));
+      if (beep) {
+        audio.playTone(beep);
+      }
     },
     render: (alpha) => {
       const pose = sim.interpolate(alpha);
@@ -860,6 +877,28 @@ function start(): void {
     }
   };
 
+  /** Says what the obstacle sensors are set to; a click or the O key changes it. */
+  const avoidLabel = requireElement('#avoid-label');
+  let shownAvoidLabel = '';
+  const refreshAvoidLabel = (): void => {
+    const text = avoidanceLabelText(sim.flightOptions.avoidance, currentControls().mode);
+    if (text !== shownAvoidLabel) {
+      shownAvoidLabel = text;
+      avoidLabel.textContent = text;
+    }
+  };
+  const nextAvoidanceMode = (): void => {
+    const mode = nextAvoidance(sim.flightOptions.avoidance);
+    sim.setAvoidance(mode);
+    saveAvoidance(storage, mode);
+    toasts.push(
+      { key: 'avoidance', text: avoidanceMessage(mode), kind: mode === 'off' ? 'warning' : 'info' },
+      loop.simTime,
+    );
+    refreshAvoidLabel();
+  };
+  avoidLabel.addEventListener('click', nextAvoidanceMode);
+
   bindDebugKeys(window, {
     toggleOverlay: () => {
       overlay.toggle();
@@ -896,6 +935,7 @@ function start(): void {
     openTimeMenu,
     openQualityMenu,
     connectDjiRc,
+    nextAvoidance: nextAvoidanceMode,
     isPaused: () => loop.paused,
   });
 
@@ -952,6 +992,25 @@ function start(): void {
     },
     setBattery: (percent: number) => {
       sim.setBattery(percent);
+    },
+    getAvoidance: () => {
+      const state = sim.state;
+      const reach = (distance: number): number | null =>
+        Number.isFinite(distance) ? distance : null;
+      return {
+        mode: sim.flightOptions.avoidance,
+        sensing: sensorsOn(state, currentControls().mode, sim.flightOptions.avoidance),
+        front: reach(state.obstacleFront),
+        back: reach(state.obstacleBack),
+        up: reach(state.obstacleUp),
+        down: reach(state.obstacleDown),
+        avoiding: state.avoiding,
+        beeps: beepLevel(state),
+      };
+    },
+    setAvoidance: (mode) => {
+      sim.setAvoidance(mode);
+      refreshAvoidLabel();
     },
     getState: () => {
       const state = sim.snapshot();
@@ -1137,6 +1196,7 @@ function start(): void {
     loop.frame(worlds.loading ? 0 : elapsed);
     stickMonitor.update(input);
     refreshFlightStatus();
+    refreshAvoidLabel();
     refreshSoundLabel();
     refreshStickLabel();
     refreshRcLabel();
