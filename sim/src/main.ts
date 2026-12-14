@@ -1,7 +1,31 @@
 import './style.css';
 import { ACESFilmicToneMapping, PerspectiveCamera, Vector2, Vector3, WebGLRenderer } from 'three';
 import { AudioEngine, soundLabelText } from './audio/audioEngine';
-import { type Listener, listenerAt, soundFrame, toneForEvent } from './audio/soundModel';
+import {
+  cameraTone,
+  type Listener,
+  listenerAt,
+  soundFrame,
+  toneForEvent,
+} from './audio/soundModel';
+import {
+  captureFileName,
+  evFactor,
+  evSteps,
+  formatEv,
+  formatFileSize,
+  formatRecordingTime,
+  formatZoom,
+  GRID_NAMES,
+  type GridId,
+  GRIDS,
+  nearestZoom,
+  nextEv,
+  nextGrid,
+  nextZoom,
+  ONLY_IN_DRONE_CAMERA,
+  photoSize,
+} from './camera/cameraFeatures';
 import {
   CAMERA_MODE_NAMES,
   cameraLabelText,
@@ -9,6 +33,7 @@ import {
   CameraRig,
   VIEW_FOV_DEG,
 } from './camera/cameraRig';
+import { browserRecorderParts, type StopReason, VideoRecorder } from './camera/videoRecorder';
 import { aimSun, applyHaze, applyLight, createBaseScene } from './core/baseScene';
 import { DynamicResolution } from './core/dynamicResolution';
 import { FrameStats } from './core/frameStats';
@@ -29,12 +54,12 @@ import { GameLoop, SIM_DT } from './core/gameLoop';
 import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
-import { installTestHook, type ScriptedControls } from './core/testHook';
+import { installTestHook, type SavedCapture, type ScriptedControls } from './core/testHook';
 import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
-import { BATTERY_CHOSEN, CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
+import { BATTERY_CHOSEN, CAMERA_CHOSEN, CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
 import {
   distanceFromHome,
   headingDegrees,
@@ -69,6 +94,7 @@ import { joystickLabelText, JoystickSource, type JoystickStatus } from './input/
 import { browserStorage, loadJoystickMapping, saveJoystickMapping } from './input/joystickStorage';
 import { KeyboardSource } from './input/keyboardSource';
 import { type ControlFrame, neutralFrame, noButtonsPressed } from './input/types';
+import { CameraOverlay } from './ui/cameraOverlay';
 import { bindDebugKeys, nextTimeScale } from './ui/debugControls';
 import { beepLevel, ObstacleBeeper } from './audio/obstacleBeeps';
 import { sensorsOn } from './drone/obstacleSensing';
@@ -241,14 +267,27 @@ function start(): void {
   const drawn = { calls: 0, triangles: 0 };
   /** For the question of what lies below the aircraft; filled in anew each time. */
   const roomBelow: Gap = { floor: 0, ceiling: Infinity };
-  const drawPicture = (): void => {
+  // The camera's own settings. They show in the drone camera view only.
+  const cam: { zoom: number; ev: number; grid: GridId; clean: boolean } = {
+    zoom: nearestZoom(params.zoom),
+    ev: evSteps(params.ev),
+    grid: params.grid,
+    clean: params.clean,
+  };
+  /**
+   * Draws the picture. A still (`still`) is the same view drawn once more, for a photo:
+   * its exposure is the one in use, and nothing is measured for it.
+   */
+  const drawPicture = (still = false): void => {
     renderer.info.reset();
-    const settle = exposure.settleNow;
-    exposure.settleNow = false;
+    const settle = !still && exposure.settleNow;
+    if (!still) {
+      exposure.settleNow = false;
+    }
     let measured = false;
     if (!params.autoExposure) {
       exposure.correction = 1;
-    } else {
+    } else if (!still) {
       exposure.sinceMetered += 1;
       if (settle || exposure.sinceMetered >= AUTO_EXPOSURE.everyFrames) {
         exposure.sinceMetered = 0;
@@ -265,7 +304,9 @@ function start(): void {
         ? exposure.target
         : easeCorrection(exposure.correction, exposure.target, frameSeconds);
     }
-    renderer.toneMappingExposure = light.exposure * exposure.correction;
+    // Exposure compensation is the drone camera's: one EV doubles the brightness.
+    const compensation = cameraRig.mode === 'fpv' ? evFactor(cam.ev) : 1;
+    renderer.toneMappingExposure = light.exposure * exposure.correction * compensation;
     applyHaze(base, light, renderer.toneMappingExposure, post !== null);
     if (post) {
       post.drawScene(renderer, scene, camera);
@@ -289,6 +330,7 @@ function start(): void {
 
   const camera = new PerspectiveCamera(VIEW_FOV_DEG, 1, 0.1, MIN_VIEW_DISTANCE_M);
   const cameraRig = new CameraRig(params.camera);
+  cameraRig.lensZoom = cam.zoom;
   bindFreeCameraControls(canvas, cameraRig);
 
   /** Shows which view is in use, and what the mouse does in it. */
@@ -297,6 +339,100 @@ function start(): void {
     canvas.classList.toggle('is-free-camera', cameraRig.mode === 'free');
   };
   refreshCameraLabel();
+
+  // The camera's features: what they put on top of the picture, and the video recorder.
+  // Photo and video are taken from the 3D view, so nothing of the display is in them.
+  const cameraOverlay = new CameraOverlay(requireElement('#camera-overlay'));
+  document.body.classList.toggle('clean-view', cam.clean);
+  /** What was saved in this visit: for the numbers in the file names, and for tests. */
+  const captures: {
+    count: number;
+    photos: number;
+    videos: number;
+    lastPhoto: SavedCapture | null;
+    lastVideo: SavedCapture | null;
+  } = { count: 0, photos: 0, videos: 0, lastPhoto: null, lastVideo: null };
+  /** Hands a finished file to the browser, which puts it with its downloads. */
+  const saveFile = (blob: Blob, name: string): void => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 60_000);
+  };
+  /** Whoever waits for the recording that is being finished (tests do). */
+  let videoWaiters: ((saved: SavedCapture | null) => void)[] = [];
+  const answerVideoWaiters = (saved: SavedCapture | null): void => {
+    const waiting = videoWaiters;
+    videoWaiters = [];
+    for (const answer of waiting) {
+      answer(saved);
+    }
+  };
+  const recorder = new VideoRecorder(browserRecorderParts(canvas), {
+    onSaved: (recording) => {
+      captures.count += 1;
+      captures.videos += 1;
+      const name = captureFileName(new Date(), captures.count, recording.type.extension);
+      saveFile(recording.blob, name);
+      const saved: SavedCapture = {
+        name,
+        type: recording.blob.type,
+        bytes: recording.blob.size,
+        width: recording.size.width,
+        height: recording.size.height,
+        seconds: recording.seconds,
+      };
+      captures.lastVideo = saved;
+      const why =
+        recording.ended === 'limit'
+          ? ` · stopped at the limit of ${Math.round(CAMERA_CHOSEN.videoLimitSeconds / 60)} minutes`
+          : recording.ended === 'resized'
+            ? ' · stopped because the picture changed its size'
+            : '';
+      toasts.push(
+        {
+          key: 'video',
+          text: `Video saved · ${formatRecordingTime(recording.seconds)} · ${formatFileSize(saved.bytes)}${why}`,
+          kind: recording.ended === 'stopped' ? 'info' : 'warning',
+        },
+        loop.simTime,
+      );
+      answerVideoWaiters(saved);
+    },
+    onFailed: (text) => {
+      toasts.push({ key: 'video', text, kind: 'warning' }, loop.simTime);
+      answerVideoWaiters(null);
+    },
+  });
+  /** Starts a recording of the view. Returns null, or why it could not be started. */
+  const startRecording = (): string | null => {
+    renderer.getDrawingBufferSize(pictureSize);
+    const problem = recorder.start(performance.now(), {
+      width: pictureSize.x,
+      height: pictureSize.y,
+    });
+    if (problem) {
+      toasts.push({ key: 'video', text: problem, kind: 'warning' }, loop.simTime);
+      return problem;
+    }
+    toasts.push({ key: 'video', text: 'Recording video', kind: 'info' }, loop.simTime);
+    audio.playTone(cameraTone('recordStart'));
+    return null;
+  };
+  const stopRecording = (reason: StopReason = 'stopped'): void => {
+    if (recorder.state !== 'recording') {
+      return;
+    }
+    audio.playTone(cameraTone('recordStop'));
+    recorder.stop(performance.now(), reason);
+  };
 
   const pictureSize = new Vector2();
   const resize = (): void => {
@@ -314,6 +450,11 @@ function start(): void {
     post?.setSize(pictureSize.x, pictureSize.y);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    // A video has one size: when the picture changes its size, the recording ends.
+    const filmed = recorder.size;
+    if (filmed && (filmed.width !== pictureSize.x || filmed.height !== pictureSize.y)) {
+      stopRecording('resized');
+    }
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -457,6 +598,13 @@ function start(): void {
       });
       drawPicture();
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
+      cameraOverlay.update({
+        droneCamera: cameraRig.mode === 'fpv',
+        zoom: cam.zoom,
+        ev: cam.ev,
+        grid: cam.grid,
+        recordingSeconds: recorder.state === 'idle' ? null : recorder.seconds(performance.now()),
+      });
       audio.setPaused(loop.paused);
       audio.update(soundFrame(sim.state, listener(pose)));
     },
@@ -554,6 +702,127 @@ function start(): void {
     refreshCameraLabel();
     drawNow();
     overlay.refreshSoon();
+  };
+
+  /** The longest side the graphics card can draw a picture with. */
+  const largestPictureSide = ((): number => {
+    const gl = renderer.getContext();
+    const number = (value: unknown): number => (typeof value === 'number' ? value : 4096);
+    const viewport: unknown = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const sides =
+      viewport instanceof Int32Array ? Math.min(number(viewport[0]), number(viewport[1])) : 4096;
+    return Math.min(
+      number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),
+      number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+      sides,
+    );
+  })();
+  /**
+   * Takes a photo: the view that is on the screen, drawn once more at the size of a
+   * photo and saved as a JPEG. The picture is copied out right after it is drawn, and
+   * the screen's own picture is drawn again before the browser shows anything, so the
+   * screen never shows the large one. While a video is recorded the photo has the size
+   * of the screen's picture: the recording must not see another size.
+   */
+  const takePhoto = (): Promise<SavedCapture | null> => {
+    renderer.getDrawingBufferSize(pictureSize);
+    const screen = { width: pictureSize.x, height: pictureSize.y };
+    const size =
+      recorder.state === 'idle'
+        ? photoSize(quality.photoWidthPx, screen, largestPictureSide)
+        : screen;
+    let larger = size.width !== screen.width || size.height !== screen.height;
+    if (larger) {
+      // Whatever went wrong before is not this photo's: the card's list of errors is
+      // emptied first, and read again once the large picture is drawn.
+      const gl = renderer.getContext();
+      for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) {
+        // Nothing to do with an old error.
+      }
+      renderer.setPixelRatio(1);
+      renderer.setSize(size.width, size.height, false);
+      renderer.getDrawingBufferSize(pictureSize);
+      post?.setSize(pictureSize.x, pictureSize.y);
+      drawPicture(true);
+      if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) {
+        // A picture this large was too much for the graphics card (its memory, most
+        // likely). The photo is then the screen's own picture, which is better than none.
+        larger = false;
+        resize();
+        drawPicture(true);
+        toasts.push(
+          {
+            key: 'photo-size',
+            text: 'The graphics card could not draw a photo that large · it has the size of the screen',
+            kind: 'warning',
+          },
+          loop.simTime,
+        );
+      }
+    } else {
+      drawPicture(true);
+    }
+    const width = canvas.width;
+    const height = canvas.height;
+    captures.count += 1;
+    const name = captureFileName(new Date(), captures.count, 'jpg');
+    const photo = new Promise<SavedCapture | null>((resolve) => {
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            toasts.push(
+              { key: 'photo', text: 'The photo could not be made', kind: 'warning' },
+              loop.simTime,
+            );
+            resolve(null);
+            return;
+          }
+          saveFile(blob, name);
+          const saved: SavedCapture = { name, type: blob.type, bytes: blob.size, width, height };
+          captures.photos += 1;
+          captures.lastPhoto = saved;
+          toasts.push(
+            {
+              key: 'photo',
+              text: `Photo saved · ${width} × ${height} · ${formatFileSize(blob.size)}`,
+              kind: 'info',
+            },
+            loop.simTime,
+          );
+          resolve(saved);
+        },
+        'image/jpeg',
+        CAMERA_CHOSEN.photoQuality,
+      );
+    });
+    if (larger) {
+      resize();
+      drawPicture(true);
+    }
+    cameraOverlay.flash();
+    audio.playTone(cameraTone('shutter'));
+    return photo;
+  };
+
+  /** A message about zoom, exposure or grid lines; it says where they show when not there. */
+  const cameraNote = (text: string): void => {
+    toasts.push(
+      {
+        key: 'camera',
+        text: cameraRig.mode === 'fpv' ? text : text + ONLY_IN_DRONE_CAMERA,
+        kind: 'info',
+      },
+      loop.simTime,
+    );
+  };
+  const setZoom = (zoom: number): void => {
+    cam.zoom = nearestZoom(zoom);
+    cameraRig.lensZoom = cam.zoom;
+  };
+  const setCleanView = (on: boolean, note: boolean): void => {
+    cam.clean = on;
+    document.body.classList.toggle('clean-view', on);
+    cameraOverlay.cleanNote(on && note ? 'Clean view · press U for the display' : '');
   };
 
   // The place that is flown in. Changing it frees the old one and builds the new one;
@@ -936,8 +1205,52 @@ function start(): void {
     openQualityMenu,
     connectDjiRc,
     nextAvoidance: nextAvoidanceMode,
+    changeZoom: (direction) => {
+      setZoom(nextZoom(cam.zoom, direction));
+      cameraNote(`Zoom ${formatZoom(cam.zoom)}`);
+    },
+    changeExposure: (direction) => {
+      cam.ev = nextEv(cam.ev, direction);
+      cameraNote(`Exposure · ${formatEv(cam.ev)}`);
+    },
+    nextGrid: () => {
+      cam.grid = nextGrid(cam.grid);
+      cameraNote(GRID_NAMES[cam.grid]);
+    },
+    toggleCleanView: () => {
+      setCleanView(!cam.clean, true);
+    },
     isPaused: () => loop.paused,
   });
+
+  // The photo and the record button, from whatever device they come. They are read once
+  // for every picture; a button counts when it goes down. While a screen is open or a
+  // place is loading they do nothing: a button pressed for the flight stick setup must
+  // not take a photo.
+  const cameraButtons = { shutter: false, record: false };
+  const readCameraButtons = (): void => {
+    const { shutter, record } = currentControls().buttons;
+    const busy =
+      joystickSetup.isOpen ||
+      worldMenu.isOpen ||
+      timeMenu.isOpen ||
+      qualityMenu.isOpen ||
+      worlds.loading;
+    if (!busy) {
+      if (shutter && !cameraButtons.shutter) {
+        void takePhoto();
+      }
+      if (record && !cameraButtons.record) {
+        if (recorder.state === 'idle') {
+          startRecording();
+        } else {
+          stopRecording();
+        }
+      }
+    }
+    cameraButtons.shutter = shutter;
+    cameraButtons.record = record;
+  };
 
   installTestHook({
     version: __APP_VERSION__,
@@ -1037,6 +1350,49 @@ function start(): void {
       raw: { ...input.raw },
       shaped: { ...input.shaped },
     }),
+    getCameraFeatures: () => ({
+      zoom: cam.zoom,
+      evSteps: cam.ev,
+      ev: formatEv(cam.ev),
+      grid: cam.grid,
+      cleanView: cam.clean,
+      fovDeg: camera.fov,
+      exposureUsed: renderer.toneMappingExposure,
+      recording: recorder.state === 'recording',
+      recordingSeconds: recorder.seconds(performance.now()),
+      videoType: recorder.videoType()?.mimeType ?? null,
+      photoWidthPx: quality.photoWidthPx,
+      photos: captures.photos,
+      videos: captures.videos,
+      lastPhoto: captures.lastPhoto ? { ...captures.lastPhoto } : null,
+      lastVideo: captures.lastVideo ? { ...captures.lastVideo } : null,
+    }),
+    setCameraFeatures: (features) => {
+      if (features.zoom !== undefined) {
+        setZoom(features.zoom);
+      }
+      if (features.ev !== undefined) {
+        cam.ev = evSteps(features.ev);
+      }
+      if (features.grid !== undefined && GRIDS.includes(features.grid)) {
+        cam.grid = features.grid;
+      }
+      if (features.cleanView !== undefined) {
+        setCleanView(features.cleanView, false);
+      }
+      drawNow();
+    },
+    takePhoto,
+    startRecording,
+    stopRecording: () => {
+      if (recorder.state !== 'recording') {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        videoWaiters.push(resolve);
+        stopRecording();
+      });
+    },
     getAudio: () => audio.snapshot(),
     getDjiRc: () => ({ ...rcLink.status(performance.now()), supported: rcSerial.supported }),
     getWorld: () => ({
@@ -1185,7 +1541,14 @@ function start(): void {
 
     stats.record(elapsed);
     // Too slow for a while: fewer pixels. Only what the flight itself draws is weighed.
-    if (dynamicResolutionOn() && !loop.paused && !worlds.loading && !document.hidden) {
+    // Not while a video is recorded: it has one size.
+    if (
+      dynamicResolutionOn() &&
+      !loop.paused &&
+      !worlds.loading &&
+      !document.hidden &&
+      recorder.state === 'idle'
+    ) {
       if (dynamic.frame(elapsed)) {
         resize();
       }
@@ -1194,6 +1557,8 @@ function start(): void {
     frameSeconds = elapsed;
     // Nothing flies while a place is being built; the view is still drawn.
     loop.frame(worlds.loading ? 0 : elapsed);
+    readCameraButtons();
+    recorder.update(timeMs);
     stickMonitor.update(input);
     refreshFlightStatus();
     refreshAvoidLabel();

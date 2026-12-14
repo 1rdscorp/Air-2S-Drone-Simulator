@@ -498,8 +498,19 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       sets it in the address. The return to home now looks with the same sensors. The
       sensors measure the rooms the flight itself meets, not the places' `raycast`; see
       the decision log._
-- [ ] **28 — Camera features** — photo capture, video recording to a file, exposure
+- [x] **28 — Camera features** — photo capture, video recording to a file, exposure
       compensation, digital zoom, grid lines, clean view without HUD.
+      _Done: B (A on a gamepad) saves a photo of the view as a JPEG, without the
+      display's text and sharper than the screen: 1920 pixels wide on Low up to the real
+      camera's 5472 on Ultra. C (X on a gamepad) starts and stops a video recording of
+      the view, saved as MP4 where the browser can and as WebM otherwise, without sound,
+      at most 10 minutes; a red REC with the time shows meanwhile. In the drone camera
+      view, ] and [ zoom in steps up to 8×, ' and ; make the picture brighter and darker
+      (±3 EV in thirds), and Y shows grid lines (thirds, or thirds with diagonals and a
+      centre mark). U takes everything off the picture and brings it back. `?zoom=`,
+      `?ev=`, `?grid=` and `?clean=` set them in the address, and a flight stick can be
+      given a photo and a video button in its setup. Nothing of this was tried on a real
+      graphics card; see the decision log._
 - [ ] **29 — Flight limits and signal** — height and distance limits; signal strength
       from distance and line of sight; weak-signal warnings; failsafe RTH.
 - [ ] **30 — Audio** — synthesised motor sound by thrust and distance, wind noise,
@@ -849,6 +860,18 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-13 — beach — The obstacle sensors see houses, the hotel, the rocks and the inside of the arch without any change: they measure the rooms the flight collides with. A browser test flies through the arch with the sensors on and is stopped in front of the rock beside it.
 - 2026-12-13 — beach — A seed keeps the swell it had: its direction is drawn before anything new. — Otherwise every picture of the Beach's sea would have changed for no reason.
 - 2026-12-13 — beach — Not done: a waterfall into the cove, a building on the pier's head (one photograph has one), people, cars and cyclists, overhangs and caves in the cliffs, surf that breaks on the rocks, waves that turn into the cove, lamps that light the walls. Not checked on a real graphics card: how the town and the cliffs look with High and Ultra, and the frame rate.
+- 2026-12-14 — step 28 — A photo and a video are of the view that is on the screen, whichever of the three it is, without the display's text. — One rule that needs no explaining: what is saved is what is seen. In the drone camera view that is what the aircraft's camera would record; the chase and the free view give pictures of the aircraft itself, which a pilot wants too.
+- 2026-12-14 — step 28 — Zoom, exposure compensation and grid lines belong to the aircraft's camera and show in the drone camera view only; changed in another view, the message says where they show. — A zoomed chase camera would put the aircraft out of the picture, and one camera with settings that sometimes count for another would be hard to follow.
+- 2026-12-14 — step 28 — A photo is the same view drawn once more, larger, on the screen's own canvas, copied out at once, and the screen's picture is drawn again before the browser shows anything. Its width goes with the graphics quality: 1920 (Low), 2736 (Medium), 4104 (High), 5472 (Ultra, the published width of the real photos); its shape is the window's, so the photo frames exactly what the screen frames (a 16:9 window on Ultra gives the real camera's 5472 × 3078). — Drawing into a picture off the screen was the other way; the renderer does not tone-map there, so the colours would have needed a second path. A photo in the sensor's own 3:2 shape would show more above and below than the screen and the grid lines.
+- 2026-12-14 — step 28 — If the graphics card reports an error for the large picture (too little memory, most likely), the photo is taken again at the size of the screen and a message says so. — Better than a black photo. Whether Ultra's 20 megapixels with eight samples fit a real card could not be tried here.
+- 2026-12-14 — step 28 — Video is the browser's own recorder on the canvas: 30 pictures a second, MP4 (H.264) where the browser offers it and WebM otherwise, about 5.5 bits a pixel between 6 and 45 Mbit/s, no sound, in pieces of a second, ended by itself after 10 minutes. — No library and no encoder of our own. The real aircraft records no sound either. The limit keeps a forgotten recording from filling the browser's memory: the file is held there until it is saved.
+- 2026-12-14 — step 28 — A video has one size. While one is recorded, dynamic resolution rests, a photo is the screen's picture at its own size, and a change of the picture's size (the window, the graphics quality) ends the recording and saves it. — A stream that changes size in the middle breaks some encoders; ending cleanly loses nothing that was recorded.
+- 2026-12-14 — step 28 — Files are named `Air2S-day-time-number` with the pilot's own clock and a running number of the visit, and go where the browser puts downloads. — No maker's name in a file the simulator makes. A page cannot choose a folder without asking for every file.
+- 2026-12-14 — step 28 — Digital zoom is steps of 1×, 2×, 3×, 4×, 6× and 8×, whatever the size of the video; it narrows the field of view, so the zoomed picture stays sharp. — DJI's largest zoom depends on the video size (4× at 4K, 6× at 2.7K, 8× at 1080p) and enlarges pixels; the simulator has no video sizes to choose yet, and a blurred picture would teach nothing.
+- 2026-12-14 — step 28 — Exposure compensation is ±3 EV in thirds and multiplies the exposure of the picture, on top of automatic exposure; the meter does not see it. — The range is the one commonly given for this camera; it was not found on DJI's specification page, so it is kept with the chosen values (`CAMERA_CHOSEN`). The picture on the screen is the photo and the video, so there is no separate exposure for them.
+- 2026-12-14 — step 28 — Keys: [ and ] zoom, ; and ' exposure, Y grid lines, U clean view; B and C were already the photo and the record button. The camera's readouts are a strip above the status line, not part of the flight display. — The flight display shows the simulation's state and nothing else; the camera's settings are not part of it. In the clean view a running REC stays, so a recording is not forgotten.
+- 2026-12-14 — step 28 — The shutter and the record button count when they go down, read once for every picture, and do nothing while a list or the flight stick setup is open. — A button pressed to answer the setup must not take a photo.
+- 2026-12-14 — step 28 — Not done: video sizes and frame rates to choose, zoom that follows them, photos in 3:2 whatever the window, bracketing, panoramas, the automatic flights (QuickShots are Step 31), sound in the video, a self-timer, a gallery, focus and aperture, motion blur. Not verified: anything on a real graphics card — large photos, MP4 from real Chrome, the size and smoothness of a recording.
 
 ---
 

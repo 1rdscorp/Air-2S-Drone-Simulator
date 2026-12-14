@@ -226,6 +226,32 @@ everything solid in any light; the real ones can miss thin branches, wires, glas
 water, and do not work in the dark. Your choice is kept for the next visit; in the
 address, `?avoid=off`, `?avoid=brake` or `?avoid=bypass` sets it.
 
+**The camera:** the aircraft's camera takes photos and records video, and both are saved
+as files by your browser (in its Downloads folder).
+
+- **Photo:** press **B** (A on a gamepad). The file is a JPEG of what is on the screen,
+  without the display's text, and sharper than the screen: its width goes with the
+  graphics quality, from 1920 pixels (Low) to 5472 pixels (Ultra, the width of the real
+  camera's photos).
+- **Video:** press **C** (X on a gamepad) to start, and again to stop. A red "REC" with
+  the running time shows while it records. The file is an MP4 where the browser can
+  make one (Chrome and Edge can), otherwise a WebM. It has the size of the picture on
+  the screen and no sound, like the real aircraft's video. A recording stops by itself
+  after 10 minutes, and when the window changes its size.
+- **Zoom:** **]** zooms in and **[** out, in steps of 1×, 2×, 3×, 4×, 6× and 8×.
+- **Brighter and darker** (exposure compensation): **'** makes the picture brighter and
+  **;** darker, in thirds of a step, up to three steps either way ("EV +0.7").
+- **Grid lines:** **Y** switches between none, thirds, and thirds with diagonals and a
+  centre mark. They help with framing and are never in a photo or a video.
+- **Clean view:** **U** takes everything off the picture: the display, the labels, the
+  stick monitor. U again brings it back. A running "REC" stays.
+
+Zoom, brightness and grid lines belong to the aircraft's own camera, so they show in the
+drone camera view (press **V**). Photo and video work in every view and save the view
+you are looking at. The first time, the browser may ask whether this page may save
+several files: say yes. In the address: `?zoom=4`, `?ev=-1`, `?grid=thirds` (or
+`diagonals`) and `?clean=1`.
+
 There is sound: the four motors, which rise in a climb or at speed and fall in a descent,
 the air rushing past, and short tones for take-off, landing, the return to home, a change of mode and for
 warnings, the battery's among them, and the beeps of the obstacle sensors. Browsers only allow sound after a key press or a click, so it starts with your
@@ -260,7 +286,12 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | R / F              | Tilt the camera up / down, between level and straight down                                                                                                                     |
 | Z                  | Camera back to level                                                                                                                                                           |
 | X                  | Camera straight down (Z and X also work while R or F is still held: the key pressed last counts)                                                                               |
-| C, B               | Record, photo (shown, but no effect yet)                                                                                                                                       |
+| B                  | Take a photo                                                                                                                                                                   |
+| C                  | Start a video recording; C again stops it and saves the file                                                                                                                   |
+| [ / ]              | Drone camera: zoom out / in (1× to 8×)                                                                                                                                         |
+| ; / '              | Drone camera: darker / brighter (exposure compensation, ±3 EV in thirds)                                                                                                       |
+| Y                  | Drone camera: grid lines (none, thirds, thirds with diagonals and centre)                                                                                                      |
+| U                  | Clean view: hide or show everything on top of the picture                                                                                                                      |
 
 There are two ways to take off and to land, as on the real aircraft:
 
@@ -278,7 +309,7 @@ it once so the browser can see it.
 | Right / left trigger    | Tilt the camera up / down                   |
 | D-pad left / up / right | Cine / Normal / Sport mode                  |
 | Start                   | Take off / land                             |
-| Y, B, X, A              | Return to home, flight pause, record, photo |
+| Y, B, X, A              | Return to home, flight pause, video, photo  |
 | Left / right bumper     | Camera back to level / camera straight down |
 
 To change which stick does what, add the stick mode to the address:
@@ -303,8 +334,8 @@ it off:** the controller commands a switched-on aircraft whatever is plugged int
 
 The controller's buttons are not sent over the cable, so take off and land with **T** on
 the keyboard, or start the motors as on the real aircraft with both sticks down and
-inward. Flight modes stay on 1 / 2 / 3. The next time you open the simulator the
-controller is connected again without asking.
+inward. Flight modes stay on 1 / 2 / 3, and photo and video on **B** and **C**. The next
+time you open the simulator the controller is connected again without asking.
 
 Before you fly the real aircraft again, switch the controller off and on once.
 
@@ -329,9 +360,10 @@ then says "Flight stick found".
   Enter skips a control you do not have or do not want; whatever you skip stays on the
   keyboard. At the end it shows the list; Enter saves it, Esc closes without saving.
 - **Buttons** on the stick can take off and land, pause the flight, send the aircraft
-  home, level the camera, point it down and choose the flight mode. A hat switch counts
-  as buttons. (A setup saved before the return to home existed has no button for it:
-  press J and go through it again, or use H on the keyboard.)
+  home, level the camera, point it down, choose the flight mode, take a photo and start
+  and stop a video. A hat switch counts as buttons. (A setup saved before a button
+  existed has none for it: press J and go through it again, or use the keyboard: H for
+  the return to home, B for a photo, C for video.)
 - **A throttle lever** that stays where you put it is recognised: its middle then means
   "hold the height", forward of it climbs and behind it descends.
 - The setup is remembered in this browser. Press J again to change it.
@@ -361,6 +393,7 @@ ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east
 `high` or `ultra` uses that quality whatever is chosen in the panel, and `?dynres=1` or
 `?dynres=0` switches dynamic resolution on or off. The battery: `?drain=10`, `?battery=30`
 and `?rthalt=60`, as described above. Obstacle sensing: `?avoid=off`, `brake` or `bypass`.
+The camera: `?zoom=4`, `?ev=-1`, `?grid=thirds` and `?clean=1`.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

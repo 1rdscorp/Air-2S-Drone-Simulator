@@ -1,4 +1,5 @@
-import { BATTERY_CHOSEN, RTH_CHOSEN } from '../drone/air2s.config';
+import { AIR_2S_SPECS, BATTERY_CHOSEN, CAMERA_CHOSEN, RTH_CHOSEN } from '../drone/air2s.config';
+import { type GridId, GRIDS } from '../camera/cameraFeatures';
 import { CAMERA_MODES, type CameraMode } from '../camera/cameraRig';
 import { AVOIDANCE_MODES, type AvoidanceMode } from '../drone/obstacleSensing';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
@@ -64,6 +65,14 @@ export interface SimParams {
   camera: CameraMode;
   /** Lets the camera gimbal tilt above level, up to +24°. Address name: `gimbalup`. */
   gimbalUpward: boolean;
+  /** Digital zoom of the drone camera, 1 to 8; the nearest of its steps is used. */
+  zoom: number;
+  /** Exposure compensation of the drone camera in EV, -3 to 3, used in thirds. */
+  ev: number;
+  /** Grid lines over the drone camera's picture. */
+  grid: GridId;
+  /** Start with nothing on top of the picture (clean view). */
+  clean: boolean;
   /** How many times faster than the real one the battery runs down; 0 never. */
   drain: number;
   /** The charge a flight starts with, in percent. */
@@ -103,6 +112,10 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   sticks: true,
   camera: 'chase',
   gimbalUpward: false,
+  zoom: 1,
+  ev: 0,
+  grid: 'off',
+  clean: false,
   drain: 1,
   battery: 100,
   returnAltitude: RTH_CHOSEN.altitude,
@@ -222,6 +235,12 @@ export function parseParams(search: string): ParsedParams {
   params.sticks = flag('sticks', DEFAULT_PARAMS.sticks);
   params.camera = oneOf('camera', CAMERA_MODES) ?? DEFAULT_PARAMS.camera;
   params.gimbalUpward = flag('gimbalup', DEFAULT_PARAMS.gimbalUpward);
+  params.zoom = numberBetween('zoom', 1, AIR_2S_SPECS.camera.maxDigitalZoom) ?? DEFAULT_PARAMS.zoom;
+  params.ev =
+    numberBetween('ev', -CAMERA_CHOSEN.evLimitStops, CAMERA_CHOSEN.evLimitStops) ??
+    DEFAULT_PARAMS.ev;
+  params.grid = oneOf('grid', GRIDS) ?? DEFAULT_PARAMS.grid;
+  params.clean = flag('clean', DEFAULT_PARAMS.clean);
   params.drain = numberBetween('drain', 0, BATTERY_CHOSEN.maxDrain) ?? DEFAULT_PARAMS.drain;
   params.battery = numberBetween('battery', 0, 100) ?? DEFAULT_PARAMS.battery;
   params.returnAltitude =

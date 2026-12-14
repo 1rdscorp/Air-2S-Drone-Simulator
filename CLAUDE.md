@@ -99,13 +99,15 @@ Notes for headless and cloud sessions:
   (how many times faster than the real one the battery runs down; 0 never),
   `?battery=0..100` (the charge a flight starts with), `?rthalt=20..500` (the height a
   return to home climbs to, in metres), `?avoid=off|brake|bypass` (what the obstacle
-  sensors do, whatever was chosen with the O key).
+  sensors do, whatever was chosen with the O key), `?zoom=1..8` (the drone camera's
+  zoom; the nearest step), `?ev=-3..3` (its exposure compensation), `?grid=off|thirds|diagonals`
+  (its grid lines), `?clean=1` (nothing on top of the picture).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getStats()`, `getInput()`, `getAudio()`,
+  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -372,6 +374,49 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   test field.
 - Not there yet: sensors that fail in the dark, on thin things and over water; the cone
   the real sensors see; going round backwards; a way out of a dead end.
+
+## Camera features
+
+- `camera/cameraFeatures.ts` is the camera's features as plain numbers and words: the
+  zoom steps, exposure compensation in steps of a third of an EV, the grids and their
+  lines, the size of a photo, the names of files, the kinds of video and their bit rate.
+  Its numbers are `CAMERA_CHOSEN` in `air2s.config.ts`; the published ones (photo size,
+  largest zoom) are in `AIR_2S_SPECS.camera`.
+- Zoom, exposure compensation and grid lines are the aircraft's camera's: they show in
+  the drone camera view only (`CameraRig.lensZoom` narrows its field of view;
+  `drawPicture` multiplies the exposure). Photo and video are of whatever view is on the
+  screen. They are taken from the canvas, so nothing of the display is ever in them.
+- A photo (`takePhoto` in `main.ts`) is the view drawn once more at the photo's size on
+  the screen's own canvas (`drawPicture(true)`: no metering, the exposure in use),
+  copied out with `canvas.toBlob` in the same moment, and the screen's picture is drawn
+  again before the browser shows anything. Its width is the quality's `photoWidthPx`,
+  its shape the window's (`photoSize`). If the graphics card reports an error for the
+  large picture, the photo is taken at the size of the screen and a message says so.
+- `camera/videoRecorder.ts` is the recording around the browser's `MediaRecorder`: told
+  the time and given the browser's parts (`RecorderParts`), tested with stand-ins. A
+  video has one size: while one is recorded, dynamic resolution rests, a photo has the
+  screen's size, and `resize()` ends the recording when the picture's size changes.
+- The shutter and the record button are `buttons.shutter` and `buttons.record` of the
+  `ControlFrame`, from any device (B and C on the keyboard, A and X on a gamepad, a
+  mapped button of a flight stick). `readCameraButtons` reads them once for every
+  picture; a button counts when it goes down, and not while a list, the flight stick
+  setup or a loading screen is open. They work while paused.
+- Files are handed to the browser as downloads (`saveFile`), named by `captureFileName`.
+- `ui/cameraOverlay.ts` is what lies on the picture: the grid (`#camera-grid`), the
+  strip above the status line (`#camera-strip`: `data-hud="rec"`, `zoom`, `ev`), the
+  blink of a photo and the note of the clean view, all inside `#camera-overlay`. The
+  clean view is the class `clean-view` on the body; a running REC stays visible in it.
+- The blink, the note and the recording's time run in real time: they are never in a
+  reference picture (the specs hide `#camera-overlay`), and none of them is in a photo.
+- Messages about the camera are toasts like the flight's (`key: 'camera'`, `'photo'`,
+  `'video'`); its tones are `cameraTone` in `soundModel.ts`.
+- Browser tests: `sim/e2e/cameraFeatures.spec.ts`. A saved file arrives as a download
+  (`page.waitForEvent('download')`); the photo is compared with the view by making both
+  small. The video tests run in real time and have a long limit.
+- Headless Chromium records MP4 (H.264) here; never judge the frame rate or the size of
+  a recording there. Nothing of this was seen on a real graphics card.
+- Not there yet: video sizes and frame rates to choose, zoom limits that follow them,
+  photos in 3:2 whatever the window, sound in the video, bracketing, a self-timer.
 
 ## Graphics quality and post-processing
 
@@ -876,8 +921,8 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - When such a test fails, look at the actual picture before anything else. If the view
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
-  the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu` and `#avoid-label`
-  among them; a new overlay has to be
+  the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label` and
+  `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with
@@ -917,7 +962,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - All Air 2S numbers live in `sim/src/drone/air2s.config.ts`: published values with their
   source in `AIR_2S_SPECS`; chosen and tuned values (not published) separately in
   `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN`, `BATTERY_CHOSEN`,
-  `RTH_CHOSEN`, `SENSING_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
+  `RTH_CHOSEN`, `SENSING_CHOSEN`, `CAMERA_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
 - What the aircraft is doing is its flight phase (motors off, idle, taking off, flying,
   landing, returning, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
   buttons; `flightModel.ts` moves the aircraft for that phase and decides what touching

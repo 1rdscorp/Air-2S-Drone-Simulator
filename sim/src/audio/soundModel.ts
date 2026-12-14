@@ -365,6 +365,37 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
   }
 }
 
+/** What the camera does that is heard. */
+export type CameraSound = 'shutter' | 'recordStart' | 'recordStop';
+
+/**
+ * The camera's tones: a shutter is two short knocks, as a camera's curtain opens and
+ * closes; a recording starts with one high note and ends with two.
+ */
+export function cameraTone(sound: CameraSound): ToneSpec {
+  switch (sound) {
+    case 'shutter':
+      return {
+        name: 'shutter',
+        notes: [
+          { frequency: 2400, slideTo: 700, start: 0, duration: 0.03, shape: 'square', level: 0.3 },
+          {
+            frequency: 1700,
+            slideTo: 500,
+            start: 0.07,
+            duration: 0.04,
+            shape: 'square',
+            level: 0.26,
+          },
+        ],
+      };
+    case 'recordStart':
+      return melody('recordStart', [1175], { length: 0.12, level: 0.4 });
+    case 'recordStop':
+      return melody('recordStop', [1175, 1175], { length: 0.08, gap: 0.06, level: 0.4 });
+  }
+}
+
 /** How long a tone lasts from its first note to the end of its last, in seconds. */
 export function toneLength(tone: ToneSpec): number {
   return Math.max(0, ...tone.notes.map((note) => note.start + note.duration));

@@ -253,6 +253,8 @@ test.describe('flight stick setup', () => {
     await skip(page, 'Cine mode');
     await skip(page, 'Normal mode');
     await answer(page, 'Sport mode', 'stick', { press: [9] }, { press: [] });
+    await skip(page, 'Photo');
+    await skip(page, 'Video');
 
     await expect(setup(page)).toHaveAttribute('data-phase', 'summary', { timeout: 15_000 });
     const summary = setupText(page, 'note');
@@ -317,6 +319,8 @@ test.describe('flight stick setup', () => {
       await skip(page, title);
     }
     await skip(page, 'Sport mode');
+    await skip(page, 'Photo');
+    await skip(page, 'Video');
     await expect(setup(page)).toHaveAttribute('data-phase', 'summary', { timeout: 15_000 });
     await page.locator('[data-setup="skip"]').click(); // the Save button
     await expect(label(page)).toHaveText('Flight stick ready · J to change');
@@ -416,6 +420,8 @@ test.describe('stick and throttle together', () => {
     for (const title of ['Camera straight down', 'Cine mode', 'Normal mode', 'Sport mode']) {
       await skip(page, title);
     }
+    await skip(page, 'Photo');
+    await skip(page, 'Video');
 
     await expect(setup(page)).toHaveAttribute('data-phase', 'summary', { timeout: 15_000 });
     await expect(setupText(page, 'note')).toContainText(

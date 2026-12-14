@@ -101,6 +101,8 @@ describe('SetupSession', () => {
       'modeC',
       'modeN',
       'modeS',
+      'shutter',
+      'record',
     ]);
   });
 
@@ -180,7 +182,7 @@ describe('SetupSession', () => {
     bench.answerAxis(2, 1); // thumb stick left / right
     bench.answerAxis(3, -1); // thumb stick up
     bench.answerAxis(5, 1);
-    for (const button of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    for (const button of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       bench.answerButton(button);
     }
     bench.untilAsked();
@@ -205,6 +207,8 @@ describe('SetupSession', () => {
         modeC: { device: STICK, button: 5 },
         modeN: { device: STICK, button: 6 },
         modeS: { device: STICK, button: 7 },
+        shutter: { device: STICK, button: 8 },
+        record: { device: STICK, button: 9 },
       },
     });
   });
@@ -250,7 +254,7 @@ describe('SetupSession', () => {
     bench.session.back(bench.now, bench.devices());
 
     expect(bench.session.phase).not.toBe('summary');
-    expect(bench.session.step?.id).toBe('modeS');
+    expect(bench.session.step?.id).toBe('record');
   });
 
   it('does not offer a button twice, nor a flight axis as a button', () => {
