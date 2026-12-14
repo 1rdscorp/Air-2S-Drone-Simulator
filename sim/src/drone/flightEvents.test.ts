@@ -10,8 +10,10 @@ import {
   type FlightEvent,
   obstacleEvents,
   phaseEvents,
+  signalEvents,
   windEvents,
 } from './flightEvents';
+import { hoverAwayFromHome } from './flightTestKit';
 
 type Input = Partial<
   Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode' | 'connected'>
@@ -441,3 +443,85 @@ describe('obstacle events', () => {
     expect(obstacleEvents(held, { ...held, avoidNote: 'round' })).toEqual(['obstacleRound']);
   });
 });
+
+describe('signal events', () => {
+  const fine = hoverAwayFromHome(0, -500, 40);
+
+  it('names a signal that has become weak or is lost, and says whether something is in the way', () => {
+    expect(signalEvents(fine, { ...fine, signalLevel: 'weak' })).toEqual([
+      { type: 'signalWeak', blocked: false },
+    ]);
+    expect(signalEvents(fine, { ...fine, signalLevel: 'weak', signalBlocked: 14 })).toEqual([
+      { type: 'signalWeak', blocked: true },
+    ]);
+    const weak = { ...fine, signalLevel: 'weak' as const };
+    expect(signalEvents(weak, { ...weak, signalLevel: 'lost', signalBlocked: 80 })).toEqual([
+      { type: 'signalLost', blocked: true },
+    ]);
+    // Weak that has become good again is not news.
+    expect(signalEvents(weak, fine)).toEqual([]);
+    expect(signalEvents(fine, { ...fine, signalDb: 12 })).toEqual([]);
+  });
+
+  it('says when the signal is back, unless it is only that the motors have stopped', () => {
+    const lost = { ...fine, signalLevel: 'lost' as const };
+    expect(signalEvents(lost, weakened(fine))).toEqual([{ type: 'signalRestored' }]);
+    expect(signalEvents(lost, fine)).toEqual([{ type: 'signalRestored' }]);
+    expect(signalEvents(lost, { ...fine, phase: 'crashed' })).toEqual([]);
+  });
+
+  it('names what the aircraft does after six seconds without the controller', () => {
+    const waiting = { ...fine, signalLevel: 'lost' as const, linkLostSeconds: 5.99 };
+    const acted = { ...waiting, linkLostSeconds: 6, failsafeActed: true };
+    expect(signalEvents(waiting, { ...acted, phase: 'returning', returnBySignal: true })).toEqual([
+      { type: 'failsafeReturn' },
+    ]);
+    expect(signalEvents(waiting, { ...acted, phase: 'landing' })).toEqual([
+      { type: 'failsafeLanding' },
+    ]);
+    expect(signalEvents(waiting, acted)).toEqual([{ type: 'failsafeHover' }]);
+    expect(signalEvents(acted, acted)).toEqual([]);
+  });
+
+  it('leaves the words about a return or a landing it began itself to those events', () => {
+    const waiting = { ...fine, signalLevel: 'lost' as const };
+    expect(
+      phaseEvents(waiting, {
+        ...waiting,
+        phase: 'returning',
+        returnBySignal: true,
+        failsafeActed: true,
+      }),
+    ).toEqual([]);
+    expect(phaseEvents(waiting, { ...waiting, phase: 'landing', failsafeActed: true })).toEqual([]);
+    // A return the pilot began is the pilot's.
+    expect(phaseEvents(fine, { ...fine, phase: 'returning' })).toEqual(['returnStarted']);
+  });
+
+  it('reports a flight out of range from start to finish', () => {
+    const sim = new Simulation({ signalRange: 300 });
+    sim.reset(40);
+    const seen: string[] = [];
+    const flyOn = (seconds: number, input: Input, until: () => boolean = () => false): void => {
+      for (let i = 0; i < seconds * SIM_HZ && !until(); i++) {
+        sim.step(SIM_DT, frame(input));
+        sim.drainEvents((event) => seen.push(event.type));
+      }
+    };
+    flyOn(60, { pitch: 1 }, () => sim.state.phase === 'returning');
+    flyOn(200, {}, () => sim.state.phase === 'motorsOff');
+    expect(seen).toEqual([
+      'signalWeak',
+      'signalLost',
+      'failsafeReturn',
+      'signalRestored',
+      'homeReached',
+      'landed',
+    ]);
+  });
+});
+
+/** The same state with a signal that is only weak. */
+function weakened<T extends { signalLevel: string }>(state: T): T {
+  return { ...state, signalLevel: 'weak' };
+}

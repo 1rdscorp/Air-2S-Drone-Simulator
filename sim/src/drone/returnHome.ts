@@ -83,6 +83,8 @@ export function startReturn(
 ): void {
   state.batteryReturnCountdown = 0;
   state.returnByBattery = byBattery;
+  // Whoever begins a return for want of signal says so afterwards.
+  state.returnBySignal = false;
   if (distanceFromHome(state) < RTH_CHOSEN.landWithin) {
     state.phase = 'landing';
     return;

@@ -49,7 +49,7 @@ const fly = (page: Page, seconds: number, controls: Controls = {}) =>
 async function hideOverlays(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
-      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #camera-overlay, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+      '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #limit-label, #camera-overlay, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
   });
 }
 
@@ -90,7 +90,9 @@ test.describe('the hills', () => {
   test('a fast flight: the land keeps coming, and is never built by the page itself', async ({
     page,
   }) => {
-    await openHills(page);
+    // Without the signal model: this low and this far, a ridge comes between the pilot and
+    // the aircraft, and it would turn for home (see flightLimits.spec.ts).
+    await openHills(page, '&range=off');
     const start = await state(page);
     await page.evaluate(() => window.__sim?.reset({ height: 80 }));
 

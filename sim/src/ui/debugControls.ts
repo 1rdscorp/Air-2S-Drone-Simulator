@@ -40,6 +40,8 @@ export interface DebugActions {
   connectDjiRc(): void;
   /** The next choice for the obstacle sensors: brake, bypass, off. */
   nextAvoidance(): void;
+  /** The next height limit: 120 m, 250 m, 500 m. */
+  nextHeightLimit(): void;
   /** The drone camera's zoom: one step in (1) or out (-1). */
   changeZoom(direction: 1 | -1): void;
   /** The drone camera's exposure compensation: one step brighter (1) or darker (-1). */
@@ -140,6 +142,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyO':
         if (!event.repeat) {
           actions.nextAvoidance();
+        }
+        break;
+      case 'KeyQ':
+        if (!event.repeat) {
+          actions.nextHeightLimit();
         }
         break;
       case 'BracketLeft':

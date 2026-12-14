@@ -10,6 +10,7 @@ import {
   formatHeading,
   formatHeight,
   formatObstacle,
+  formatSignal,
   formatSpeed,
   formatWindWarning,
   hudValues,
@@ -253,5 +254,36 @@ describe('display text', () => {
     expect(formatBattery(20.01)).toBe('21%');
     expect(formatBattery(0.2)).toBe('1%');
     expect(formatBattery(0)).toBe('0%');
+  });
+});
+
+describe('signal and limits on the display', () => {
+  it('shows the signal as bars and as what it means', () => {
+    expect(hudValues(flying(), 'N').signalBars).toBe(5);
+    expect(hudValues(flying(), 'N').signal).toBe('good');
+    const weak = hudValues(flying({ signalDb: 4, signalLevel: 'weak' }), 'N');
+    expect(weak.signalBars).toBe(1);
+    expect(weak.signal).toBe('weak');
+    const lost = hudValues(flying({ signalDb: -3, signalLevel: 'lost' }), 'N');
+    expect(lost.signalBars).toBe(0);
+    expect(lost.signal).toBe('lost');
+  });
+
+  it('shows a controller that is gone as no signal', () => {
+    const gone = hudValues(flying({ linkLostSeconds: 0.5 }), 'N');
+    expect(gone.signalBars).toBe(0);
+    expect(gone.signal).toBe('lost');
+  });
+
+  it('says when the aircraft is at a flight limit', () => {
+    expect(hudValues(flying(), 'N').heightLimited).toBe(false);
+    expect(hudValues(flying({ heightLimited: true }), 'N').heightLimited).toBe(true);
+    expect(hudValues(flying({ distanceLimited: true }), 'N').distanceLimited).toBe(true);
+  });
+
+  it('puts the signal into words', () => {
+    expect(formatSignal(5)).toBe('Signal 5 of 5');
+    expect(formatSignal(2)).toBe('Signal 2 of 5');
+    expect(formatSignal(0)).toBe('No signal');
   });
 });

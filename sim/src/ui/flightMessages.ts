@@ -1,4 +1,4 @@
-import { BATTERY_CHOSEN, FLIGHT_PROCEDURE, MODE_LIMITS } from '../drone/air2s.config';
+import { AIR_2S_SPECS, BATTERY_CHOSEN, FLIGHT_PROCEDURE, MODE_LIMITS } from '../drone/air2s.config';
 import type { FlightEvent } from '../drone/flightEvents';
 import { FLIGHT_MODE_NAMES } from '../input/types';
 import type { ToastMessage } from './toasts';
@@ -96,5 +96,38 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('battery', 'Battery empty · motors stopped');
     case 'takeoffRefused':
       return warning('battery', 'Battery too low to take off');
+    case 'signalWeak':
+      return warning(
+        'signal',
+        event.blocked
+          ? 'Weak signal · something is between you and the aircraft · climb or come back'
+          : 'Weak signal · the aircraft is far away · come back',
+      );
+    case 'signalLost':
+      return warning(
+        'signal',
+        event.blocked
+          ? 'Signal lost · something is between you and the aircraft'
+          : 'Signal lost · the aircraft is out of range',
+      );
+    case 'signalRestored':
+      return info('signal', 'Signal restored');
+    case 'failsafeReturn':
+      return warning('flight', `No signal for ${NO_SIGNAL_SECONDS} s · returning to home`);
+    case 'failsafeLanding':
+      return warning('flight', `No signal for ${NO_SIGNAL_SECONDS} s · landing`);
+    case 'failsafeHover':
+      return warning('flight', `No signal for ${NO_SIGNAL_SECONDS} s · hovering until it is back`);
+    case 'heightLimit':
+      return warning('limit', `Height limit reached${limitText(event.limit, 'above home')}`);
+    case 'distanceLimit':
+      return warning('limit', `Distance limit reached${limitText(event.limit, 'from home')}`);
   }
+}
+
+const NO_SIGNAL_SECONDS = AIR_2S_SPECS.failsafeDelaySeconds;
+
+/** The limit after the words, for example " · 120 m above home"; nothing when it is not known. */
+function limitText(limit: number | undefined, where: string): string {
+  return limit !== undefined && Number.isFinite(limit) ? ` · ${Math.round(limit)} m ${where}` : '';
 }

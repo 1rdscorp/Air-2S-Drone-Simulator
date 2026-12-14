@@ -511,8 +511,25 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       `?ev=`, `?grid=` and `?clean=` set them in the address, and a flight stick can be
       given a photo and a video button in its setup. Nothing of this was tried on a real
       graphics card; see the decision log._
-- [ ] **29 — Flight limits and signal** — height and distance limits; signal strength
+- [x] **29 — Flight limits and signal** — height and distance limits; signal strength
       from distance and line of sight; weak-signal warnings; failsafe RTH.
+      _Done: the aircraft climbs no higher than 120 m above its home point; Q (or the
+      label "Height limit" in the corner) changes that to 250 m and 500 m, and the
+      choice is kept. At the limit the height reads "MAX" in amber, a message says
+      so, and the aircraft still flies everywhere else. A distance limit works the same
+      way and is off unless the address sets it (`?maxdist=`). The controller's signal
+      is shown as five bars next to the battery. It gets weaker with distance (12 km in
+      the open, as published) and with whatever stands in the straight line between the
+      pilot, who stands at the home point, and the aircraft: hills, buildings, trees.
+      A weak signal is warned of, and the message says whether the aircraft is far away
+      or something is in between. Without a signal the sticks and buttons do nothing
+      and the aircraft hovers; after 6 seconds, as in DJI's manual, it returns to home
+      by itself, and the return can be stopped once the signal is back. `?signallost=`
+      makes it hover or land there instead, `?range=` sets how far the signal reaches
+      (`?range=off`: it never fades),
+      `?maxheight=` the height limit. A controller that is unplugged counts as no
+      signal too. The radio is a simple model, not a measured one; see the decision
+      log._
 - [ ] **30 — Audio** — synthesised motor sound by thrust and distance, wind noise,
       warning tones and spoken-style prompts, ambient sound per environment.
   - First part done on 2026-11-23, brought forward at the owner's request: motor sound by
@@ -872,6 +889,18 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-14 — step 28 — Keys: [ and ] zoom, ; and ' exposure, Y grid lines, U clean view; B and C were already the photo and the record button. The camera's readouts are a strip above the status line, not part of the flight display. — The flight display shows the simulation's state and nothing else; the camera's settings are not part of it. In the clean view a running REC stays, so a recording is not forgotten.
 - 2026-12-14 — step 28 — The shutter and the record button count when they go down, read once for every picture, and do nothing while a list or the flight stick setup is open. — A button pressed to answer the setup must not take a photo.
 - 2026-12-14 — step 28 — Not done: video sizes and frame rates to choose, zoom that follows them, photos in 3:2 whatever the window, bracketing, panoramas, the automatic flights (QuickShots are Step 31), sound in the video, a self-timer, a gallery, focus and aperture, motion blur. Not verified: anything on a real graphics card — large photos, MP4 from real Chrome, the size and smoothness of a recording.
+- 2026-12-14 — step 29 — The pilot stands at the home point, with the controller 1.5 m above it, for the whole flight. — The simulator has no pilot to place; the home point is where the motors were started, which is where a pilot stands. The signal is full while the motors are off.
+- 2026-12-14 — step 29 — The signal is a number of decibels to spare: 20 · log10(range / distance), less 1 dB for every metre of something solid in the straight line between pilot and aircraft, at most 40 dB. 0 and less is no signal; below 6 dB it is weak (good again from 8 dB, heard again from 2 dB, so it does not flicker). Five bars are 20 dB and more. — The range in the open is the published 12 km (FCC; 8 km CE). The rest is chosen: DJI publishes no link budget. In the open the signal falls with the square of the distance, which is physics; 1 dB a metre and the cap of 40 dB are a guess that gives the right feel: behind one tree nothing happens, behind a house the bars drop, behind a hill or a tower block the 12 km shrink to about 120 m. Water takes nothing away.
+- 2026-12-14 — step 29 — What is solid is asked of the same rooms the flight collides with, every 1.5 m along the line (at most 160 spots, so coarser beyond 240 m), ten times a second, and the result is smoothed over 0.6 s. — Nothing new to keep in step with the places, as with the obstacle sensors. Far away a thin thing can fall between two spots; land and buildings do not.
+- 2026-12-14 — step 29 — Without a signal the aircraft flies as with centred sticks and no buttons: it hovers. After 6 seconds it returns to home by itself; `?signallost=hover` or `land` chooses otherwise. A take-off is finished first; a landing or a return that is under way goes on. — "Failsafe RTH automatically activates after the remote controller signal is lost for more than 6 seconds" is DJI's manual. The three choices are the ones commonly described for DJI's app; they were not found in the manual pages read. A controller that is unplugged from the PC counts the same; before, the aircraft hovered for ever.
+- 2026-12-14 — step 29 — When the signal is back during such a return, the return goes on, and the pilot can stop it with the return-to-home button or flight pause. — What the real aircraft does then was not found in the manual; this is the choice that never surprises: the aircraft keeps doing the safe thing until told otherwise.
+- 2026-12-14 — step 29 — Not built: the 50 m the real aircraft first flies back along the way it came before it turns for home. — It needs a record of the flown path; the straight return with its obstacle sensors gets home as well. Noted as not there yet.
+- 2026-12-14 — step 29 — The picture and the numbers on the display stay live while there is no signal. — On the real aircraft the picture freezes, because picture and control share the radio. A black screen in a simulator teaches little, and the pilot here also watches from the chase camera, which the real one never has. The display says "No signal" in red and the status line counts down to the return.
+- 2026-12-14 — step 29 — The height limit is 120 m above the home point to begin with; Q goes through 120 m, 250 m and 500 m, and the choice is kept in the browser. `?maxheight=` takes 20 to 500 m. — 120 m is the legal ceiling in most countries and the app's usual starting value; 500 m is the most the real one allows. The three steps stand in for a slider until the settings screen exists (Step 34). The default and the range were not confirmed on DJI's pages in this session; they are held with the chosen values (`LIMITS_CHOSEN`).
+- 2026-12-14 — step 29 — There is no distance limit unless the address gives one (`?maxdist=`, 15 to 8000 m). — As on the real aircraft, where it is off to begin with. A key for it would be one more thing to explain; it waits for the settings screen.
+- 2026-12-14 — step 29 — A limit holds back only what the pilot asks for: the climb, or the part of the speed that leads away from home. The aircraft stops 0.3 m short of it. Above or beyond a limit (after the limit was lowered, or blown out by wind) it is not forced back down; outside the distance limit it comes back in slowly while a stick is held. A return to home may climb above the height limit to get over an obstacle; its usual height is capped by the limit. — "You can still control the aircraft, but you cannot fly it any further" (the manual). Safety comes before the limit on the way home.
+- 2026-12-14 — step 29 — The flight model itself has no limits and a signal that never fades unless told; the app sets 120 m and 12 km. — Every older unit test of flight stays what it was, as with the obstacle sensors. Of the 249 older browser tests one met the new rules: the fast flight over the hills, 80 m up and more than a kilometre out, lost its signal behind a ridge and turned for home. That is the model working; the test is about land arriving, so it now opens with `?range=off`, which switches the signal model off.
+- 2026-12-14 — step 29 — Sources for this step: DJI's support page for the range, and a copy of the Air 2S user manual read page by page on manualslib (failsafe after 6 s, the 50 m back along the route, behaviour at a limit, the words of the warnings). Not found or not confirmed: the default and the range of the height limit, the range of the distance limit, what happens when the signal returns during a failsafe return. Not verified: how any of this compares with the real radio; the owner has flown the real aircraft and can say whether the bars drop too early or too late.
 
 ---
 
@@ -889,3 +918,4 @@ Add one line per decision: date — step — what was decided — why.
 - [dji-rc-joystick](https://github.com/voluminor/dji-rc-joystick) — community tool reading the DJI RC's sticks over Wi-Fi.
 - [DJI Air 2S specifications](https://www.dji.com/air-2s/info) and [support page](https://www.dji.com/support/product/air-2s)
 - [Community example: DJI RC-N1 as a simulator joystick over USB](https://github.com/pverhaert/DJI_RCN1_for_drone_simulators)
+- [DJI Air 2S user manual, a copy on ManualsLib](https://www.manualslib.com/manual/2140237/Dji-Air-2s.html) — failsafe return after 6 s without a signal, flight limits, the words of the warnings.

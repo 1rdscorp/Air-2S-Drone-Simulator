@@ -101,13 +101,18 @@ Notes for headless and cloud sessions:
   return to home climbs to, in metres), `?avoid=off|brake|bypass` (what the obstacle
   sensors do, whatever was chosen with the O key), `?zoom=1..8` (the drone camera's
   zoom; the nearest step), `?ev=-3..3` (its exposure compensation), `?grid=off|thirds|diagonals`
-  (its grid lines), `?clean=1` (nothing on top of the picture).
+  (its grid lines), `?clean=1` (nothing on top of the picture), `?maxheight=20..500`
+  (the height limit in metres above home, whatever was chosen with the Q key),
+  `?maxdist=15..8000` (a distance limit; none without it), `?range=50..20000` (how far
+  the controller's signal reaches in the open, in metres; `off`: it never fades and
+  nothing blocks it), `?signallost=return|hover|land`
+  (what the aircraft does after 6 s without a signal).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getStats()`, `getInput()`, `getAudio()`,
+  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `getStats()`, `getInput()`, `getAudio()`,
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -144,6 +149,12 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - The app starts with the obstacle sensors set to brake. A browser test that flies into
   something on purpose opens with `avoid=off` or flies in Sport mode; see "Obstacle
   sensing".
+- The app starts with a height limit of 120 m above home and a signal that reaches
+  12 km and is blocked by land and buildings. A browser test that climbs higher opens
+  with `maxheight=500`. One that flies far and low over land that rises, or behind
+  something tall, loses the signal, finds its sticks ignored and is flown home after
+  6 s; a test that is not about the signal opens with `range=off` (the fast flight in
+  `terrain.spec.ts` does). See "Flight limits and signal".
 - Some browser tests run in real time (the flight stick setup, the keyboard tests of the
   stick monitor). Everything more to draw makes them slower in the software renderer, and
   GitHub's test machines are about four times slower than a cloud session. So every
@@ -327,8 +338,64 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Unit tests that fly use `drone/flightTestKit.ts` (`testFlight`, `flyFor`, `press`,
   `hoverAwayFromHome`). In a browser test the home point is where `reset` put the
   aircraft, so fly away from it first; see `sim/e2e/returnHome.spec.ts`.
-- Not there yet: the return when the controller's signal is lost (`TODO(step-29)`),
-  changing speed and height on the way, an estimate of the flight time left.
+- Not there yet: changing speed and height on the way, an estimate of the flight time left.
+
+## Flight limits and signal
+
+- `drone/signal.ts` is the controller's signal as plain numbers. The pilot stands at the
+  home point with the controller `SIGNAL_CHOSEN.pilotHeight` above it. The signal is
+  decibels to spare (`openMargin`: 20 · log10(range / distance)) less
+  `obstructionLoss` of what is solid in the straight line to the aircraft
+  (`blockedMetres`, asked of the same rooms the flight collides with, `roomAt`; water
+  takes nothing). `senseSignal` measures every `everySteps` steps into
+  `state.signalDb` (smoothed, at most `MOST_SIGNAL_DB`), `signalBlocked` and
+  `signalLevel` (`good`, `weak`, `lost`, with hysteresis). `signalBars` is the display's
+  0 to 5. With the motors off, without a home point or with range Infinity the signal
+  is full (`clearSignal`).
+- The aircraft hears the controller when it is connected and the signal is not lost
+  (`live` in `stepDrone`). Unheard, it flies with centred sticks and no buttons.
+  `stepFailsafe` counts `state.linkLostSeconds` and, after
+  `AIR_2S_SPECS.failsafeDelaySeconds` (6 s, from DJI's manual) in phase `flying` off the
+  ground, acts once (`failsafeActed`): `FlightOptions.failsafe` is `return` (a return to
+  home with `state.returnBySignal` set), `hover` or `land`. A take-off finishes first;
+  a landing or return under way goes on. Heard again, the count starts over; a return
+  begun this way goes on and can be cancelled like any other.
+- Limits are in `flyPowered` (`Bounds`), in phases `flying` and `landing` only:
+  `FlightOptions.maxHeight` and `maxDistance`, metres from the home point, Infinity for
+  none. They hold back only what the pilot asks for (the climb; the part of the level
+  speed that leads away from home), `LIMITS_CHOSEN.shortOf` short of the limit. Height
+  hold is untouched, an aircraft above a limit is not pushed down, and a return to home
+  may climb above the limit over an obstacle; `returnAltitude` is capped by `maxHeight`
+  in `checkedFlightOptions`. `state.heightLimited` / `distanceLimited` are set while
+  held back near a limit and rest for `messageRest` (`restLimits`).
+- The flight model's defaults are no limits and a signal that never fades, so unit tests
+  of flight are untouched. The app's are 120 m, no distance limit, 12 km and `return`
+  (`main.ts`). The height limit is `core/limitSetting.ts`: the choice kept in the
+  browser, the label's words, the steps Q goes through. `Simulation.setMaxHeight`
+  changes it in flight.
+- Events (`signalEvents`, `limitEvents` in `flightEvents.ts`): `signalWeak` and
+  `signalLost` (with `blocked`: something is in the way, or the aircraft is far),
+  `signalRestored`, `failsafeReturn`, `failsafeLanding`, `failsafeHover`, `heightLimit`,
+  `distanceLimit`. A return or landing begun by the failsafe has its own message, not
+  the usual one. `controlLost` / `controlRestored` are still the controller itself.
+- The display: `data-hud="signal"` on `.hud-signal` with `data-level` and `data-bars`
+  ("No signal" in words when lost, and also when the controller is not connected);
+  `.hud-readout[data-limit='reached']` on the height and the distance, which shows the
+  `MAX` tag. The corner label is `#limit-label`. The status line takes
+  `StatusDetail.unheard` (`signal` or `controller`), `failsafeIn` and `failsafe`.
+- The picture and the numbers stay live without a signal; that is a decision, see the
+  decision log.
+- All numbers are `LIMITS_CHOSEN` and `SIGNAL_CHOSEN` in `air2s.config.ts`; the range
+  and the 6 s are in `AIR_2S_SPECS`.
+- Unit tests: `signal.test.ts`, `flightLimits.test.ts`. Browser tests:
+  `sim/e2e/flightLimits.spec.ts` (the limits, flying out of range with `?range=`, the
+  long wall of the test field in the line, a ridge of the hills in the line, an
+  unplugged controller).
+- Not there yet: the 50 m the real aircraft flies back along its route before it turns
+  for home; a picture that freezes without a signal; the pilot anywhere but at the home
+  point; a distance limit to choose without the address; reflections and interference.
+  The line is looked at every 1.5 m up to 240 m and coarser beyond, so far away a thin
+  thing can be missed.
 
 ## Obstacle sensing
 
@@ -921,8 +988,8 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - When such a test fails, look at the actual picture before anything else. If the view
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
-  the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label` and
-  `#camera-overlay` among them; a new overlay has to be
+  the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label`,
+  `#limit-label` and `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with
@@ -962,7 +1029,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - All Air 2S numbers live in `sim/src/drone/air2s.config.ts`: published values with their
   source in `AIR_2S_SPECS`; chosen and tuned values (not published) separately in
   `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN`, `BATTERY_CHOSEN`,
-  `RTH_CHOSEN`, `SENSING_CHOSEN`, `CAMERA_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
+  `RTH_CHOSEN`, `SENSING_CHOSEN`, `LIMITS_CHOSEN`, `SIGNAL_CHOSEN`, `CAMERA_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
 - What the aircraft is doing is its flight phase (motors off, idle, taking off, flying,
   landing, returning, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
   buttons; `flightModel.ts` moves the aircraft for that phase and decides what touching

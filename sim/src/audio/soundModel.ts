@@ -352,6 +352,23 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
       return melody('batteryEmpty', [622, 466, 311], { shape: 'square', level: 0.32 });
     case 'takeoffRefused':
       return melody('takeoffRefused', [311, 311], { shape: 'square', level: 0.3 });
+    case 'signalWeak':
+      // Two falling notes, like the lost controller's, but softer.
+      return melody('signalWeak', [622, 494], { shape: 'square', level: 0.26 });
+    case 'signalLost':
+      return melody('signalLost', [740, 622, 494, 370], { shape: 'square', level: 0.3 });
+    case 'signalRestored':
+      return melody('signalRestored', [494, 740], { level: 0.45 });
+    case 'failsafeReturn':
+      return melody('failsafeReturn', [880, 659, 880], { shape: 'square', level: 0.3 });
+    case 'failsafeLanding':
+      return melody('failsafeLanding', [880, 659, 523], { shape: 'square', level: 0.3 });
+    case 'failsafeHover':
+      return melody('failsafeHover', [587, 587], { shape: 'square', level: 0.28 });
+    case 'heightLimit':
+    case 'distanceLimit':
+      // One dull double knock: this far and no further.
+      return melody(event.type, [392, 392], { length: 0.07, gap: 0.05, level: 0.4 });
     case 'modeChanged': {
       // The faster the mode, the higher the note. Sport gets two.
       const notes = { C: [440], N: [554], S: [740, 932] }[event.mode ?? 'N'];

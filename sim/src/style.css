@@ -118,6 +118,7 @@ body {
 #time-label,
 #quality-label,
 #avoid-label,
+#limit-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -453,6 +454,41 @@ body {
   stroke: #ff5d5d;
 }
 
+/* The controller's signal: bars that go out, amber when weak, red and in words when lost. */
+.hud-signal-icon {
+  width: 19px;
+  height: 11px;
+}
+
+.hud-signal-bar {
+  fill: rgb(255 255 255 / 22%);
+}
+
+.hud-signal-bar.is-lit {
+  fill: #e6edf3;
+}
+
+.hud-signal[data-level='weak'] .hud-signal-bar.is-lit {
+  fill: #ffb020;
+}
+
+/* Without a signal the words say it all; the bar stays short enough to clear the compass. */
+.hud-signal[data-level='lost'] .hud-label,
+.hud-signal[data-level='lost'] .hud-signal-icon {
+  display: none;
+}
+
+.hud-signal-text {
+  color: #ff5d5d;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hud-signal-text:empty {
+  display: none;
+}
+
 .hud-rth {
   padding: 4px 12px;
   border-radius: 999px;
@@ -728,6 +764,28 @@ body {
   font-size: 21px;
   line-height: 1.15;
   white-space: nowrap;
+}
+
+/* A number at its flight limit: amber, with "MAX" after it. */
+.hud-limit {
+  display: none;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ffb020;
+  color: #0d1117;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+
+.hud-readout[data-limit='reached'] .hud-limit {
+  display: inline-block;
+}
+
+.hud-readout[data-limit='reached'] .hud-value {
+  color: #ffb020;
 }
 
 /* Smaller windows: the line that says which key comes next no longer fits between the two

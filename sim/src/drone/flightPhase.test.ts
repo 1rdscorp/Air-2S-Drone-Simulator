@@ -469,6 +469,8 @@ describe('a complete flight', () => {
     const state = createDroneState();
     run(state, 3, { ...STICKS_IN, press: ['takeoffLand'], connected: false });
 
-    expect(state).toEqual(createDroneState());
+    // Nothing but the count of how long it has heard nothing.
+    expect(state.linkLostSeconds).toBeCloseTo(3, 6);
+    expect({ ...state, linkLostSeconds: 0 }).toEqual(createDroneState());
   });
 });

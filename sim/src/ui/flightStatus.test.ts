@@ -121,3 +121,62 @@ describe('battery and return to home in the status line', () => {
     expect(returnButtonNames('joystick')).toEqual({ rth: 'H', pause: 'Space' });
   });
 });
+
+describe('the status line without the controller', () => {
+  const lost = { unheard: 'signal' as const, distance: 412.4 };
+
+  it('counts down to what the aircraft will do about a lost signal', () => {
+    expect(flightStatusText('flying', false, 'N', 'T', false, { ...lost, failsafeIn: 3.2 })).toBe(
+      'Signal lost · hovering · returning to home in 4 s',
+    );
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, {
+        ...lost,
+        failsafeIn: 0.4,
+        failsafe: 'land',
+      }),
+    ).toBe('Signal lost · hovering · landing in 1 s');
+  });
+
+  it('says that it only hovers when that was chosen, or when it has already acted', () => {
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, {
+        ...lost,
+        failsafeIn: 3,
+        failsafe: 'hover',
+      }),
+    ).toBe('Signal lost · hovering until it is back');
+    expect(flightStatusText('flying', false, 'N', 'T', false, { ...lost, failsafeIn: 0 })).toBe(
+      'Signal lost · hovering until it is back',
+    );
+  });
+
+  it('offers no button while nothing the pilot presses is heard', () => {
+    expect(flightStatusText('returning', false, 'N', 'T', false, lost)).toBe(
+      'Signal lost · returning to home · 412 m to go',
+    );
+    expect(flightStatusText('landing', false, 'N', 'T', false, lost)).toBe('Signal lost · landing');
+    // The battery's landing says what it always says.
+    expect(
+      flightStatusText('landing', false, 'N', 'T', false, { ...lost, landingForced: true }),
+    ).toBe('Battery critically low · landing · it can be steered, not stopped');
+  });
+
+  it('names a controller that is gone as that', () => {
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, { unheard: 'controller', failsafeIn: 6 }),
+    ).toBe('Controller not connected · hovering · returning to home in 6 s');
+    expect(
+      flightStatusText('returning', false, 'N', 'T', false, {
+        unheard: 'controller',
+        distance: 80,
+      }),
+    ).toBe('Controller not connected · returning to home · 80 m to go');
+  });
+
+  it('is the usual line once the signal is back', () => {
+    expect(flightStatusText('returning', false, 'N', 'T', false, { distance: 80 })).toBe(
+      'Returning to home · 80 m to go · press H to cancel',
+    );
+  });
+});

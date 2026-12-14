@@ -268,6 +268,10 @@ describe('Simulation', () => {
       startBattery: 100,
       returnAltitude: 100,
       avoidance: 'off',
+      maxHeight: Infinity,
+      maxDistance: Infinity,
+      signalRange: Infinity,
+      failsafe: 'return',
     });
     const options: object = { avoidance: 'sideways' };
     expect(new Simulation(options).flightOptions.avoidance).toBe('off');
@@ -298,5 +302,40 @@ describe('Simulation', () => {
     }
     expect(sim.state.phase).toBe('flying');
     expect(seen.filter((type) => type.startsWith('obstacle'))).toEqual(['obstacleAhead']);
+  });
+});
+
+describe('limits and signal in the simulation', () => {
+  it('changes the height limit in the middle of a flight, and the return height with it', () => {
+    const sim = new Simulation({ maxHeight: 120, returnAltitude: 100 });
+    expect(sim.flightOptions.returnAltitude).toBe(100);
+    sim.setMaxHeight(60);
+    expect(sim.flightOptions.maxHeight).toBe(60);
+    expect(sim.flightOptions.returnAltitude).toBe(60);
+    // Higher again: the return height the pilot asked for is back.
+    sim.setMaxHeight(500);
+    expect(sim.flightOptions.maxHeight).toBe(500);
+    expect(sim.flightOptions.returnAltitude).toBe(100);
+    sim.setMaxHeight(5);
+    expect(sim.flightOptions.maxHeight).toBe(20);
+  });
+
+  it('reports a limit that was reached once, with its number', () => {
+    const sim = new Simulation({ maxHeight: 40, maxDistance: 60 });
+    sim.reset(30);
+    const seen: { type: string; limit?: number }[] = [];
+    const up = { ...neutralFrame(0, 'N', true), throttle: 1, pitch: 1 };
+    for (let i = 0; i < 25 * SIM_HZ; i++) {
+      sim.step(SIM_DT, up, i * SIM_DT);
+      sim.drainEvents((event) => {
+        if (event.type.endsWith('Limit')) {
+          seen.push({ type: event.type, limit: event.limit });
+        }
+      });
+    }
+    expect(seen).toEqual([
+      { type: 'heightLimit', limit: 40 },
+      { type: 'distanceLimit', limit: 60 },
+    ]);
   });
 });

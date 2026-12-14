@@ -1,5 +1,7 @@
+import { SIGNAL_CHOSEN } from './air2s.config';
 import type { BatteryLevel } from './battery';
 import type { ReturnStage } from './returnHome';
+import type { SignalLevel } from './signal';
 
 /**
  * What the aircraft is doing.
@@ -186,6 +188,34 @@ export interface DroneState {
   bypassAngle: number;
   bypassClear: number;
   bypassClimb: number;
+  /**
+   * The controller's signal where the aircraft is: decibels to spare (0 and less is
+   * lost), as last measured and smoothed a little. See `signal.ts`.
+   */
+  signalDb: number;
+  /** What that means for the pilot: good, weak or lost. */
+  signalLevel: SignalLevel;
+  /** Metres of something solid in the straight line between the pilot and the aircraft. */
+  signalBlocked: number;
+  /** Steps of the simulation until the signal is measured again. */
+  signalIn: number;
+  /**
+   * Seconds the aircraft has heard nothing from the controller: the signal is lost, or
+   * the controller is no longer connected. 0 while it hears it.
+   */
+  linkLostSeconds: number;
+  /** It has done what it does about that (returned, landed, or stayed), for this loss. */
+  failsafeActed: boolean;
+  /** The aircraft began the return itself, having lost the controller. */
+  returnBySignal: boolean;
+  /**
+   * Flight limits: the aircraft is held back by the height limit, or by the distance
+   * limit, and for how many seconds it has not been since. See `LIMITS_CHOSEN`.
+   */
+  heightLimited: boolean;
+  heightLimitQuiet: number;
+  distanceLimited: boolean;
+  distanceLimitQuiet: number;
 }
 
 /**
@@ -199,6 +229,9 @@ export interface DroneState {
  */
 export const AVOIDING = ['none', 'front', 'back', 'up', 'round', 'over'] as const;
 export type Avoiding = (typeof AVOIDING)[number];
+
+/** More signal to spare than this, in decibels, is not counted: it makes no difference. */
+export const MOST_SIGNAL_DB = 2 * SIGNAL_CHOSEN.fullAt;
 
 export const WIND_LEVELS = ['none', 'high', 'tooStrong'] as const;
 export type WindLevel = (typeof WIND_LEVELS)[number];
@@ -298,6 +331,17 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     bypassAngle: 0,
     bypassClear: Infinity,
     bypassClimb: 0,
+    signalDb: MOST_SIGNAL_DB,
+    signalLevel: 'good',
+    signalBlocked: 0,
+    signalIn: 0,
+    linkLostSeconds: 0,
+    failsafeActed: false,
+    returnBySignal: false,
+    heightLimited: false,
+    heightLimitQuiet: 0,
+    distanceLimited: false,
+    distanceLimitQuiet: 0,
   };
 }
 

@@ -12,8 +12,10 @@ import type { AvoidanceMode } from '../drone/obstacleSensing';
 import {
   batteryEvents,
   type FlightEvent,
+  limitEvents,
   obstacleEvents,
   phaseEvents,
+  signalEvents,
   windEvents,
 } from '../drone/flightEvents';
 import { checkedFlightOptions, type FlightOptions, stepDrone } from '../drone/flightModel';
@@ -56,8 +58,14 @@ export class Simulation {
   private lastMode: FlightMode | null = null;
   private lastConnected: boolean | null = null;
 
+  /** The return height the pilot asked for; the height limit may hold it lower. */
+  private readonly wantedReturnAltitude: number;
+
   constructor(options: Partial<FlightOptions> = {}) {
     this.options = checkedFlightOptions(options);
+    this.wantedReturnAltitude = checkedFlightOptions({
+      returnAltitude: options.returnAltitude,
+    }).returnAltitude;
     setCharge(this.current, this.options.startBattery);
     copyDroneState(this.previous, this.current);
   }
@@ -70,6 +78,16 @@ export class Simulation {
   /** What the aircraft does about obstacles from now on: nothing, brake, or go round. */
   setAvoidance(mode: AvoidanceMode): void {
     this.options.avoidance = checkedFlightOptions({ avoidance: mode }).avoidance;
+  }
+
+  /**
+   * How high above home the aircraft may be flown from now on, in metres; Infinity: no
+   * limit. A return to home plans no higher than that.
+   */
+  setMaxHeight(metres: number): void {
+    const checked = checkedFlightOptions({ ...this.options, maxHeight: metres });
+    this.options.maxHeight = checked.maxHeight;
+    this.options.returnAltitude = Math.min(this.wantedReturnAltitude, checked.maxHeight);
   }
 
   /** Puts a charge into the battery, in percent; for tests and for trying things out. */
@@ -192,6 +210,13 @@ export class Simulation {
     }
     for (const type of obstacleEvents(this.previous, this.current)) {
       this.pending.push({ type });
+    }
+    for (const event of signalEvents(this.previous, this.current)) {
+      this.pending.push(event);
+    }
+    for (const type of limitEvents(this.previous, this.current)) {
+      const limit = type === 'heightLimit' ? this.options.maxHeight : this.options.maxDistance;
+      this.pending.push({ type, limit });
     }
     if (this.pending.length > MAX_PENDING_EVENTS) {
       this.pending.splice(0, this.pending.length - MAX_PENDING_EVENTS);
