@@ -481,9 +481,13 @@ describe('flight modes', () => {
 
 describe('robustness', () => {
   it('treats a lost controller as centred sticks', () => {
-    const state = fly(highUp(), 10, { pitch: 1, throttle: 1, yaw: 1, connected: false });
+    // For less than the 6 seconds after which it would act by itself (see signal.test.ts).
+    const state = fly(highUp(), 5, { pitch: 1, throttle: 1, yaw: 1, connected: false });
 
-    expect(state).toEqual(unchangedAfter(highUp(), 10));
+    expect(state).toEqual({
+      ...unchangedAfter(highUp(), 5),
+      linkLostSeconds: expect.closeTo(5, 6) as number,
+    });
   });
 
   it('limits stick values outside -1 to 1 and ignores nonsense', () => {

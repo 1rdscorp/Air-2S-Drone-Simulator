@@ -18,7 +18,9 @@ export interface TestFlight {
   time: number;
 }
 
-type Held = Partial<Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode'>>;
+type Held = Partial<
+  Pick<ControlFrame, 'roll' | 'pitch' | 'yaw' | 'throttle' | 'mode' | 'connected'>
+>;
 
 export function testFlight(
   state: DroneState,

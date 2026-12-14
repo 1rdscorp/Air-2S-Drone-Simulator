@@ -206,6 +206,28 @@ To practise, the battery can be made to run down faster and the return height ca
 changed, in the address: `?drain=10` (ten times as fast; up to 60, and 0 never),
 `?battery=30` (start with 30 %) and `?rthalt=60` (return at 60 m; 20 to 500).
 
+**Height limit:** the aircraft climbs no higher than 120 m above its home point. The
+label "Height limit" in the top-right corner says so; press **Q** (or click the label)
+to change it to 250 m or 500 m, and your choice is kept. At the limit the height on the
+display turns amber and reads "MAX", and the aircraft still flies in every other
+direction. A distance limit works the same way; there is none unless the address sets
+one (`?maxdist=500`).
+
+**Signal:** the five bars next to the battery ("RC") are the signal between you and the
+aircraft. You stand at the home point. The signal gets weaker with distance (it reaches
+12 km in the open, as DJI publishes) and much weaker when a hill, a building or a wood
+stands between you and the aircraft. A weak signal is warned of, and the message says
+whether the aircraft is far away or something is in between: climb, or come back. With
+no signal your sticks and buttons do nothing and the aircraft hovers. After 6 seconds
+it returns to home by itself; once the signal is back, **H** or **Space** stops that
+return. A controller that is unplugged counts as no signal too. The picture stays on
+the screen all the while; on the real aircraft it would freeze.
+
+To practise: `?range=400` lets the signal reach only 400 m (50 to 20000; `?range=off`
+switches the signal off as a thing to worry about: it never fades),
+`?signallost=hover` or `land` makes the aircraft hover or land instead of returning,
+and `?maxheight=60` sets the height limit (20 to 500).
+
 **Obstacle sensing:** like the real Air 2S, the aircraft senses what is ahead of it,
 behind it, above it and below it, and nothing to its sides. The label "Obstacles" in the
 top-right corner says what it does about it; press **O** (or click the label) to change
@@ -275,6 +297,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | L                  | The time of day and the weather: slider, six moments, how fast time passes, and C H O W F for clear, hazy, overcast, windy, fog                                                |
 | G                  | The graphics settings: Automatic, Low, Medium, High, Ultra, and dynamic resolution                                                                                             |
 | O                  | Obstacle sensing: brake, bypass, off                                                                                                                                           |
+| Q                  | Height limit: 120 m, 250 m, 500 m                                                                                                                                              |
 | W / S              | Left stick up / down: climb / descend                                                                                                                                          |
 | A / D              | Left stick left / right: turn left / right                                                                                                                                     |
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
@@ -393,6 +416,8 @@ ground (0 to 40), `?winddir=90` the compass bearing it comes from (90 is an east
 `high` or `ultra` uses that quality whatever is chosen in the panel, and `?dynres=1` or
 `?dynres=0` switches dynamic resolution on or off. The battery: `?drain=10`, `?battery=30`
 and `?rthalt=60`, as described above. Obstacle sensing: `?avoid=off`, `brake` or `bypass`.
+Limits and signal: `?maxheight=60`, `?maxdist=500`, `?range=400` and `?signallost=hover`
+or `land`, as described above.
 The camera: `?zoom=4`, `?ev=-1`, `?grid=thirds` and `?clean=1`.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.

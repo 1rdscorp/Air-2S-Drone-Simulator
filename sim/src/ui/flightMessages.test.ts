@@ -51,6 +51,13 @@ describe('flightMessage', () => {
       'obstacleAhead',
       'obstacleBehind',
       'obstacleAbove',
+      'signalWeak',
+      'signalLost',
+      'failsafeReturn',
+      'failsafeLanding',
+      'failsafeHover',
+      'heightLimit',
+      'distanceLimit',
     ]);
     expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
   });
@@ -119,5 +126,51 @@ describe('flightMessage', () => {
       (type) => flightMessage({ type }).key,
     );
     expect(new Set(keys)).toEqual(new Set(['battery']));
+  });
+});
+
+describe('messages about the signal and the limits', () => {
+  it('says why the signal is weak or lost', () => {
+    expect(flightMessage({ type: 'signalWeak', blocked: true }).text).toBe(
+      'Weak signal · something is between you and the aircraft · climb or come back',
+    );
+    expect(flightMessage({ type: 'signalWeak', blocked: false }).text).toBe(
+      'Weak signal · the aircraft is far away · come back',
+    );
+    expect(flightMessage({ type: 'signalLost', blocked: true }).text).toBe(
+      'Signal lost · something is between you and the aircraft',
+    );
+    expect(flightMessage({ type: 'signalLost' }).text).toBe(
+      'Signal lost · the aircraft is out of range',
+    );
+    expect(flightMessage({ type: 'signalRestored' })).toEqual({
+      key: 'signal',
+      text: 'Signal restored',
+      kind: 'info',
+    });
+  });
+
+  it('says what the aircraft does after six seconds without the controller', () => {
+    expect(flightMessage({ type: 'failsafeReturn' }).text).toBe(
+      'No signal for 6 s · returning to home',
+    );
+    expect(flightMessage({ type: 'failsafeLanding' }).text).toBe('No signal for 6 s · landing');
+    expect(flightMessage({ type: 'failsafeHover' }).text).toBe(
+      'No signal for 6 s · hovering until it is back',
+    );
+    expect(flightMessage({ type: 'failsafeReturn' }).key).toBe('flight');
+  });
+
+  it('names the limit that was reached, with its number when it is known', () => {
+    expect(flightMessage({ type: 'heightLimit', limit: 120 }).text).toBe(
+      'Height limit reached · 120 m above home',
+    );
+    expect(flightMessage({ type: 'distanceLimit', limit: 500 }).text).toBe(
+      'Distance limit reached · 500 m from home',
+    );
+    expect(flightMessage({ type: 'heightLimit' }).text).toBe('Height limit reached');
+    expect(flightMessage({ type: 'distanceLimit', limit: Infinity }).text).toBe(
+      'Distance limit reached',
+    );
   });
 });

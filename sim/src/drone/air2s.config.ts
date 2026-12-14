@@ -10,7 +10,7 @@
  *                  are tuned by feel and by the tests, and are the ones to change when
  *                  the flight does not feel right. The same goes for CINE_CHOSEN,
  *                  FLIGHT_PROCEDURE, CRASH_CHOSEN, WIND_CHOSEN, PROPULSION_CHOSEN,
- *                  BATTERY_CHOSEN and RTH_CHOSEN.
+ *                  BATTERY_CHOSEN, RTH_CHOSEN, LIMITS_CHOSEN and SIGNAL_CHOSEN.
  *
  * Sources:
  *   [support]  DJI support page, https://www.dji.com/support/product/air-2s
@@ -67,6 +67,17 @@ export const AIR_2S_SPECS = {
 
   /** [support] Max wind speed resistance "10.7 m/s". See WIND_CHOSEN. */
   maxWindResistance: 10.7,
+
+  /**
+   * The radio link to the controller ("O3"). [support] "Max Transmission Distance 12 km
+   * (FCC), 8 km (CE, SRRC, MIC)", in the open with nothing in the way. Used from Step 29.
+   */
+  transmission: { maxDistanceFccM: 12_000, maxDistanceCeM: 8_000 },
+  /**
+   * [manual] "Failsafe RTH automatically activates after the remote controller signal is
+   * lost for more than 6 seconds." Read through a copy of the manual, not on DJI's site.
+   */
+  failsafeDelaySeconds: 6,
 
   /** Gimbal. [support] Used from Step 08. */
   gimbal: {
@@ -412,6 +423,71 @@ export const RTH_CHOSEN = {
   climbStep: 5,
   /** It stays this far below the underside of something it is flying under, in metres. */
   ceilingMargin: 0.5,
+} as const;
+
+/**
+ * Flight limits: how high and how far from home the aircraft lets itself be flown. The
+ * manual says that there are such limits, that they are set in the app, and that at a
+ * limit "you can still control the aircraft, but you cannot fly it any further"; the
+ * numbers are the ones the app is known for (120 m unless the pilot sets another, up to
+ * 500 m) and count as chosen until someone has checked them.
+ */
+export const LIMITS_CHOSEN = {
+  /** The height above the home point the aircraft climbs to at most, in metres ... */
+  maxHeight: 120,
+  /** ... and what the pilot may set it to. */
+  maxHeightMin: 20,
+  maxHeightMax: 500,
+  /** The distance from home it flies to at most, in metres: what the pilot may set. Unset, there is none. */
+  maxDistanceMin: 15,
+  maxDistanceMax: 8000,
+  /** Nearer to a limit than this, in metres, and held back by it, the aircraft has "reached" it. */
+  reachedWithin: 2,
+  /** It aims to stop this far short of a limit, in metres, so that it does not pass it. */
+  shortOf: 0.3,
+  /**
+   * Flown beyond the distance limit (along it, the way out bends away from home), it
+   * comes back in at this many m/s for every metre beyond, and at most at so many m/s.
+   */
+  backInGain: 1,
+  backInSpeed: 1,
+  /** A limit counts as "reached" on the display until the aircraft has been left alone by it for this long, in seconds. */
+  messageRest: 1.5,
+} as const;
+
+/**
+ * The controller's radio signal. Published are the range in the open
+ * (`AIR_2S_SPECS.transmission`) and the 6 seconds after which the aircraft acts on a
+ * lost signal; how the signal fades and what solid things take from it is chosen here.
+ *
+ * The signal is counted in decibels to spare: how much stronger it is than the weakest
+ * the aircraft can still use. In the open that falls by 6 for every doubling of the
+ * distance and is 0 at the range. What stands in the straight line between the pilot
+ * and the aircraft takes more away, by the metre.
+ */
+export const SIGNAL_CHOSEN = {
+  /** The pilot stands at the home point and holds the controller this high above it, in metres. */
+  pilotHeight: 1.5,
+  /** The signal is measured this often: every so many steps of the simulation (120 a second). */
+  everySteps: 12,
+  /** The straight line is tried every so many metres, with at most so many tries: far off, they lie further apart. */
+  lookStep: 1.5,
+  maxLooks: 160,
+  /** Every metre of something solid in the line takes this many decibels, up to so many. */
+  lossPerMetre: 1,
+  maxLoss: 40,
+  /** What the display shows follows what is measured within about this many seconds. */
+  smoothSeconds: 0.6,
+  /** With this much to spare, in decibels, the signal counts as full: five bars. */
+  fullAt: 20,
+  /** "Weak signal" from here down, and no longer once it is back above the second number. */
+  weakBelow: 6,
+  weakAbove: 8,
+  /** Lost at nothing to spare; heard again with this much. */
+  backAbove: 2,
+  /** What the pilot may set the range in the open to, in metres (`?range=`), for trying it out. */
+  rangeMin: 50,
+  rangeMax: 20_000,
 } as const;
 
 /**

@@ -59,7 +59,21 @@ import { ExposureMeter } from './core/exposureMeter';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
-import { BATTERY_CHOSEN, CAMERA_CHOSEN, CRASH_CHOSEN, WIND_HOLD_LIMIT } from './drone/air2s.config';
+import {
+  AIR_2S_SPECS,
+  BATTERY_CHOSEN,
+  CAMERA_CHOSEN,
+  CRASH_CHOSEN,
+  WIND_HOLD_LIMIT,
+} from './drone/air2s.config';
+import { failsafeIn, signalBars } from './drone/signal';
+import {
+  heightLimitLabelText,
+  heightLimitMessage,
+  loadHeightLimit,
+  nextHeightLimit,
+  saveHeightLimit,
+} from './core/limitSetting';
 import {
   distanceFromHome,
   headingDegrees,
@@ -529,6 +543,12 @@ function start(): void {
     // The obstacle sensors: what the address asks for, else what the pilot chose on an
     // earlier visit, else they brake.
     avoidance: params.avoidance ?? loadAvoidance(storage),
+    // The height limit: what the address asks for, else what the pilot chose with the
+    // Q key, else the 120 m of a new aircraft. No distance limit unless one is asked for.
+    maxHeight: params.maxHeight ?? loadHeightLimit(storage),
+    maxDistance: params.maxDistance ?? Infinity,
+    signalRange: params.signalRange ?? AIR_2S_SPECS.transmission.maxDistanceFccM,
+    failsafe: params.failsafe,
   });
   const beeper = new ObstacleBeeper();
   const applyWind = (): void => {
@@ -1138,6 +1158,14 @@ function start(): void {
         distance: distanceFromHome(state),
         rthButton: buttonNames.rth,
         pauseButton: buttonNames.pause,
+        unheard:
+          state.linkLostSeconds <= 0
+            ? undefined
+            : state.signalLevel === 'lost'
+              ? 'signal'
+              : 'controller',
+        failsafeIn: failsafeIn(state),
+        failsafe: sim.flightOptions.failsafe,
       },
     );
     if (text !== shownFlightStatus) {
@@ -1167,6 +1195,21 @@ function start(): void {
     refreshAvoidLabel();
   };
   avoidLabel.addEventListener('click', nextAvoidanceMode);
+
+  /** Says how high the aircraft may be flown; a click or the Q key changes it. */
+  const limitLabel = requireElement('#limit-label');
+  const refreshLimitLabel = (): void => {
+    limitLabel.textContent = heightLimitLabelText(sim.flightOptions.maxHeight);
+  };
+  const nextHeightLimitStep = (): void => {
+    const metres = nextHeightLimit(sim.flightOptions.maxHeight);
+    sim.setMaxHeight(metres);
+    saveHeightLimit(storage, metres);
+    toasts.push({ key: 'limit', text: heightLimitMessage(metres), kind: 'info' }, loop.simTime);
+    refreshLimitLabel();
+  };
+  limitLabel.addEventListener('click', nextHeightLimitStep);
+  refreshLimitLabel();
 
   bindDebugKeys(window, {
     toggleOverlay: () => {
@@ -1205,6 +1248,7 @@ function start(): void {
     openQualityMenu,
     connectDjiRc,
     nextAvoidance: nextAvoidanceMode,
+    nextHeightLimit: nextHeightLimitStep,
     changeZoom: (direction) => {
       setZoom(nextZoom(cam.zoom, direction));
       cameraNote(`Zoom ${formatZoom(cam.zoom)}`);
@@ -1324,6 +1368,30 @@ function start(): void {
     setAvoidance: (mode) => {
       sim.setAvoidance(mode);
       refreshAvoidLabel();
+    },
+    getSignal: () => {
+      const state = sim.state;
+      const options = sim.flightOptions;
+      const orNone = (value: number): number | null => (Number.isFinite(value) ? value : null);
+      return {
+        db: state.signalDb,
+        level: state.signalLevel,
+        bars: signalBars(state.signalDb, state.signalLevel),
+        blocked: state.signalBlocked,
+        range: orNone(options.signalRange),
+        heard: state.linkLostSeconds <= 0,
+        lostSeconds: state.linkLostSeconds,
+        failsafeIn: failsafeIn(state),
+        failsafe: options.failsafe,
+        maxHeight: orNone(options.maxHeight),
+        maxDistance: orNone(options.maxDistance),
+        heightLimited: state.heightLimited,
+        distanceLimited: state.distanceLimited,
+      };
+    },
+    setMaxHeight: (metres) => {
+      sim.setMaxHeight(metres);
+      refreshLimitLabel();
     },
     getState: () => {
       const state = sim.snapshot();

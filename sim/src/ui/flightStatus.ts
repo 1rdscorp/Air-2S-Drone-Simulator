@@ -1,4 +1,5 @@
 import type { FlightPhase } from '../drone/droneState';
+import type { FailsafeAction } from '../drone/signal';
 import { FLIGHT_MODE_NAMES, type FlightMode } from '../input/types';
 
 /** Short name of each flight phase, for the debug overlay. */
@@ -50,7 +51,27 @@ export interface StatusDetail {
   rthButton?: string;
   /** Name of the flight pause button. */
   pauseButton?: string;
+  /**
+   * The aircraft hears nothing from the controller: the signal does not reach it
+   * ('signal'), or the controller is no longer connected ('controller').
+   */
+  unheard?: 'signal' | 'controller';
+  /** Seconds until it acts on that by itself; 0 when it has, or will not. */
+  failsafeIn?: number;
+  /** What it does then. */
+  failsafe?: FailsafeAction;
 }
+
+/** What the status line begins with while the aircraft hears nothing. */
+function unheardWords(unheard: 'signal' | 'controller'): string {
+  return unheard === 'signal' ? 'Signal lost' : 'Controller not connected';
+}
+
+const FAILSAFE_WORDS: Record<FailsafeAction, string> = {
+  return: 'returning to home',
+  land: 'landing',
+  hover: 'hovering',
+};
 
 /**
  * One line that tells the pilot what the aircraft is doing and what to do next.
@@ -82,16 +103,31 @@ export function flightStatusText(
     case 'takingOff':
       return 'Taking off…';
     case 'flying':
+      if (detail.unheard) {
+        const words = unheardWords(detail.unheard);
+        const action = detail.failsafe ?? 'return';
+        if (detail.failsafeIn !== undefined && detail.failsafeIn > 0 && action !== 'hover') {
+          const seconds = Math.ceil(detail.failsafeIn);
+          return `${words} · hovering · ${FAILSAFE_WORDS[action]} in ${seconds} s`;
+        }
+        return `${words} · hovering until it is back`;
+      }
       if (detail.returnIn !== undefined && detail.returnIn > 0) {
         const seconds = Math.ceil(detail.returnIn);
         return `Low battery · returning to home in ${seconds} s · press ${pause} to stay out`;
       }
       return `Flying · ${FLIGHT_MODE_NAMES[mode]} mode · press ${button} to land`;
     case 'landing':
+      if (detail.unheard && !detail.landingForced) {
+        return `${unheardWords(detail.unheard)} · landing`;
+      }
       return detail.landingForced
         ? 'Battery critically low · landing · it can be steered, not stopped'
         : `Landing… · press ${button} to cancel`;
     case 'returning':
+      if (detail.unheard) {
+        return `${unheardWords(detail.unheard)} · returning to home · ${Math.round(detail.distance ?? 0)} m to go`;
+      }
       return `Returning to home · ${Math.round(detail.distance ?? 0)} m to go · press ${rth} to cancel`;
     case 'crashed':
       return inWater

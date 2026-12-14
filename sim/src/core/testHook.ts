@@ -1,5 +1,6 @@
 import type { Avoiding } from '../drone/droneState';
 import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
+import type { FailsafeAction, SignalLevel } from '../drone/signal';
 import type { RcLinkStatus } from '../input/djiRcLink';
 import type { AudioSnapshot } from '../audio/audioEngine';
 import type { GridId } from '../camera/cameraFeatures';
@@ -162,6 +163,31 @@ export interface AvoidanceSnapshot {
   avoiding: Avoiding;
   /** How urgently it beeps. */
   beeps: ObstacleLevel;
+}
+
+/** The controller's signal at the aircraft, and the flight limits. */
+export interface SignalSnapshot {
+  /** Decibels to spare; 0 and less is lost. */
+  db: number;
+  level: SignalLevel;
+  /** Bars on the display, 5 (full) to 0. */
+  bars: number;
+  /** Metres of something solid in the straight line between the pilot and the aircraft. */
+  blocked: number;
+  /** How far the signal reaches in the open, in metres; null: it never fades. */
+  range: number | null;
+  /** Whether the aircraft hears the controller: the signal reaches it and the controller is connected. */
+  heard: boolean;
+  /** Seconds it has heard nothing, and seconds until it acts on that by itself (0: it has, or will not). */
+  lostSeconds: number;
+  failsafeIn: number;
+  /** What it does then. */
+  failsafe: FailsafeAction;
+  /** The limits in metres (null: none), and whether the aircraft is held back by them. */
+  maxHeight: number | null;
+  maxDistance: number | null;
+  heightLimited: boolean;
+  distanceLimited: boolean;
 }
 
 /** The weather and its wind. */
@@ -345,6 +371,10 @@ export interface SimHook {
   getAvoidance(): AvoidanceSnapshot;
   /** Chooses what the aircraft does about obstacles. Not saved. */
   setAvoidance(mode: AvoidanceMode): void;
+  /** The controller's signal and the flight limits. */
+  getSignal(): SignalSnapshot;
+  /** Sets the height limit in metres, 20 to 500. Not saved. */
+  setMaxHeight(metres: number): void;
   /** The weather and its wind. */
   getWeather(): WeatherSnapshot;
   /** Sets the weather and draws a frame. A wind set by hand stays. */

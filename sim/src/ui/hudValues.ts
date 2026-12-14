@@ -7,6 +7,7 @@ import {
   type WindLevel,
 } from '../drone/droneState';
 import { type ObstacleLevel, obstacleLevel } from '../drone/obstacleSensing';
+import { signalBars, type SignalLevel } from '../drone/signal';
 import type { FlightMode } from '../input/types';
 
 const DEGREES = 180 / Math.PI;
@@ -52,6 +53,15 @@ export interface HudValues {
   wind: WindLevel;
   /** What the obstacle sensors see near the aircraft; null where there is nothing near, or they are off. */
   obstacles: Record<ObstacleSide, ObstacleReading | null>;
+  /**
+   * The controller's signal at the aircraft: bars from 5 (full) to 0, and what that
+   * means. Lost also while the controller itself is not connected.
+   */
+  signalBars: number;
+  signal: SignalLevel;
+  /** The aircraft is as high, or as far from home, as it lets itself be flown. */
+  heightLimited: boolean;
+  distanceLimited: boolean;
 }
 
 /** The directions the display shows an obstacle in. */
@@ -78,6 +88,8 @@ export function wrap180(degrees: number): number {
 /** Reads the flight display's numbers off the simulation state. */
 export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudValues {
   const heading = headingDegrees(state.heading);
+  // A controller that is gone is heard no better than one out of range.
+  const signal: SignalLevel = state.linkLostSeconds > 0 ? 'lost' : state.signalLevel;
   const distance = state.homeSet ? distanceFromHome(state) : null;
 
   let homeBearing: number | null = null;
@@ -111,6 +123,10 @@ export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudVal
       back: obstacleReading(state.obstacleBack),
       up: obstacleReading(state.obstacleUp),
     },
+    signalBars: signalBars(state.signalDb, signal),
+    signal,
+    heightLimited: state.heightLimited,
+    distanceLimited: state.distanceLimited,
   };
 }
 
@@ -178,6 +194,14 @@ export function formatGimbal(degrees: number): string {
   }
   return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded)}°`;
 }
+
+/** The signal in words, for a screen reader and for tests: "Signal 4 of 5", "No signal". */
+export function formatSignal(bars: number): string {
+  return bars <= 0 ? 'No signal' : `Signal ${bars} of ${SIGNAL_BARS}`;
+}
+
+/** How many bars a full signal has. */
+export const SIGNAL_BARS = 5;
 
 /** The wind warning on the display; nothing while the wind is no worry. */
 export function formatWindWarning(level: WindLevel): string {

@@ -10,11 +10,13 @@ import {
   formatHeading,
   formatHeight,
   formatObstacle,
+  formatSignal,
   formatSpeed,
   formatWindWarning,
   type HudValues,
   OBSTACLE_SIDES,
   type ObstacleSide,
+  SIGNAL_BARS,
   wrap180,
 } from './hudValues';
 import type { Toast } from './toasts';
@@ -127,18 +129,22 @@ export function obstacleBarWidth(metres: number): number {
 interface Readout {
   value: Cell;
   unit: Cell;
+  /** "reached" while the aircraft is at the limit of this number; empty otherwise. */
+  limit: Cell;
 }
 
 /**
  * The flight display: what a pilot needs to see while flying.
  *
- *   top left     flight mode, flight time, battery, and a wind warning while there is one
+ *   top left     flight mode, flight time, battery, the controller's signal, and a wind
+ *                warning while there is one
  *   top centre   compass tape with the heading and a mark for the direction of home
  *   below it     short messages (take-off, landing, mode changes, warnings)
  *   middle       what the obstacle sensors see near the aircraft: ahead and above it
  *                over the middle of the picture, behind it below the middle
  *   bottom left  horizon instrument with the direction to home on its rim, and the
- *                numbers: height, distance from home, speed, climb rate, camera tilt
+ *                numbers: height, distance from home, speed, climb rate, camera tilt;
+ *                height and distance say so when the aircraft is at its limit
  *
  * The layout is our own. Every value carries a `data-hud` name so tests can read it.
  */
@@ -149,6 +155,9 @@ export class Hud {
   private readonly battery: Cell;
   private readonly batteryFill: Cell;
   private readonly batteryLevel: Cell;
+  private readonly signalBars: Cell;
+  private readonly signalLevel: Cell;
+  private readonly signalText: Cell;
   private readonly returning: HTMLElement;
   private readonly wind: HTMLElement;
   private readonly windText: Cell;
@@ -212,6 +221,34 @@ export class Hud {
     batteryItem.append(batteryIcon, battery);
     this.batteryLevel = new Cell((value) => (batteryItem.dataset.level = value));
 
+    // The controller's signal: five bars that go out one by one, and "No signal" in words.
+    const bars = Array.from({ length: SIGNAL_BARS }, (_, index) =>
+      svg('rect', {
+        x: index * 4,
+        y: 10 - 2 * (index + 1),
+        width: 3,
+        height: 2 * (index + 1) + 1,
+        rx: 0.8,
+        class: 'hud-signal-bar',
+      }),
+    );
+    const signalIcon = svg('svg', { viewBox: '0 0 19 11', class: 'hud-signal-icon' }, bars);
+    signalIcon.setAttribute('aria-hidden', 'true');
+    const signalText = html('span', 'hud-signal-text');
+    const signalItem = html('span', 'hud-item hud-signal');
+    signalItem.dataset.hud = 'signal';
+    signalItem.append(html('span', 'hud-label', 'RC'), signalIcon, signalText);
+    this.signalBars = new Cell((value) => {
+      signalItem.dataset.bars = value;
+      bars.forEach((bar, index) => bar.classList.toggle('is-lit', index < Number(value)));
+    });
+    this.signalLevel = new Cell((value) => (signalItem.dataset.level = value));
+    this.signalText = new Cell((value) => {
+      signalItem.setAttribute('aria-label', value);
+      // In words only when there is none: the bars say the rest.
+      signalText.textContent = value === formatSignal(0) ? value : '';
+    });
+
     // Shown only while the aircraft flies home by itself.
     this.returning = html('span', 'hud-rth', 'RTH');
     this.returning.dataset.hud = 'rth';
@@ -224,7 +261,7 @@ export class Hud {
     this.windText = textCell(this.wind);
     this.windLevel = new Cell((value) => (this.wind.dataset.level = value));
 
-    top.append(mode, timeItem, batteryItem, this.returning, this.wind);
+    top.append(mode, timeItem, batteryItem, signalItem, this.returning, this.wind);
 
     // ---- Top centre: compass -----------------------------------------------------------
     const compass = html('div', 'hud-compass');
@@ -361,6 +398,9 @@ export class Hud {
     this.battery.set(formatBattery(values.battery));
     this.batteryFill.set((20 * Math.min(Math.max(values.battery, 0), 100)) / 100 + '');
     this.batteryLevel.set(values.batteryLevel);
+    this.signalBars.set(String(values.signalBars));
+    this.signalLevel.set(values.signal);
+    this.signalText.set(formatSignal(values.signalBars));
     this.returning.hidden = !values.returning;
     this.windText.set(formatWindWarning(values.wind));
     this.windLevel.set(values.wind);
@@ -405,6 +445,8 @@ export class Hud {
     }
 
     this.height.value.set(formatHeight(values.height));
+    this.height.limit.set(values.heightLimited ? 'reached' : '');
+    this.distance.limit.set(values.distanceLimited ? 'reached' : '');
     const distance = formatDistance(values.distance);
     this.distance.value.set(distance.value);
     this.distance.unit.set(distance.unit);
@@ -452,10 +494,16 @@ export class Hud {
     value.dataset.hud = name;
     const unitNode = html('span', 'hud-unit', unit);
     const data = html('dd', '');
-    data.append(value, unitNode);
+    // Shown by the style sheet only while the number is at its limit.
+    const max = html('span', 'hud-limit', 'MAX');
+    data.append(value, unitNode, max);
     row.append(html('dt', 'hud-label', label), data);
     list.append(row);
-    return { value: textCell(value), unit: textCell(unitNode) };
+    return {
+      value: textCell(value),
+      unit: textCell(unitNode),
+      limit: new Cell((state) => (row.dataset.limit = state)),
+    };
   }
 
   /** Ticks every 5° and a label every 15°, with enough either side of 0° to 360° to slide. */

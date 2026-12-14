@@ -267,3 +267,42 @@ describe('dynamic resolution in the address', () => {
     expect(warnings[0]).toContain('dynres');
   });
 });
+
+describe('limits and signal in the address', () => {
+  it('reads the height limit, the distance limit and the range of the signal', () => {
+    const none = parseParams('').params;
+    expect(none.maxHeight).toBeNull();
+    expect(none.maxDistance).toBeNull();
+    expect(none.signalRange).toBeNull();
+    expect(none.failsafe).toBe('return');
+
+    const { params, warnings } = parseParams('?maxheight=250&maxdist=800&range=1500');
+    expect(params.maxHeight).toBe(250);
+    expect(params.maxDistance).toBe(800);
+    expect(params.signalRange).toBe(1500);
+    expect(warnings).toEqual([]);
+  });
+
+  it('can switch the signal off: it then never fades', () => {
+    const { params, warnings } = parseParams('?range=off');
+    expect(params.signalRange).toBe(Infinity);
+    expect(warnings).toEqual([]);
+  });
+
+  it('refuses limits the aircraft does not offer', () => {
+    const { params, warnings } = parseParams('?maxheight=900&maxdist=3&range=5');
+    expect(params.maxHeight).toBeNull();
+    expect(params.maxDistance).toBeNull();
+    expect(params.signalRange).toBeNull();
+    expect(warnings).toHaveLength(3);
+  });
+
+  it('reads what the aircraft does when the signal is lost', () => {
+    for (const action of ['return', 'hover', 'land'] as const) {
+      expect(parseParams(`?signallost=${action}`).params.failsafe).toBe(action);
+    }
+    const { params, warnings } = parseParams('?signallost=panic');
+    expect(params.failsafe).toBe('return');
+    expect(warnings).toHaveLength(1);
+  });
+});

@@ -42,6 +42,15 @@ import { distanceFromHome, type DroneState, motorsRunning } from './droneState';
  *   obstacleAbove     the same for what is above it
  *   obstacleRound     it flies round what is ahead
  *   obstacleOver      it climbs over what is ahead
+ *   signalWeak        the controller's signal has become weak; `blocked` says whether
+ *                     something stands between the pilot and the aircraft
+ *   signalLost        the signal no longer reaches the aircraft: it hears no sticks
+ *   signalRestored    it hears the controller again
+ *   failsafeReturn    having heard nothing for 6 seconds, it flies home by itself
+ *   failsafeLanding   ... it lands where it is
+ *   failsafeHover     ... it stays where it is, as was chosen for it
+ *   heightLimit       the aircraft is as high as it lets itself be flown; `limit` is that height
+ *   distanceLimit     it is as far from home as it lets itself be flown; `limit` is that distance
  */
 export const FLIGHT_EVENT_TYPES = [
   'homePointSet',
@@ -81,6 +90,14 @@ export const FLIGHT_EVENT_TYPES = [
   'obstacleAbove',
   'obstacleRound',
   'obstacleOver',
+  'signalWeak',
+  'signalLost',
+  'signalRestored',
+  'failsafeReturn',
+  'failsafeLanding',
+  'failsafeHover',
+  'heightLimit',
+  'distanceLimit',
 ] as const;
 export type FlightEventType = (typeof FLIGHT_EVENT_TYPES)[number];
 
@@ -88,6 +105,10 @@ export interface FlightEvent {
   type: FlightEventType;
   /** The new flight mode; only with `modeChanged`. */
   mode?: FlightMode;
+  /** Something solid is between the pilot and the aircraft; with `signalWeak` and `signalLost`. */
+  blocked?: boolean;
+  /** The limit that was reached, in metres; with `heightLimit` and `distanceLimit`. */
+  limit?: number;
 }
 
 /** How close to hover height an automatic take-off must be to count as complete, in metres. */
@@ -158,6 +179,8 @@ export function phaseEvents(
     case 'landing':
       if (after.landingForced) {
         // The battery's doing; `batteryEvents` says so.
+      } else if (!before.failsafeActed && after.failsafeActed) {
+        // The lost signal's doing; `signalEvents` says so.
       } else if (before.phase === 'returning' && distanceFromHome(after) < RTH_CHOSEN.holdWithin) {
         events.push('homeReached');
       } else {
@@ -166,7 +189,11 @@ export function phaseEvents(
       break;
 
     case 'returning':
-      events.push(after.returnByBattery ? 'batteryReturnStarted' : 'returnStarted');
+      if (after.returnBySignal) {
+        // The lost signal's doing; `signalEvents` says so.
+      } else {
+        events.push(after.returnByBattery ? 'batteryReturnStarted' : 'returnStarted');
+      }
       break;
   }
   return events;
@@ -252,4 +279,53 @@ export function windEvents(
     case 'none':
       return motorsRunning(after.phase) && !after.onGround ? ['windEased'] : [];
   }
+}
+
+/**
+ * Names what has changed about the controller's signal in one simulation step, if
+ * anything, and what the aircraft has decided because it hears nothing. A signal that
+ * is "back" only because the motors have stopped is not news.
+ */
+export function signalEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEvent[] {
+  const events: FlightEvent[] = [];
+  const blocked = after.signalBlocked > 0;
+  if (before.signalLevel !== after.signalLevel) {
+    if (after.signalLevel === 'lost') {
+      events.push({ type: 'signalLost', blocked });
+    } else if (before.signalLevel === 'lost') {
+      if (motorsRunning(after.phase)) {
+        events.push({ type: 'signalRestored' });
+      }
+    } else if (after.signalLevel === 'weak') {
+      events.push({ type: 'signalWeak', blocked });
+    }
+  }
+  if (!before.failsafeActed && after.failsafeActed) {
+    const type: FlightEventType =
+      after.phase === 'returning'
+        ? 'failsafeReturn'
+        : after.phase === 'landing'
+          ? 'failsafeLanding'
+          : 'failsafeHover';
+    events.push({ type });
+  }
+  return events;
+}
+
+/** Names the flight limit the aircraft has just come up against, if any. */
+export function limitEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEventType[] {
+  const events: FlightEventType[] = [];
+  if (!before.heightLimited && after.heightLimited) {
+    events.push('heightLimit');
+  }
+  if (!before.distanceLimited && after.distanceLimited) {
+    events.push('distanceLimit');
+  }
+  return events;
 }

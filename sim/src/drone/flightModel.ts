@@ -8,11 +8,13 @@ import {
   FLIGHT_PROCEDURE,
   type FlightTuning,
   GRAVITY,
+  LIMITS_CHOSEN,
   MODE_LIMITS,
   MODE_TUNING,
   type ModeLimits,
   RTH_CHOSEN,
   SENSING_CHOSEN,
+  SIGNAL_CHOSEN,
   WIND_CHOSEN,
   WIND_HOLD_LIMIT,
 } from './air2s.config';
@@ -31,6 +33,7 @@ import {
   sensorsOn,
 } from './obstacleSensing';
 import { guideReturn } from './returnHome';
+import { FAILSAFE_ACTIONS, type FailsafeAction, senseSignal, stepFailsafe } from './signal';
 
 const NO_BUTTONS = noButtonsPressed();
 
@@ -52,6 +55,17 @@ export interface FlightOptions {
   returnAltitude: number;
   /** What the aircraft does about obstacles its sensors see: nothing, brake, or go round. */
   avoidance: AvoidanceMode;
+  /** The height above home it climbs to at most, in metres; Infinity: no limit. */
+  maxHeight: number;
+  /** The distance from home it flies to at most, in metres; Infinity: no limit. */
+  maxDistance: number;
+  /**
+   * How far the controller's signal reaches in the open, in metres; Infinity: it never
+   * fades, whatever is in the way.
+   */
+  signalRange: number;
+  /** What it does when it has heard nothing from the controller for 6 seconds. */
+  failsafe: FailsafeAction;
 }
 
 export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = {
@@ -60,6 +74,11 @@ export const DEFAULT_FLIGHT_OPTIONS: Readonly<FlightOptions> = {
   startBattery: 100,
   returnAltitude: RTH_CHOSEN.altitude,
   avoidance: 'off',
+  // The flight by itself has no limits and a signal that never fades; the app sets them.
+  maxHeight: Infinity,
+  maxDistance: Infinity,
+  signalRange: Infinity,
+  failsafe: 'return',
 };
 
 /** Brings flight options into what the aircraft allows. */
@@ -67,20 +86,46 @@ export function checkedFlightOptions(options: Partial<FlightOptions>): FlightOpt
   const merged = { ...DEFAULT_FLIGHT_OPTIONS, ...options };
   const within = (value: number, min: number, max: number, fallback: number): number =>
     Number.isFinite(value) ? clamp(value, min, max) : fallback;
+  // "No limit" is a value of its own; anything else is brought into what may be set.
+  const limit = (value: number, min: number, max: number): number =>
+    value === Infinity ? Infinity : within(value, min, max, Infinity);
+  const maxHeight = limit(merged.maxHeight, LIMITS_CHOSEN.maxHeightMin, LIMITS_CHOSEN.maxHeightMax);
   return {
     gimbalUpward: merged.gimbalUpward,
     drain: within(merged.drain, 0, BATTERY_CHOSEN.maxDrain, DEFAULT_FLIGHT_OPTIONS.drain),
     startBattery: within(merged.startBattery, 0, 100, DEFAULT_FLIGHT_OPTIONS.startBattery),
-    returnAltitude: within(
-      merged.returnAltitude,
-      RTH_CHOSEN.altitudeMin,
-      RTH_CHOSEN.altitudeMax,
-      DEFAULT_FLIGHT_OPTIONS.returnAltitude,
+    // A return does not plan to fly higher than the aircraft may be flown.
+    returnAltitude: Math.min(
+      within(
+        merged.returnAltitude,
+        RTH_CHOSEN.altitudeMin,
+        RTH_CHOSEN.altitudeMax,
+        DEFAULT_FLIGHT_OPTIONS.returnAltitude,
+      ),
+      maxHeight,
     ),
     avoidance: AVOIDANCE_MODES.includes(merged.avoidance)
       ? merged.avoidance
       : DEFAULT_FLIGHT_OPTIONS.avoidance,
+    maxHeight,
+    maxDistance: limit(
+      merged.maxDistance,
+      LIMITS_CHOSEN.maxDistanceMin,
+      LIMITS_CHOSEN.maxDistanceMax,
+    ),
+    signalRange: limit(merged.signalRange, SIGNAL_CHOSEN.rangeMin, SIGNAL_CHOSEN.rangeMax),
+    failsafe: FAILSAFE_ACTIONS.includes(merged.failsafe)
+      ? merged.failsafe
+      : DEFAULT_FLIGHT_OPTIONS.failsafe,
   };
+}
+
+/** How high and how far the aircraft lets itself be flown, in the world's own numbers. */
+interface Bounds {
+  /** The height in the world it does not climb above; Infinity: no limit. */
+  topY: number;
+  /** The distance over the ground from home it does not fly beyond; Infinity: no limit. */
+  farthest: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -100,6 +145,10 @@ function stick(value: number): number {
  * motors (see `battery.ts`). Then the aircraft moves accordingly,
  * and last it is checked against the world: has it come down on something, hit it, or
  * gone into the water?
+ *
+ * The aircraft flies by what it hears from the controller. Where the signal does not
+ * reach it, or the controller is gone, it hears nothing: the sticks count as centred, no
+ * button counts, and after 6 seconds it does what was chosen for that (see `signal.ts`).
  *
  * In powered flight it works the way a camera drone does. The pilot does not steer
  * motors; the sticks ask the flight controller for a speed, a climb rate and a turn rate:
@@ -132,9 +181,10 @@ export function stepDrone(
   time = 0,
   wind: Readonly<Wind> = CALM,
 ): void {
-  // TODO(step-29): proper signal-loss behaviour. For now a lost controller means centred
-  // sticks and no buttons.
-  const live = controls.connected;
+  // What the aircraft hears of the controller: nothing where the signal does not reach
+  // it, and nothing from a controller that is no longer connected.
+  senseSignal(state, world, time, dt, options.signalRange);
+  const live = controls.connected && state.signalLevel !== 'lost';
   const sticks: Sticks = {
     roll: live ? stick(controls.roll) : 0,
     pitch: live ? stick(controls.pitch) : 0,
@@ -155,6 +205,7 @@ export function stepDrone(
   const phaseBefore = state.phase;
   updatePhase(state, sticks, buttons, dt, ground, options.returnAltitude);
   stepBattery(state, dt, options, ground);
+  stepFailsafe(state, live, dt, options.failsafe, options.returnAltitude, ground);
   updateFlightRecord(state, phaseBefore, dt);
   stepGimbal(state, live ? controls.gimbal : 0, buttons, dt, options.gimbalUpward);
 
@@ -169,6 +220,11 @@ export function stepDrone(
     clearSensing(state);
   }
   state.avoiding = 'none';
+  // The limits hold the pilot back, not what the aircraft does by itself.
+  const bounds: Bounds = {
+    topY: state.homeY + options.maxHeight,
+    farthest: state.homeSet ? options.maxDistance : Infinity,
+  };
 
   switch (state.phase) {
     case 'motorsOff':
@@ -202,7 +258,7 @@ export function stepDrone(
     }
 
     case 'flying':
-      flyPowered(state, sticks, null, dt, limits, tuning, ground, air, goRound);
+      flyPowered(state, sticks, null, dt, limits, tuning, ground, air, goRound, bounds);
       // Set down by hand: the motors keep running.
       landOrCrash(state, before, world, time, 'idle');
       break;
@@ -210,7 +266,7 @@ export function stepDrone(
     case 'landing': {
       // Steady descent that slows near the ground. The pilot can still steer and turn.
       const descent = gentleDescent(state.y - ground, FLIGHT_PROCEDURE.landingSpeed);
-      flyPowered(state, sticks, -descent, dt, limits, tuning, ground, air);
+      flyPowered(state, sticks, -descent, dt, limits, tuning, ground, air, false, bounds);
       // An automatic landing ends with the motors stopped.
       landOrCrash(state, before, world, time, 'motorsOff');
       break;
@@ -261,6 +317,7 @@ export function stepDrone(
     state.landingForced = false;
   }
   noteAvoiding(state, dt);
+  restLimits(state, dt);
 
   const surface = floorBelow(state, world, time);
   if (!state.inWater && world.waterAt) {
@@ -555,6 +612,27 @@ function noteAvoiding(state: DroneState, dt: number): void {
 }
 
 /**
+ * A limit that held the aircraft back counts as reached until it has left the aircraft
+ * alone for a moment: the display does not flicker, and the pilot is told once.
+ */
+function restLimits(state: DroneState, dt: number): void {
+  if (state.heightLimited) {
+    state.heightLimitQuiet += dt;
+    if (state.heightLimitQuiet > LIMITS_CHOSEN.messageRest) {
+      state.heightLimited = false;
+      state.heightLimitQuiet = 0;
+    }
+  }
+  if (state.distanceLimited) {
+    state.distanceLimitQuiet += dt;
+    if (state.distanceLimitQuiet > LIMITS_CHOSEN.messageRest) {
+      state.distanceLimited = false;
+      state.distanceLimitQuiet = 0;
+    }
+  }
+}
+
+/**
  * Powered flight for one step. What the obstacle sensors last measured (`state`) holds
  * the aircraft back from what is ahead, behind and above; they measure nothing while
  * they are off.
@@ -563,6 +641,7 @@ function noteAvoiding(state: DroneState, dt: number): void {
  * @param ground height of the surface below the aircraft, in metres
  * @param air how the air moves where the aircraft is
  * @param goRound true when the aircraft may fly round what is ahead instead of stopping
+ * @param bounds how high and how far the pilot may fly it; left out, there is no limit
  */
 function flyPowered(
   state: DroneState,
@@ -574,6 +653,7 @@ function flyPowered(
   ground: number,
   air: Air,
   goRound = false,
+  bounds: Bounds | null = null,
 ): void {
   state.onGround = false;
 
@@ -606,6 +686,25 @@ function flyPowered(
   if (climbsOver && sticks.pitch > 0) {
     state.altitudeHoldActive = false;
     climbTarget = state.bypassClimb;
+  }
+  // Not above the height limit: a climb the pilot (or going over something) asks for
+  // slows down as it comes up to it and ends there. Holding a height is left alone.
+  const climbsByChoice = climbOverride === null && (sticks.throttle > 0 || climbsOver);
+  if (bounds && bounds.topY !== Infinity && climbsByChoice && climbTarget > 0) {
+    const room = bounds.topY - state.y;
+    const cap = approachSpeed(
+      room,
+      LIMITS_CHOSEN.shortOf,
+      SENSING_CHOSEN.upBrakingShare * tuning.maxDownAcceleration,
+      tuning.verticalGain,
+    );
+    if (climbTarget > cap) {
+      climbTarget = cap;
+      if (room < LIMITS_CHOSEN.reachedWithin) {
+        state.heightLimited = true;
+        state.heightLimitQuiet = 0;
+      }
+    }
   }
   // Not into what is above it.
   const upLimit = approachSpeed(
@@ -708,6 +807,30 @@ function flyPowered(
       targetVz += (-backLimit - along) * forwardZ;
       state.avoiding = 'back';
       heldBack = true;
+    }
+  }
+
+  // ---- Distance limit: no further from home than the pilot has set ---------------------
+  if (bounds && bounds.farthest !== Infinity && deflection > 0) {
+    const outX = state.x - state.homeX;
+    const outZ = state.z - state.homeZ;
+    const far = Math.hypot(outX, outZ);
+    if (far > 1) {
+      // Only the part of the speed that leads away from home is held back.
+      const outward = (targetVx * outX + targetVz * outZ) / far;
+      const room = bounds.farthest - far;
+      const cap =
+        room >= 0
+          ? levelApproachSpeed(room, LIMITS_CHOSEN.shortOf, limits, tuning)
+          : -Math.min(-room * LIMITS_CHOSEN.backInGain, LIMITS_CHOSEN.backInSpeed);
+      if (outward > cap) {
+        targetVx -= ((outward - cap) * outX) / far;
+        targetVz -= ((outward - cap) * outZ) / far;
+        if (room < LIMITS_CHOSEN.reachedWithin) {
+          state.distanceLimited = true;
+          state.distanceLimitQuiet = 0;
+        }
+      }
     }
   }
 

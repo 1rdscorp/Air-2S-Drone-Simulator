@@ -1,7 +1,15 @@
-import { AIR_2S_SPECS, BATTERY_CHOSEN, CAMERA_CHOSEN, RTH_CHOSEN } from '../drone/air2s.config';
+import {
+  AIR_2S_SPECS,
+  BATTERY_CHOSEN,
+  CAMERA_CHOSEN,
+  LIMITS_CHOSEN,
+  RTH_CHOSEN,
+  SIGNAL_CHOSEN,
+} from '../drone/air2s.config';
 import { type GridId, GRIDS } from '../camera/cameraFeatures';
 import { CAMERA_MODES, type CameraMode } from '../camera/cameraRig';
 import { AVOIDANCE_MODES, type AvoidanceMode } from '../drone/obstacleSensing';
+import { FAILSAFE_ACTIONS, type FailsafeAction } from '../drone/signal';
 import { DEFAULT_INPUT_SETTINGS } from '../input/inputManager';
 import { STICK_MODES, type StickMode } from '../input/types';
 import { dayOfYear, daysInMonth } from '../sky/sunPosition';
@@ -84,6 +92,21 @@ export interface SimParams {
    * was chosen with the O key; null: as chosen.
    */
   avoidance: AvoidanceMode | null;
+  /**
+   * The height above home the aircraft climbs to at most, in metres (`?maxheight=`), in
+   * place of what was chosen with the Q key; null: as chosen.
+   */
+  maxHeight: number | null;
+  /** The distance from home it flies to at most, in metres (`?maxdist=`); null: no limit. */
+  maxDistance: number | null;
+  /**
+   * How far the controller's signal reaches in the open, in metres (`?range=`); null:
+   * the published 12 km; Infinity (`?range=off`): the signal never fades, whatever the
+   * distance and whatever is in the way.
+   */
+  signalRange: number | null;
+  /** What the aircraft does when the signal is lost (`?signallost=return|hover|land`). */
+  failsafe: FailsafeAction;
   /** Start with the sound on. The M key switches it while flying. */
   sound: boolean;
   /** Overall loudness, 0 to 1. */
@@ -120,6 +143,10 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   battery: 100,
   returnAltitude: RTH_CHOSEN.altitude,
   avoidance: null,
+  maxHeight: null,
+  maxDistance: null,
+  signalRange: null,
+  failsafe: 'return',
   sound: true,
   volume: 0.7,
 };
@@ -247,6 +274,21 @@ export function parseParams(search: string): ParsedParams {
     numberBetween('rthalt', RTH_CHOSEN.altitudeMin, RTH_CHOSEN.altitudeMax) ??
     DEFAULT_PARAMS.returnAltitude;
   params.avoidance = oneOf('avoid', AVOIDANCE_MODES);
+  params.maxHeight = numberBetween(
+    'maxheight',
+    LIMITS_CHOSEN.maxHeightMin,
+    LIMITS_CHOSEN.maxHeightMax,
+  );
+  params.maxDistance = numberBetween(
+    'maxdist',
+    LIMITS_CHOSEN.maxDistanceMin,
+    LIMITS_CHOSEN.maxDistanceMax,
+  );
+  params.signalRange =
+    query.get('range')?.trim().toLowerCase() === 'off'
+      ? Infinity
+      : numberBetween('range', SIGNAL_CHOSEN.rangeMin, SIGNAL_CHOSEN.rangeMax);
+  params.failsafe = oneOf('signallost', FAILSAFE_ACTIONS) ?? DEFAULT_PARAMS.failsafe;
   params.sound = flag('sound', DEFAULT_PARAMS.sound);
   params.autoExposure = flag('autoexposure', DEFAULT_PARAMS.autoExposure);
   params.volume = numberBetween('volume', 0, 1) ?? DEFAULT_PARAMS.volume;
