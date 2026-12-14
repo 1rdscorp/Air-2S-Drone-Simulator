@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AIR_2S_SPECS } from '../drone/air2s.config';
 import { QUALITY_IDS } from './params';
 import {
   automaticQuality,
@@ -35,6 +36,16 @@ describe('the four qualities', () => {
     expect(medium.detail).toBe(PLACE_DETAIL_MEDIUM);
     expect(medium.shadowMapPx).toBe(SHADOW_MAP_PX);
     expect(medium.maxPixelRatio).toBe(2);
+  });
+
+  it('take a larger photo with every step up, the real camera’s size at the top', () => {
+    const widths = QUALITY_LIST.map((quality) => quality.photoWidthPx);
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(new Set(widths).size).toBe(widths.length);
+    expect(QUALITIES.ultra.photoWidthPx).toBe(AIR_2S_SPECS.camera.photoWidthPx);
+    for (const width of widths) {
+      expect(width % 2).toBe(0);
+    }
   });
 
   it('draw more, and never less, with every step up', () => {

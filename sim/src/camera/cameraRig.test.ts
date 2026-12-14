@@ -308,6 +308,28 @@ describe('field of view', () => {
 
     expect(camera.fov).toBeGreaterThan(wide);
   });
+
+  it('zooms the drone camera only: twice the zoom shows half as much', () => {
+    const rig = new CameraRig('fpv');
+    const camera = new PerspectiveCamera(50, 16 / 9, 0.1, 100);
+    rig.update(camera, pose(), 0);
+    const half = Math.tan((camera.fov * DEG) / 2);
+
+    rig.lensZoom = 2;
+    rig.update(camera, pose(), 0);
+    expect(Math.tan((camera.fov * DEG) / 2)).toBeCloseTo(half / 2, 9);
+
+    rig.lensZoom = 8;
+    rig.update(camera, pose(), 0);
+    expect(Math.tan((camera.fov * DEG) / 2)).toBeCloseTo(half / 8, 9);
+
+    rig.mode = 'chase';
+    rig.update(camera, pose(), 0);
+    expect(camera.fov).toBe(VIEW_FOV_DEG);
+    rig.mode = 'free';
+    rig.update(camera, pose(), 0);
+    expect(camera.fov).toBe(VIEW_FOV_DEG);
+  });
 });
 
 describe('free camera', () => {

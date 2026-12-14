@@ -2,6 +2,7 @@ import type { Avoiding } from '../drone/droneState';
 import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
 import type { RcLinkStatus } from '../input/djiRcLink';
 import type { AudioSnapshot } from '../audio/audioEngine';
+import type { GridId } from '../camera/cameraFeatures';
 import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
@@ -204,6 +205,47 @@ export interface CameraSnapshot {
   free: { azimuthDeg: number; elevationDeg: number; distance: number };
 }
 
+/** A photo or a video that the camera has saved. */
+export interface SavedCapture {
+  /** The name of the file. */
+  name: string;
+  /** What kind of file it is, for example `image/jpeg`. */
+  type: string;
+  bytes: number;
+  /** The size of the picture, in pixels. */
+  width: number;
+  height: number;
+  /** A video: how long it ran, in seconds. */
+  seconds?: number;
+}
+
+/** The camera's features: zoom, exposure compensation, grid lines, clean view, photo and video. */
+export interface CameraFeaturesSnapshot {
+  /** Digital zoom of the drone camera; 1 is none. */
+  zoom: number;
+  /** Exposure compensation of the drone camera: in steps of a third of an EV, and as it is shown. */
+  evSteps: number;
+  ev: string;
+  grid: GridId;
+  cleanView: boolean;
+  /** The view's field of view from top to bottom, in degrees, as last drawn. */
+  fovDeg: number;
+  /** The exposure the last picture was drawn with, compensation included. */
+  exposureUsed: number;
+  /** True while a video is being recorded, and for how many seconds it has run. */
+  recording: boolean;
+  recordingSeconds: number;
+  /** The kind of video this browser records, or null when it can record none. */
+  videoType: string | null;
+  /** The width a photo gets at the quality in use; its height follows the window. */
+  photoWidthPx: number;
+  /** How many photos and videos were saved, and the latest of each. */
+  photos: number;
+  videos: number;
+  lastPhoto: SavedCapture | null;
+  lastVideo: SavedCapture | null;
+}
+
 /**
  * `window.__sim`: a small remote control for automated tests and for the browser console.
  * It drives the same loop the app uses; it is not a second way to run the simulation.
@@ -248,6 +290,27 @@ export interface SimHook {
   setCamera(mode: CameraMode): void;
   /** Where the view is right now. */
   getCamera(): CameraSnapshot;
+  /** The camera's features: zoom, exposure compensation, grid lines, clean view, photo and video. */
+  getCameraFeatures(): CameraFeaturesSnapshot;
+  /**
+   * Sets zoom (the nearest step), exposure compensation (in EV), grid lines and the
+   * clean view, whichever are given, and draws a frame.
+   */
+  setCameraFeatures(features: {
+    zoom?: number;
+    ev?: number;
+    grid?: GridId;
+    cleanView?: boolean;
+  }): void;
+  /**
+   * Takes a photo of the view, as the shutter button does, and resolves with the file
+   * once the browser has saved it; null when it could not be made.
+   */
+  takePhoto(): Promise<SavedCapture | null>;
+  /** Starts recording the view to a video file. Returns null, or why it could not. */
+  startRecording(): string | null;
+  /** Ends the recording and resolves with the file; null when nothing was being recorded. */
+  stopRecording(): Promise<SavedCapture | null>;
   /** What the sound is doing right now, with the loudness measured at the output. */
   getAudio(): AudioSnapshot;
   /** The flight stick and its setup. */

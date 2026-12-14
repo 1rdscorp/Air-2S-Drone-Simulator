@@ -2,6 +2,7 @@ import { type PerspectiveCamera, Vector3 } from 'three';
 import { AIR_2S_SPECS } from '../drone/air2s.config';
 import { lensWorldPosition } from '../drone/droneModel';
 import type { DronePose } from '../drone/droneState';
+import { zoomedFovDeg } from './cameraFeatures';
 
 /**
  * The three views.
@@ -93,6 +94,12 @@ export class CameraRig {
   elevation: number = FREE_START.elevation;
   distance: number = FREE_START.distance;
 
+  /**
+   * Digital zoom of the drone camera: 1 is the lens as it is, 2 shows half as much from
+   * side to side. The other views do not zoom.
+   */
+  lensZoom = 1;
+
   private current: CameraMode;
   /** Direction the chase camera currently looks along; trails the aircraft's heading. */
   private chaseHeading: number | null = null;
@@ -166,7 +173,10 @@ export class CameraRig {
    */
   update(camera: PerspectiveCamera, pose: Readonly<DronePose>, elapsedSeconds: number): void {
     const near = NEAR_PLANE_M[this.current];
-    const fov = this.current === 'fpv' ? droneCameraVerticalFovDeg(camera.aspect) : VIEW_FOV_DEG;
+    const fov =
+      this.current === 'fpv'
+        ? zoomedFovDeg(droneCameraVerticalFovDeg(camera.aspect), this.lensZoom)
+        : VIEW_FOV_DEG;
     if (camera.near !== near || Math.abs(camera.fov - fov) > 1e-9) {
       camera.near = near;
       camera.fov = fov;

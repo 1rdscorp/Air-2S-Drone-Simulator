@@ -40,6 +40,14 @@ export interface DebugActions {
   connectDjiRc(): void;
   /** The next choice for the obstacle sensors: brake, bypass, off. */
   nextAvoidance(): void;
+  /** The drone camera's zoom: one step in (1) or out (-1). */
+  changeZoom(direction: 1 | -1): void;
+  /** The drone camera's exposure compensation: one step brighter (1) or darker (-1). */
+  changeExposure(direction: 1 | -1): void;
+  /** The next kind of grid lines: off, thirds, thirds with diagonals. */
+  nextGrid(): void;
+  /** Hide or show everything that lies on top of the picture. */
+  toggleCleanView(): void;
   isPaused(): boolean;
 }
 
@@ -58,6 +66,10 @@ export interface DebugActions {
  *   G         graphics settings
  *   N         DJI controller by cable
  *   O         obstacle sensing: brake, bypass, off
+ *   [ and ]   drone camera: zoom out / in
+ *   ; and '   drone camera: darker / brighter (exposure compensation; hold to go on)
+ *   Y         drone camera: grid lines
+ *   U         clean view: nothing on top of the picture
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -128,6 +140,32 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyO':
         if (!event.repeat) {
           actions.nextAvoidance();
+        }
+        break;
+      case 'BracketLeft':
+        if (!event.repeat) {
+          actions.changeZoom(-1);
+        }
+        break;
+      case 'BracketRight':
+        if (!event.repeat) {
+          actions.changeZoom(1);
+        }
+        break;
+      case 'Semicolon':
+        actions.changeExposure(-1);
+        break;
+      case 'Quote':
+        actions.changeExposure(1);
+        break;
+      case 'KeyY':
+        if (!event.repeat) {
+          actions.nextGrid();
+        }
+        break;
+      case 'KeyU':
+        if (!event.repeat) {
+          actions.toggleCleanView();
         }
         break;
       case 'KeyP':

@@ -111,6 +111,24 @@ describe('parseParams', () => {
     expect(parseParams('?gimbalup=0').params.gimbalUpward).toBe(false);
   });
 
+  it('reads the camera settings: zoom, exposure compensation, grid lines, clean view', () => {
+    const none = parseParams('').params;
+    expect(none).toMatchObject({ zoom: 1, ev: 0, grid: 'off', clean: false });
+
+    const { params, warnings } = parseParams('?zoom=4&ev=-1.3&grid=thirds&clean=1');
+    expect(warnings).toEqual([]);
+    expect(params).toMatchObject({ zoom: 4, ev: -1.3, grid: 'thirds', clean: true });
+    expect(parseParams('?grid=diagonals').params.grid).toBe('diagonals');
+  });
+
+  it('keeps the camera settings within what the camera can do', () => {
+    const { params, warnings } = parseParams('?zoom=12&ev=5&grid=hexagons');
+    expect(params).toMatchObject({ zoom: 1, ev: 0, grid: 'off' });
+    expect(warnings).toHaveLength(3);
+    expect(parseParams('?zoom=8&ev=3').warnings).toEqual([]);
+    expect(parseParams('?zoom=0.5').warnings).toHaveLength(1);
+  });
+
   it('reads the battery and return-to-home settings', () => {
     const { params } = parseParams('');
     expect(params.drain).toBe(1);

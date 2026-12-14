@@ -5,6 +5,7 @@ import { FLIGHT_EVENT_TYPES } from '../drone/flightEvents';
 import { type AudioState, soundLabelText } from './audioEngine';
 import {
   airSound,
+  cameraTone,
   distanceCutoff,
   distanceGain,
   listenerAt,
@@ -343,6 +344,28 @@ describe('tones for flight events', () => {
 
     expect(thud?.frequency).toBeLessThan(200);
     expect(thud?.slideTo).toBeLessThan(thud?.frequency ?? 0);
+  });
+});
+
+describe('the camera’s tones', () => {
+  it('has a short one for the shutter and for the start and the end of a recording', () => {
+    const names = (['shutter', 'recordStart', 'recordStop'] as const).map((sound) => {
+      const tone = cameraTone(sound);
+      expect(tone.name).toBe(sound);
+      expect(toneLength(tone)).toBeLessThanOrEqual(0.4);
+      for (const note of tone.notes) {
+        expect(note.level).toBeGreaterThan(0.1);
+        expect(note.level).toBeLessThanOrEqual(0.5);
+      }
+      return tone.name;
+    });
+    expect(new Set(names).size).toBe(3);
+  });
+
+  it('tells the end of a recording from its start by a second note', () => {
+    expect(cameraTone('recordStart').notes).toHaveLength(1);
+    expect(cameraTone('recordStop').notes).toHaveLength(2);
+    expect(cameraTone('shutter').notes).toHaveLength(2);
   });
 });
 

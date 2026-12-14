@@ -88,6 +88,17 @@ export const AIR_2S_SPECS = {
     /** Width : height of the full sensor picture that the field of view refers to. */
     sensorAspect: 3 / 2,
     focalLengthEquivalentMm: 22,
+    /**
+     * [support] Still photos: "20 MP, 5472×3648 (3:2), 5472×3078 (16:9)". The simulator's
+     * largest photo is that wide. Used from Step 28.
+     */
+    photoWidthPx: 5472,
+    photoHeightPx: 3648,
+    /**
+     * [support] Digital zoom, by video size: 4× at 4K/30, 6× at 2.7K/30 and 1080p/60,
+     * 8× at 1080p/30. The simulator offers up to the largest of them.
+     */
+    maxDigitalZoom: 8,
   },
 
   /**
@@ -452,6 +463,29 @@ export const SENSING_CHOSEN = {
     climb: 2,
     upRoom: 3,
   },
+} as const;
+
+/**
+ * The camera's features: zoom, exposure compensation, photos and video. Chosen values,
+ * except where a published one is named. DJI's exposure compensation is commonly given
+ * as ±3 EV in thirds; that figure was not found on its specification page, so it counts
+ * as chosen here.
+ */
+export const CAMERA_CHOSEN = {
+  /** The zoom steps, from no zoom up to the published 8×. */
+  zoomSteps: [1, 2, 3, 4, 6, 8],
+  /** Exposure compensation: this many steps to one EV, and so many EV either way. */
+  evStepsPerStop: 3,
+  evLimitStops: 3,
+  /** A photo is saved as a JPEG of this quality, 0 to 1. */
+  photoQuality: 0.92,
+  /** Video: pictures per second, and when a recording ends by itself, in seconds. */
+  videoFps: 30,
+  videoLimitSeconds: 600,
+  /** Video: bits per second for each pixel of the picture, and the limits of the total. */
+  videoBitsPerPixel: 5.5,
+  videoMinBitrate: 6_000_000,
+  videoMaxBitrate: 45_000_000,
 } as const;
 
 /**

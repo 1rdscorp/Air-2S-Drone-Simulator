@@ -1,3 +1,4 @@
+import { AIR_2S_SPECS } from '../drone/air2s.config';
 import { QUALITY_IDS, type QualityId } from './params';
 
 /**
@@ -43,6 +44,11 @@ export interface QualitySettings {
   maxPixelRatio: number;
   /** Null: the picture is drawn straight to the screen, as it always was. */
   post: PostSettings | null;
+  /**
+   * How wide a photo is, in pixels; its height follows the shape of the window. Ultra is
+   * the real camera's 5472. A photo is never smaller than the picture on the screen.
+   */
+  photoWidthPx: number;
 }
 
 export const QUALITIES: Record<QualityId, QualitySettings> = {
@@ -54,6 +60,7 @@ export const QUALITIES: Record<QualityId, QualitySettings> = {
     detail: { land: 0.75, trees: 0.6, water: 0.6 },
     maxPixelRatio: 1,
     post: null,
+    photoWidthPx: 1920,
   },
   medium: {
     id: 'medium',
@@ -63,6 +70,7 @@ export const QUALITIES: Record<QualityId, QualitySettings> = {
     detail: PLACE_DETAIL_MEDIUM,
     maxPixelRatio: 2,
     post: null,
+    photoWidthPx: 2736,
   },
   high: {
     id: 'high',
@@ -72,6 +80,7 @@ export const QUALITIES: Record<QualityId, QualitySettings> = {
     detail: { land: 1.35, trees: 1.5, water: 1.4 },
     maxPixelRatio: 2,
     post: { samples: 4, bloom: 1, grade: 1 },
+    photoWidthPx: 4104,
   },
   ultra: {
     id: 'ultra',
@@ -81,6 +90,7 @@ export const QUALITIES: Record<QualityId, QualitySettings> = {
     detail: { land: 1.8, trees: 2.2, water: 2 },
     maxPixelRatio: 2,
     post: { samples: 8, bloom: 1, grade: 1 },
+    photoWidthPx: AIR_2S_SPECS.camera.photoWidthPx,
   },
 };
 

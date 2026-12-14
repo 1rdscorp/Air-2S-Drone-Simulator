@@ -98,7 +98,18 @@ export const SETUP_STEPS: readonly SetupStep[] = [
     title: 'Sport mode',
     ask: 'Press the button for Sport mode (fast).',
   },
-  // TODO(step-28): record and photo. They do nothing yet.
+  {
+    kind: 'button',
+    id: 'shutter',
+    title: 'Photo',
+    ask: 'Press the button that should take a photo.',
+  },
+  {
+    kind: 'button',
+    id: 'record',
+    title: 'Video',
+    ask: 'Press the button that should start and stop a video recording.',
+  },
 ];
 
 /**
