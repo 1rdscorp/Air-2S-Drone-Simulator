@@ -1,3 +1,5 @@
+import type { AutoKind } from '../drone/autoFlight';
+
 /** Simulation speeds that the − and = keys step through. */
 export const TIME_SCALE_PRESETS = [0.1, 0.25, 0.5, 1, 2, 4, 8] as const;
 
@@ -14,6 +16,16 @@ export function nextTimeScale(current: number, direction: 1 | -1): number {
   const slower = TIME_SCALE_PRESETS.filter((preset) => preset < current - tolerance);
   return slower.length > 0 ? Math.max(...slower) : SLOWEST_PRESET;
 }
+
+/** The keys of the automatic flights, by their place on the keyboard. */
+const AUTO_KEY_CODES = {
+  Digit4: 'pullAway',
+  Digit5: 'rocket',
+  Digit6: 'circle',
+  Digit7: 'helix',
+  Digit8: 'orbit',
+  Digit9: 'cruise',
+} as const satisfies Record<string, AutoKind>;
 
 export interface DebugActions {
   toggleOverlay(): void;
@@ -52,6 +64,8 @@ export interface DebugActions {
   nextGrid(): void;
   /** Hide or show everything that lies on top of the picture. */
   toggleCleanView(): void;
+  /** Ask for an automatic flight; asking for the one that is flown stops it. */
+  startAuto(kind: AutoKind): void;
   isPaused(): boolean;
 }
 
@@ -74,6 +88,7 @@ export interface DebugActions {
  *   ; and '   drone camera: darker / brighter (exposure compensation; hold to go on)
  *   Y         drone camera: grid lines
  *   U         clean view: nothing on top of the picture
+ *   4 to 9    automatic flights: pull away, rocket, circle, helix, orbit, cruise control
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -180,6 +195,16 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyU':
         if (!event.repeat) {
           actions.toggleCleanView();
+        }
+        break;
+      case 'Digit4':
+      case 'Digit5':
+      case 'Digit6':
+      case 'Digit7':
+      case 'Digit8':
+      case 'Digit9':
+        if (!event.repeat) {
+          actions.startAuto(AUTO_KEY_CODES[event.code]);
         }
         break;
       case 'KeyP':

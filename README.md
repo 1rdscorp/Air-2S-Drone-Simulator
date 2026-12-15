@@ -248,6 +248,38 @@ everything solid in any light; the real ones can miss thin branches, wires, glas
 water, and do not work in the dark. Your choice is kept for the next visit; in the
 address, `?avoid=off`, `?avoid=brake` or `?avoid=bypass` sets it.
 
+**Automatic flights:** the aircraft can fly six things by itself. Hover at least 2 m up,
+point the camera at what you want in the picture (the subject), and press a number key.
+A green ring marks the subject. The label "Auto" in the top-right corner lists the keys.
+
+| Key | What the aircraft does                                                                             |
+| --- | -------------------------------------------------------------------------------------------------- |
+| 4   | **Pull away:** flies 40 m backwards and 20 m up with the camera on the subject, then comes back    |
+| 5   | **Rocket:** climbs 40 m straight up with the camera looking straight down, then comes back down    |
+| 6   | **Circle:** flies once round the subject, at the distance and the height it has                    |
+| 7   | **Helix:** flies once round the subject while moving 20 m further out and 20 m up, then comes back |
+| 8   | **Orbit:** flies round the subject until you stop it                                               |
+| 9   | **Cruise control:** holds the sticks where you hold them when you press it, so you can let go      |
+
+- **Space** (flight pause; B on a gamepad) stops any of them, and so does the same
+  number key again. The aircraft then hovers. Landing (T) and return to home (H) work as
+  always.
+- During the four shots (4 to 7) the sticks do nothing. In an **orbit** they change the
+  orbit: left / right makes it slower, faster or turn the other way, forward / back
+  brings it nearer or further out, up / down changes the height.
+- With **cruise control**, moving a stick adds to what is held: push forward to go
+  faster, pull back to slow down, turn as usual. Press 9 again with the sticks held to
+  keep the new setting, or with the sticks let go to switch it off.
+- The aircraft stops for what is in front of it, behind it or above it, whatever the
+  "Obstacles" label says, and for the height limit. **It sees nothing to its sides**,
+  like the real aircraft, and a circle is flown sideways: look round before you start
+  one near trees or buildings.
+- A video is not started for you: press **C** first if you want the move on film.
+
+These are like the real aircraft's automatic camera moves, but the real app has you mark
+the subject on the screen, and the distances and speeds here are our own choice. The
+real Air 2S has no cruise control.
+
 **The camera:** the aircraft's camera takes photos and records video, and both are saved
 as files by your browser (in its Downloads folder).
 
@@ -313,7 +345,9 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | Arrow up / down    | Right stick up / down: fly forward / backward                                                                                                                                  |
 | Arrow left / right | Right stick left / right: fly left / right                                                                                                                                     |
 | 1 / 2 / 3          | Cine (5 m/s) / Normal (15 m/s) / Sport (19 m/s) mode                                                                                                                           |
-| Space              | Flight pause: stops an automatic take-off, landing or return to home. During the low-battery countdown: stay out                                                               |
+| Space              | Flight pause: stops an automatic take-off, landing, return to home or automatic flight. During the low-battery countdown: stay out                                             |
+| 4 / 5 / 6 / 7      | Automatic shots: pull away, rocket, circle, helix (see "Automatic flights")                                                                                                    |
+| 8 / 9              | Orbit round what the camera looks at / cruise control. The same key again stops it                                                                                             |
 | H                  | Return to home: the aircraft flies back to where it started and lands. H again stops it                                                                                        |
 | K                  | The stick command (both sticks down and inward). On the ground: starts or stops the motors. Held for 2 seconds in the air: cuts the motors, and the aircraft falls and crashes |
 | R / F              | Tilt the camera up / down, between level and straight down                                                                                                                     |

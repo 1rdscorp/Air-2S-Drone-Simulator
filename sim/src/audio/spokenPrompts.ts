@@ -1,3 +1,4 @@
+import { AUTO_NAMES } from '../drone/autoFlight';
 import type { FlightEvent } from '../drone/flightEvents';
 
 /**
@@ -90,6 +91,17 @@ export function promptForEvent(event: FlightEvent): Prompt | null {
       return say('Maximum height reached');
     case 'distanceLimit':
       return say('Maximum distance reached');
+    case 'autoStarted':
+      return say(event.auto ? AUTO_NAMES[event.auto] : 'Automatic flight');
+    case 'autoFinished':
+      return say('Shot complete');
+    case 'autoStopped':
+      return say(event.auto === 'cruise' ? 'Cruise control off' : 'Stopped');
+    case 'autoBlocked':
+      return warn('Stopped. Cannot go on from here');
+    case 'autoRefused':
+      // The display says why.
+      return null;
     case 'motorsStarted':
     case 'motorsStopped':
     case 'takeoffComplete':

@@ -378,3 +378,58 @@ describe('gimbal shortcuts', () => {
     expect(withGimbal.phase).toBe('flying');
   });
 });
+
+describe('the camera in an automatic flight', () => {
+  /** A hover 20 m up, the camera 45° down, with an orbit of the spot it looks at begun. */
+  function orbiting(): DroneState {
+    const state = createFlyingState(20);
+    state.gimbalTilt = -45 * DEG;
+    state.autoAsk = 'orbit';
+    return run(state, 0.05);
+  }
+
+  it('stays on the subject as the aircraft climbs, whatever the dial does', () => {
+    const state = orbiting();
+    expect(state.auto).toBe('orbit');
+    // The throttle climbs in an orbit; the dial is not listened to.
+    const frame = { ...controls({ gimbal: 1 }), throttle: 1 };
+    for (let i = 0; i < 4 * SIM_HZ; i++) {
+      stepDrone(state, frame, SIM_DT, DEFAULT_FLIGHT_OPTIONS);
+    }
+    run(state, 3, { gimbal: 1 });
+    expect(state.y).toBeGreaterThan(28);
+    const away = Math.hypot(state.x - state.subjectX, state.z - state.subjectZ);
+    const aim = Math.atan2(state.subjectY - state.y, away);
+    expect(state.gimbalTilt / DEG).toBeCloseTo(aim / DEG, 0);
+    expect(state.gimbalTilt / DEG).toBeLessThan(-50);
+  });
+
+  it('never moves faster than the published speed, nor past its stops', () => {
+    const state = createFlyingState(20);
+    state.gimbalTilt = 0;
+    state.autoAsk = 'rocket';
+    let fastest = 0;
+    for (let i = 0; i < 3 * SIM_HZ; i++) {
+      const before = state.gimbalTilt;
+      stepDrone(state, controls(), SIM_DT, DEFAULT_FLIGHT_OPTIONS);
+      fastest = Math.max(fastest, Math.abs(state.gimbalTilt - before) / SIM_DT);
+    }
+    expect(fastest).toBeLessThanOrEqual(AIR_2S_SPECS.gimbal.maxTiltSpeed + 1e-9);
+    expect(state.gimbalTilt).toBeCloseTo(AIR_2S_SPECS.gimbal.tiltMin, 3);
+    expect(state.gimbalTilt).toBeGreaterThanOrEqual(AIR_2S_SPECS.gimbal.tiltMin);
+  });
+
+  it("is the pilot's again when the flight is stopped", () => {
+    const state = orbiting();
+    run(state, 2);
+    // A shortcut held while it flew does not count as pressed afterwards.
+    run(state, 0.5, { press: ['c2'] });
+    run(state, 0.1, { press: ['c2', 'pause'] });
+    expect(state.auto).toBe('none');
+    run(state, 1, { press: ['c2'] });
+    expect(state.gimbalTilt / DEG).toBeGreaterThan(-60);
+    const tilt = state.gimbalTilt;
+    run(state, 0.5, { gimbal: 1 });
+    expect(state.gimbalTilt).toBeGreaterThan(tilt + 5 * DEG);
+  });
+});

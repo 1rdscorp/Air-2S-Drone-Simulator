@@ -66,6 +66,7 @@ import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
 import { installTestHook, type SavedCapture, type ScriptedControls } from './core/testHook';
 import { ExposureMeter } from './core/exposureMeter';
+import { autoProgress, fliesItself, subjectDistance } from './drone/autoFlight';
 import { DroneLights } from './drone/droneLights';
 import { AUTO_EXPOSURE, easeCorrection, exposureCorrection } from './sky/exposure';
 import { animateRotors, applyPose, createDroneModel } from './drone/droneModel';
@@ -130,7 +131,12 @@ import {
   saveAvoidance,
 } from './core/avoidanceSetting';
 import { type DebugInfo, DebugOverlay, formatTimeScale } from './ui/debugOverlay';
-import { flightStatusText, returnButtonNames, takeoffButtonName } from './ui/flightStatus';
+import {
+  autoLabelText,
+  flightStatusText,
+  returnButtonNames,
+  takeoffButtonName,
+} from './ui/flightStatus';
 import { flightMessage } from './ui/flightMessages';
 import { bindFreeCameraControls } from './ui/freeCameraControls';
 import { Hud } from './ui/hud';
@@ -617,6 +623,40 @@ function start(): void {
   applyWind();
   /** Real time since the previous display frame; the chase camera eases with it. */
   let frameSeconds = 0;
+  /** Names the keys of the automatic flights, or the one that is flown. */
+  const autoLabel = requireElement('#auto-label');
+  let shownAutoLabel = '';
+  const refreshAutoLabel = (): void => {
+    const { auto, phase } = sim.state;
+    const text = autoLabelText(auto === 'none' || phase !== 'flying' ? null : auto);
+    if (text !== shownAutoLabel) {
+      shownAutoLabel = text;
+      autoLabel.textContent = text;
+    }
+  };
+
+  /**
+   * Where the subject of an automatic flight is in the picture, as shares of its width and
+   * height; null when there is none or it is out of view. Read after the view is placed.
+   */
+  const subjectSpot = new Vector3();
+  const subjectShares = { x: 0, y: 0 };
+  const subjectMark = (): { x: number; y: number } | null => {
+    const state = sim.state;
+    if (!fliesItself(state.auto) || state.phase !== 'flying') {
+      return null;
+    }
+    subjectSpot.set(state.subjectX, state.subjectY, state.subjectZ).project(camera);
+    const { x, y, z } = subjectSpot;
+    // Behind the camera, or off the picture.
+    if (z < -1 || z > 1 || Math.abs(x) > 1 || Math.abs(y) > 1) {
+      return null;
+    }
+    subjectShares.x = (x + 1) / 2;
+    subjectShares.y = (1 - y) / 2;
+    return subjectShares;
+  };
+
   const loop = new GameLoop({
     step: (dt, tick) => {
       // The water is where it will be at the end of the step, which is what is drawn next.
@@ -688,7 +728,9 @@ function start(): void {
         ev: cam.ev,
         grid: cam.grid,
         recordingSeconds: recorder.state === 'idle' ? null : recorder.seconds(performance.now()),
+        subject: subjectMark(),
       });
+      refreshAutoLabel();
       audio.setPaused(loop.paused);
       speaker.setSilenced(audio.muted || loop.paused || document.hidden);
       const around = surroundings();
@@ -1237,6 +1279,14 @@ function start(): void {
               : 'controller',
         failsafeIn: failsafeIn(state),
         failsafe: sim.flightOptions.failsafe,
+        auto:
+          state.auto === 'none'
+            ? undefined
+            : {
+                kind: state.auto,
+                back: state.autoStage === 'back',
+                progress: autoProgress(state),
+              },
       },
     );
     if (text !== shownFlightStatus) {
@@ -1343,6 +1393,9 @@ function start(): void {
     },
     toggleCleanView: () => {
       setCleanView(!cam.clean, true);
+    },
+    startAuto: (kind) => {
+      sim.askAuto(kind);
     },
     isPaused: () => loop.paused,
   });
@@ -1472,6 +1525,31 @@ function start(): void {
     setMaxHeight: (metres) => {
       sim.setMaxHeight(metres);
       refreshLimitLabel();
+    },
+    getAuto: () => {
+      const state = sim.state;
+      const spot = subjectMark();
+      return {
+        mode: state.auto,
+        stage: state.autoStage,
+        progress: autoProgress(state),
+        end: state.autoEnd,
+        refusals: state.autoRefusals,
+        refusal: state.autoRefusal,
+        subject: fliesItself(state.auto)
+          ? { x: state.subjectX, y: state.subjectY, z: state.subjectZ }
+          : null,
+        start: { x: state.autoStartX, y: state.autoStartY, z: state.autoStartZ },
+        distance: subjectDistance(state),
+        radius: state.autoRadius,
+        height: state.autoHeight,
+        speed: state.autoSpeed,
+        turnedDeg: (state.autoTurned * 180) / Math.PI,
+        mark: spot ? { ...spot } : null,
+      };
+    },
+    startAuto: (kind) => {
+      sim.askAuto(kind);
     },
     getState: () => {
       const state = sim.snapshot();

@@ -1,3 +1,4 @@
+import { AUTO_KINDS, AUTO_NAMES, AUTO_REFUSALS, type AutoRefusal } from '../drone/autoFlight';
 import { describe, expect, it } from 'vitest';
 import { FLIGHT_EVENT_TYPES } from '../drone/flightEvents';
 import { flightMessage } from './flightMessages';
@@ -58,8 +59,53 @@ describe('flightMessage', () => {
       'failsafeHover',
       'heightLimit',
       'distanceLimit',
+      'autoBlocked',
+      'autoRefused',
     ]);
     expect(flightMessage({ type: 'inWater' }).text).toBe('In the water · flight over');
+  });
+
+  it('says what an automatic flight does as it begins, and how to stop it', () => {
+    const texts = AUTO_KINDS.map((auto) => {
+      const message = flightMessage({ type: 'autoStarted', auto });
+      expect(message.key).toBe('auto');
+      expect(message.kind).toBe('info');
+      expect(message.text.startsWith(AUTO_NAMES[auto])).toBe(true);
+      expect(message.text).toContain('Space');
+      return message;
+    });
+    expect(new Set(texts.map((message) => message.text)).size).toBe(AUTO_KINDS.length);
+    expect(flightMessage({ type: 'autoStarted', auto: 'circle' }).text).toBe(
+      'Circle · once round the subject · Space stops',
+    );
+  });
+
+  it('says how an automatic flight ended', () => {
+    expect(flightMessage({ type: 'autoFinished', auto: 'helix' }).text).toBe(
+      'Helix finished · back at its start · hovering',
+    );
+    expect(flightMessage({ type: 'autoStopped', auto: 'cruise' }).text).toBe(
+      'Cruise control stopped · hovering',
+    );
+    expect(flightMessage({ type: 'autoBlocked', auto: 'pullAway' })).toEqual({
+      key: 'auto',
+      text: 'Pull away cannot go on from here · hovering',
+      kind: 'warning',
+    });
+  });
+
+  it('says why an automatic flight did not begin, and what to do about it', () => {
+    const why = (reason: AutoRefusal): string =>
+      flightMessage({ type: 'autoRefused', auto: 'orbit', reason }).text;
+    expect(why('notFlying')).toBe('Orbit not started · take off first');
+    expect(why('tooLow')).toBe('Orbit not started · climb to 2 m first');
+    expect(why('tooClose')).toContain('tilt it up');
+    expect(why('unheard')).toContain('does not hear the controller');
+    expect(flightMessage({ type: 'autoRefused', auto: 'cruise', reason: 'noSticks' }).text).toBe(
+      'Cruise control not started · hold the sticks where you want them, then press 9',
+    );
+    const all = AUTO_REFUSALS.map(why);
+    expect(new Set(all).size).toBe(AUTO_REFUSALS.length);
   });
 
   it('tells the pilot what the obstacle sensors do, one message at a time', () => {

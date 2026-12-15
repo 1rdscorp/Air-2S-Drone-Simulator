@@ -1,3 +1,4 @@
+import type { AutoKind, AutoMode } from '../drone/autoFlight';
 import {
   blendPose,
   copyDroneState,
@@ -12,6 +13,7 @@ import type { AvoidanceMode } from '../drone/obstacleSensing';
 import {
   batteryEvents,
   type FlightEvent,
+  autoEvents,
   limitEvents,
   obstacleEvents,
   phaseEvents,
@@ -58,6 +60,9 @@ export class Simulation {
   private lastMode: FlightMode | null = null;
   private lastConnected: boolean | null = null;
 
+  /** The automatic flight asked for since the last step. */
+  private autoAsked: AutoMode = 'none';
+
   /** The return height the pilot asked for; the height limit may hold it lower. */
   private readonly wantedReturnAltitude: number;
 
@@ -90,6 +95,14 @@ export class Simulation {
     this.options.returnAltitude = Math.min(this.wantedReturnAltitude, checked.maxHeight);
   }
 
+  /**
+   * Asks for an automatic flight (see `autoFlight.ts`): it begins with the next step if
+   * the aircraft can fly it. Asking for the one it is flying stops that one.
+   */
+  askAuto(kind: AutoKind): void {
+    this.autoAsked = kind;
+  }
+
   /** Puts a charge into the battery, in percent; for tests and for trying things out. */
   setBattery(percent: number): void {
     setCharge(this.current, percent);
@@ -104,6 +117,9 @@ export class Simulation {
    */
   step(dt: number, controls: ControlFrame, time = 0): void {
     copyDroneState(this.previous, this.current);
+    // Asked for between two steps; the flight uses it up in this one.
+    this.current.autoAsk = this.autoAsked;
+    this.autoAsked = 'none';
     stepDrone(this.current, controls, dt, this.options, this.flightWorld, time, this.wind);
     const backAtStart = this.previous.phase === 'crashed' && this.current.phase !== 'crashed';
     this.report(controls);
@@ -183,6 +199,7 @@ export class Simulation {
     copyDroneState(this.current, start);
     copyDroneState(this.previous, start);
     this.pending.length = 0;
+    this.autoAsked = 'none';
     this.lastMode = null;
     this.lastConnected = null;
   }
@@ -217,6 +234,9 @@ export class Simulation {
     for (const type of limitEvents(this.previous, this.current)) {
       const limit = type === 'heightLimit' ? this.options.maxHeight : this.options.maxDistance;
       this.pending.push({ type, limit });
+    }
+    for (const event of autoEvents(this.previous, this.current)) {
+      this.pending.push(event);
     }
     if (this.pending.length > MAX_PENDING_EVENTS) {
       this.pending.splice(0, this.pending.length - MAX_PENDING_EVENTS);

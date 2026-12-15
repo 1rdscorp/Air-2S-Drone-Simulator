@@ -1,3 +1,4 @@
+import type { AutoEnd, AutoKind, AutoMode, AutoRefusal, AutoStage } from '../drone/autoFlight';
 import type { Avoiding } from '../drone/droneState';
 import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
 import type { FailsafeAction, SignalLevel } from '../drone/signal';
@@ -164,6 +165,34 @@ export interface AvoidanceSnapshot {
   avoiding: Avoiding;
   /** How urgently it beeps. */
   beeps: ObstacleLevel;
+}
+
+/** The automatic flight the aircraft is in, and how the last one ended. */
+export interface AutoSnapshot {
+  mode: AutoMode;
+  /** A shot flies its move (`out`) and then back to where it began. */
+  stage: AutoStage;
+  /** How much of a shot's move is done, 0 to 1. */
+  progress: number;
+  /** Why the last one ended. */
+  end: AutoEnd;
+  /** How often one that was asked for did not begin, and why the last time. */
+  refusals: number;
+  refusal: AutoRefusal;
+  /** The spot the camera was on when it began; null when there is none. */
+  subject: { x: number; y: number; z: number } | null;
+  /** Where it began. */
+  start: { x: number; y: number; z: number };
+  /** The aircraft's distance from the subject over the ground, in metres. */
+  distance: number;
+  /** An orbit's distance, height and speed (m/s, positive to the aircraft's right). */
+  radius: number;
+  height: number;
+  speed: number;
+  /** How far it has flown round the subject, to its right, in degrees. */
+  turnedDeg: number;
+  /** Where the subject's ring is in the picture, as shares of its width and height; null when out of view. */
+  mark: { x: number; y: number } | null;
 }
 
 /** The controller's signal at the aircraft, and the flight limits. */
@@ -374,6 +403,13 @@ export interface SimHook {
   setAvoidance(mode: AvoidanceMode): void;
   /** The controller's signal and the flight limits. */
   getSignal(): SignalSnapshot;
+  /** The automatic flights. */
+  getAuto(): AutoSnapshot;
+  /**
+   * Asks for an automatic flight, as keys 4 to 9 do: it begins with the next step if the
+   * aircraft can fly it. Asking for the one it is flying stops that one.
+   */
+  startAuto(kind: AutoKind): void;
   /** Sets the height limit in metres, 20 to 500. Not saved. */
   setMaxHeight(metres: number): void;
   /** The weather and its wind. */

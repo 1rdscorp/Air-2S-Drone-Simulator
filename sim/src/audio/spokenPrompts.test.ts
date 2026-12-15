@@ -34,6 +34,19 @@ describe('what is said for a flight event', () => {
     );
   });
 
+  it('names an automatic flight as it begins, and says how it ended', () => {
+    expect(promptForEvent({ type: 'autoStarted', auto: 'pullAway' })?.text).toBe('Pull away');
+    expect(promptForEvent({ type: 'autoStarted', auto: 'cruise' })?.text).toBe('Cruise control');
+    expect(promptForEvent({ type: 'autoFinished', auto: 'helix' })?.text).toBe('Shot complete');
+    expect(promptForEvent({ type: 'autoStopped', auto: 'orbit' })?.text).toBe('Stopped');
+    expect(promptForEvent({ type: 'autoStopped', auto: 'cruise' })?.text).toBe(
+      'Cruise control off',
+    );
+    expect(promptForEvent({ type: 'autoBlocked', auto: 'rocket' })?.urgent).toBe(true);
+    // Why one did not begin is on the display.
+    expect(promptForEvent({ type: 'autoRefused', auto: 'orbit', reason: 'tooLow' })).toBeNull();
+  });
+
   it('names the flight mode', () => {
     expect(promptForEvent({ type: 'modeChanged', mode: 'C' })?.text).toBe('Cine mode');
     expect(promptForEvent({ type: 'modeChanged', mode: 'N' })?.text).toBe('Normal mode');

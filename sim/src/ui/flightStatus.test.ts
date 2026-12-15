@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FLIGHT_PHASES } from '../drone/droneState';
+import { AUTO_KINDS } from '../drone/autoFlight';
 import {
+  AUTO_KEYS,
+  autoLabelText,
+  autoStatusText,
   flightStatusText,
   PHASE_LABELS,
   returnButtonNames,
@@ -178,5 +182,65 @@ describe('the status line without the controller', () => {
     expect(flightStatusText('returning', false, 'N', 'T', false, { distance: 80 })).toBe(
       'Returning to home · 80 m to go · press H to cancel',
     );
+  });
+});
+
+describe('automatic flights in the status line', () => {
+  const circle = { kind: 'circle', back: false, progress: 0.62 } as const;
+
+  it('says how far a shot has come and how to stop it', () => {
+    expect(flightStatusText('flying', false, 'N', 'T', false, { auto: circle })).toBe(
+      'Circle · 62 % · press Space to stop',
+    );
+    expect(
+      flightStatusText('flying', false, 'N', 'Start', false, { auto: circle, pauseButton: 'B' }),
+    ).toBe('Circle · 62 % · press B to stop');
+    expect(autoStatusText({ kind: 'helix', back: true, progress: 1 }, 'Space')).toBe(
+      'Helix · flying back to the start · press Space to stop',
+    );
+    expect(autoStatusText({ kind: 'rocket', back: false, progress: 1.4 }, 'Space')).toBe(
+      'Rocket · 100 % · press Space to stop',
+    );
+  });
+
+  it('says what the sticks do in an orbit and in cruise control', () => {
+    expect(autoStatusText({ kind: 'orbit', back: false, progress: 1 }, 'Space')).toBe(
+      'Orbit · roll: speed · pitch: distance · throttle: height · press Space to stop',
+    );
+    expect(autoStatusText({ kind: 'cruise', back: false, progress: 1 }, 'Space')).toBe(
+      'Cruise control · the sticks add to what is held · press Space to stop',
+    );
+  });
+
+  it('does not say "hovering" of a shot that goes on without a signal', () => {
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, {
+        auto: circle,
+        unheard: 'signal',
+        failsafeIn: 4,
+      }),
+    ).toBe('Signal lost · circle goes on · returning to home in 4 s');
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, {
+        auto: circle,
+        unheard: 'signal',
+        failsafe: 'hover',
+      }),
+    ).toBe('Signal lost · circle goes on');
+  });
+
+  it('leaves the low battery countdown in front', () => {
+    expect(
+      flightStatusText('flying', false, 'N', 'T', false, { auto: circle, returnIn: 7 }),
+    ).toContain('returning to home in 7 s');
+  });
+
+  it('names the keys in the corner label, or the flight that is flown', () => {
+    const idle = autoLabelText(null);
+    for (const kind of AUTO_KINDS) {
+      expect(idle).toContain(`${AUTO_KEYS[kind]} `);
+    }
+    expect(idle).toBe('Auto: 4 pull away · 5 rocket · 6 circle · 7 helix · 8 orbit · 9 cruise');
+    expect(autoLabelText('pullAway')).toBe('Auto: pull away · Space to stop');
   });
 });

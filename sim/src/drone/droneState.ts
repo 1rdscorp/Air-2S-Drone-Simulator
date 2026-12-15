@@ -1,4 +1,5 @@
 import { SIGNAL_CHOSEN } from './air2s.config';
+import type { AutoEnd, AutoMode, AutoRefusal, AutoStage } from './autoFlight';
 import type { BatteryLevel } from './battery';
 import type { ReturnStage } from './returnHome';
 import type { SignalLevel } from './signal';
@@ -216,6 +217,58 @@ export interface DroneState {
   heightLimitQuiet: number;
   distanceLimited: boolean;
   distanceLimitQuiet: number;
+  /**
+   * Automatic flights (see `autoFlight.ts`): the one the aircraft is in, or `none`, and
+   * for a shot whether it flies the move itself (`out`) or back to where it began.
+   */
+  auto: AutoMode;
+  autoStage: AutoStage;
+  /** The one the pilot has asked for; it is used up by the next step. */
+  autoAsk: AutoMode;
+  /** Why the last one ended. */
+  autoEnd: AutoEnd;
+  /** How often one that was asked for did not begin, why the last time, and which one that was. */
+  autoRefusals: number;
+  autoRefusal: AutoRefusal;
+  autoRefused: AutoMode;
+  /** The subject: the spot the camera looked at when the automatic flight began. */
+  subjectX: number;
+  subjectY: number;
+  subjectZ: number;
+  /** Where the automatic flight began, and how the camera was tilted then. */
+  autoStartX: number;
+  autoStartY: number;
+  autoStartZ: number;
+  autoStartTilt: number;
+  /** Where the way back began. */
+  autoFromX: number;
+  autoFromY: number;
+  autoFromZ: number;
+  /** The level direction away from the subject at the start, as a unit vector. */
+  autoAwayX: number;
+  autoAwayZ: number;
+  /**
+   * The distance from the subject over the ground: the one a circle or a helix began
+   * with, or the one an orbit keeps. The height an orbit keeps, and its speed along the
+   * circle in m/s, positive to the aircraft's right.
+   */
+  autoRadius: number;
+  autoHeight: number;
+  autoSpeed: number;
+  /** How far it has flown round the subject, to its right, in radians. */
+  autoTurned: number;
+  /** How much of a shot's move is done, 0 to 1. */
+  autoShare: number;
+  /** Seconds it has stood still in a shot, or been held back in cruise control. */
+  autoStill: number;
+  /** Seconds since the move began: the way out of a shot, its way back, or an orbit. */
+  autoSeconds: number;
+  /** Cruise control: the sticks that are held, and how often they were set since it began. */
+  cruiseRoll: number;
+  cruisePitch: number;
+  cruiseYaw: number;
+  cruiseThrottle: number;
+  cruiseSets: number;
 }
 
 /**
@@ -342,6 +395,37 @@ export function createDroneState(place: StartPlace = {}): DroneState {
     heightLimitQuiet: 0,
     distanceLimited: false,
     distanceLimitQuiet: 0,
+    auto: 'none',
+    autoStage: 'out',
+    autoAsk: 'none',
+    autoEnd: 'none',
+    autoRefusals: 0,
+    autoRefusal: 'none',
+    autoRefused: 'none',
+    subjectX: 0,
+    subjectY: 0,
+    subjectZ: 0,
+    autoStartX: 0,
+    autoStartY: 0,
+    autoStartZ: 0,
+    autoStartTilt: 0,
+    autoFromX: 0,
+    autoFromY: 0,
+    autoFromZ: 0,
+    autoAwayX: 0,
+    autoAwayZ: 0,
+    autoRadius: 0,
+    autoHeight: 0,
+    autoSpeed: 0,
+    autoTurned: 0,
+    autoShare: 0,
+    autoStill: 0,
+    autoSeconds: 0,
+    cruiseRoll: 0,
+    cruisePitch: 0,
+    cruiseYaw: 0,
+    cruiseThrottle: 0,
+    cruiseSets: 0,
   };
 }
 

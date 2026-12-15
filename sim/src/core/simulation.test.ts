@@ -339,3 +339,53 @@ describe('limits and signal in the simulation', () => {
     ]);
   });
 });
+
+describe('automatic flights through the simulation', () => {
+  function eventsOf(sim: Simulation): string[] {
+    const seen: string[] = [];
+    sim.drainEvents((event) =>
+      seen.push(`${event.type}:${event.auto ?? ''}:${event.reason ?? ''}`),
+    );
+    return seen;
+  }
+
+  it('begins one with the next step and reports it', () => {
+    const sim = airborne();
+    sim.askAuto('rocket');
+    // Nothing changes between two steps.
+    expect(sim.state.auto).toBe('none');
+    sim.step(SIM_DT, HOVER);
+    expect(sim.state.auto).toBe('rocket');
+    expect(eventsOf(sim)).toEqual(['autoStarted:rocket:']);
+    // Asked for once, it is not asked for again.
+    run(sim, 1, HOVER);
+    expect(sim.state.auto).toBe('rocket');
+    expect(eventsOf(sim)).toEqual([]);
+  });
+
+  it('reports the stop at flight pause', () => {
+    const sim = airborne();
+    sim.askAuto('rocket');
+    run(sim, 2, HOVER);
+    eventsOf(sim);
+    run(sim, 0.1, { ...HOVER, buttons: { ...HOVER.buttons, pause: true } });
+    expect(sim.state.auto).toBe('none');
+    expect(eventsOf(sim)).toEqual(['autoStopped:rocket:']);
+  });
+
+  it('reports one that cannot begin, with the reason', () => {
+    const sim = new Simulation();
+    sim.askAuto('circle');
+    sim.step(SIM_DT, HOVER);
+    expect(eventsOf(sim)).toEqual(['autoRefused:circle:notFlying']);
+  });
+
+  it('forgets a wish when the flight is reset', () => {
+    const sim = airborne();
+    sim.askAuto('rocket');
+    sim.reset(50);
+    run(sim, 0.5, HOVER);
+    expect(sim.state.auto).toBe('none');
+    expect(eventsOf(sim)).toEqual([]);
+  });
+});
