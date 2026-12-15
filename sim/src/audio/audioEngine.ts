@@ -1,3 +1,4 @@
+import { type AmbienceFrame, type AmbientCall, SILENT_AMBIENCE } from './ambience';
 import type { SoundFrame, ToneSpec } from './soundModel';
 
 /**
@@ -19,6 +20,13 @@ export interface AudioSnapshot {
   motorFrequency: number;
   motorGain: number;
   airGain: number;
+  /** The surroundings, as the engine is steering them: wind, water, the hum of a town. */
+  windGain: number;
+  waterGain: number;
+  humGain: number;
+  /** How many calls of birds, gulls and crickets were played, and the name of the latest. */
+  ambientCalls: number;
+  lastAmbient: string;
   /** Loudness measured at the output right now, 0 to about 1. */
   level: number;
   /** The strongest frequency measured at the output right now, in hertz. */
@@ -31,6 +39,8 @@ export interface AudioEngineOptions {
   /** Overall loudness, 0 to 1. */
   volume: number;
   muted: boolean;
+  /** Loudness of the surroundings next to everything else, 0 (none) to 1; 1 if left out. */
+  ambience?: number;
   /** Makes the browser's audio context. Tests and offline rendering supply their own. */
   createContext?: () => BaseAudioContext | null;
 }
@@ -43,6 +53,8 @@ const SMOOTHING = {
   spinUp: 0.22,
   spinDown: 0.45,
   loudness: 0.08,
+  /** The surroundings change slowly: a camera that jumps does not make them jump. */
+  ambience: 0.35,
   /** Fading everything out and in for mute, pause and a hidden page. */
   master: 0.04,
 } as const;
@@ -59,7 +71,19 @@ const STOPPED_FREQUENCY = 12;
 const MAX_TONES_REMEMBERED = 20;
 
 /** Loudness of the parts before the master volume. */
-const MIX = { motor: 0.34, motorHiss: 0.05, air: 0.5, tones: 0.5 } as const;
+const MIX = {
+  motor: 0.34,
+  motorHiss: 0.05,
+  air: 0.5,
+  tones: 0.5,
+  wind: 0.55,
+  water: 0.5,
+  hum: 0.55,
+  life: 0.35,
+} as const;
+
+/** The hum of a town is a low rumble: nothing above this many hertz. */
+const HUM_CUTOFF = 150;
 
 function defaultContext(): BaseAudioContext | null {
   const scope = globalThis as unknown as {
@@ -82,6 +106,12 @@ interface Graph {
   airFilter: BiquadFilterNode;
   airGain: GainNode;
   tones: GainNode;
+  windFilter: BiquadFilterNode;
+  windGain: GainNode;
+  waterFilter: BiquadFilterNode;
+  waterGain: GainNode;
+  humGain: GainNode;
+  life: GainNode;
 }
 
 /**
@@ -99,8 +129,19 @@ export class AudioEngine {
   private paused = false;
   private hidden = false;
   private motorWasRunning = false;
-  private target = { motorRunning: false, motorFrequency: 0, motorGain: 0, airGain: 0 };
+  private target = {
+    motorRunning: false,
+    motorFrequency: 0,
+    motorGain: 0,
+    airGain: 0,
+    windGain: 0,
+    waterGain: 0,
+    humGain: 0,
+  };
   private readonly played: string[] = [];
+  private ambientCalls = 0;
+  private lastAmbient = '';
+  private readonly ambience: number;
   private samples: Float32Array<ArrayBuffer> | null = null;
   private spectrum: Float32Array<ArrayBuffer> | null = null;
 
@@ -109,6 +150,7 @@ export class AudioEngine {
   constructor(options: AudioEngineOptions) {
     this.volume = Math.min(Math.max(options.volume, 0), 1);
     this.mutedValue = options.muted;
+    this.ambience = Math.min(Math.max(options.ambience ?? 1, 0), 1);
     this.createContext = options.createContext ?? defaultContext;
   }
 
@@ -180,8 +222,13 @@ export class AudioEngine {
   /**
    * Steers the sound towards `frame`. Call for every drawn frame.
    * @param when time on the audio clock; only offline rendering passes it
+   * @param around the surroundings where the listener is; left out, they are silent
    */
-  update(frame: SoundFrame, when?: number): void {
+  update(
+    frame: SoundFrame,
+    when?: number,
+    around: Readonly<AmbienceFrame> = SILENT_AMBIENCE,
+  ): void {
     const frequency =
       frame.motorFrequencies.reduce((sum, value) => sum + value, 0) / frame.motorFrequencies.length;
     this.target = {
@@ -189,6 +236,9 @@ export class AudioEngine {
       motorFrequency: frequency,
       motorGain: frame.motorGain,
       airGain: frame.airGain,
+      windGain: around.windGain * this.ambience,
+      waterGain: around.waterGain * this.ambience,
+      humGain: around.humGain * this.ambience,
     };
     const graph = this.graph;
     if (!graph) {
@@ -223,6 +273,14 @@ export class AudioEngine {
       at,
       SMOOTHING.loudness,
     );
+
+    // The surroundings: they are where the listener is, so distance does not dull them.
+    const slow = SMOOTHING.ambience;
+    graph.windGain.gain.setTargetAtTime(this.target.windGain * MIX.wind, at, slow);
+    graph.windFilter.frequency.setTargetAtTime(around.windFrequency, at, slow);
+    graph.waterGain.gain.setTargetAtTime(this.target.waterGain * MIX.water, at, slow);
+    graph.waterFilter.frequency.setTargetAtTime(around.waterFrequency, at, slow);
+    graph.humGain.gain.setTargetAtTime(this.target.humGain * MIX.hum, at, slow);
   }
 
   /**
@@ -232,32 +290,65 @@ export class AudioEngine {
    */
   playTone(tone: ToneSpec, when?: number): void {
     const graph = this.graph;
-    if (!graph || (when === undefined && (this.state !== 'running' || this.silenced))) {
+    if (!graph || !this.mayPlay(when)) {
       return;
     }
-    const start = when ?? graph.context.currentTime;
+    this.schedule(tone, graph.tones, when ?? graph.context.currentTime);
+    this.played.push(tone.name);
+    if (this.played.length > MAX_TONES_REMEMBERED) {
+      this.played.shift();
+    }
+  }
+
+  /**
+   * Plays one call of a bird, a gull or a cricket, from the side it is on. Like a tone,
+   * it is not kept for later.
+   * @param when time on the audio clock; only offline rendering passes it
+   */
+  playAmbient(call: Readonly<AmbientCall>, when?: number): void {
+    const graph = this.graph;
+    if (!graph || this.ambience <= 0 || !this.mayPlay(when)) {
+      return;
+    }
+    const level = graph.context.createGain();
+    level.gain.value = call.level * this.ambience;
+    const side = graph.context.createStereoPanner();
+    side.pan.value = call.pan;
+    level.connect(side).connect(graph.life);
+    this.schedule(call.tone, level, when ?? graph.context.currentTime);
+    this.ambientCalls += 1;
+    this.lastAmbient = call.tone.name;
+  }
+
+  private mayPlay(when: number | undefined): boolean {
+    return when !== undefined || (this.state === 'running' && !this.silenced);
+  }
+
+  /** Puts the notes of a tone on the audio clock, into `destination`. */
+  private schedule(tone: ToneSpec, destination: AudioNode, start: number): void {
+    const context = destination.context;
     for (const note of tone.notes) {
       const from = start + note.start;
       const to = from + note.duration;
-      const oscillator = graph.context.createOscillator();
+      const oscillator = context.createOscillator();
       oscillator.type = note.shape;
       oscillator.frequency.setValueAtTime(note.frequency, from);
       if (note.slideTo !== undefined) {
         oscillator.frequency.exponentialRampToValueAtTime(Math.max(note.slideTo, 1), to);
       }
       // A soft start and end, or every note would begin and end with a click.
-      const envelope = graph.context.createGain();
+      const edge = Math.min(0.008, note.duration / 3);
+      const envelope = context.createGain();
       envelope.gain.setValueAtTime(0, from);
-      envelope.gain.linearRampToValueAtTime(note.level, from + 0.008);
-      envelope.gain.setValueAtTime(note.level, Math.max(from + 0.008, to - 0.03));
+      envelope.gain.linearRampToValueAtTime(note.level, from + edge);
+      envelope.gain.setValueAtTime(
+        note.level,
+        Math.max(from + edge, to - Math.min(0.03, edge * 4)),
+      );
       envelope.gain.linearRampToValueAtTime(0, to);
-      oscillator.connect(envelope).connect(graph.tones);
+      oscillator.connect(envelope).connect(destination);
       oscillator.start(from);
       oscillator.stop(to + 0.02);
-    }
-    this.played.push(tone.name);
-    if (this.played.length > MAX_TONES_REMEMBERED) {
-      this.played.shift();
     }
   }
 
@@ -269,6 +360,8 @@ export class AudioEngine {
       volume: this.volume,
       silenced: this.silenced,
       ...this.target,
+      ambientCalls: this.ambientCalls,
+      lastAmbient: this.lastAmbient,
       level: measured.level,
       peakFrequency: measured.peakFrequency,
       tonesPlayed: [...this.played],
@@ -337,10 +430,12 @@ export class AudioEngine {
       seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
       data[i] = seed / 0x80000000;
     }
-    const noiseSource = (): AudioBufferSourceNode => {
+    const noiseSource = (rate = 1): AudioBufferSourceNode => {
       const source = context.createBufferSource();
       source.buffer = noise;
       source.loop = true;
+      // Played at their own pace, two streams of the same noise never line up.
+      source.playbackRate.value = rate;
       source.start();
       return source;
     };
@@ -391,6 +486,35 @@ export class AudioEngine {
     tones.gain.value = MIX.tones;
     tones.connect(master);
 
+    // The surroundings. Wind: a dull roar that opens up as it blows harder.
+    const windFilter = context.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = SILENT_AMBIENCE.windFrequency;
+    windFilter.Q.value = 0.4;
+    const windGain = context.createGain();
+    windGain.gain.value = 0;
+    noiseSource(0.83).connect(windFilter).connect(windGain).connect(master);
+    // Water: a band of noise that brightens as a wave washes in.
+    const waterFilter = context.createBiquadFilter();
+    waterFilter.type = 'bandpass';
+    waterFilter.frequency.value = SILENT_AMBIENCE.waterFrequency;
+    waterFilter.Q.value = 0.45;
+    const waterGain = context.createGain();
+    waterGain.gain.value = 0;
+    noiseSource(1.21).connect(waterFilter).connect(waterGain).connect(master);
+    // A town: a low rumble.
+    const humFilter = context.createBiquadFilter();
+    humFilter.type = 'lowpass';
+    humFilter.frequency.value = HUM_CUTOFF;
+    humFilter.Q.value = 0.9;
+    const humGain = context.createGain();
+    humGain.gain.value = 0;
+    noiseSource(0.67).connect(humFilter).connect(humGain).connect(master);
+    // Birds, gulls and crickets.
+    const life = context.createGain();
+    life.gain.value = MIX.life;
+    life.connect(master);
+
     return {
       context,
       master,
@@ -403,19 +527,35 @@ export class AudioEngine {
       airFilter,
       airGain,
       tones,
+      windFilter,
+      windGain,
+      waterFilter,
+      waterGain,
+      humGain,
+      life,
     };
   }
 }
 
+/** 'none': this browser cannot speak. */
+export type VoiceState = 'on' | 'off' | 'none';
+
 /** The line that tells the pilot whether there is sound and how to change that. */
-export function soundLabelText(state: AudioState, muted: boolean): string {
+export function soundLabelText(
+  state: AudioState,
+  muted: boolean,
+  voice: VoiceState = 'none',
+): string {
   if (state === 'unavailable') {
     return 'No sound in this browser';
   }
   if (muted) {
     return 'Sound off · M to switch on';
   }
-  return state === 'running'
+  if (state !== 'running') {
+    return 'Sound starts with your first key press or click';
+  }
+  return voice === 'none'
     ? 'Sound on · M to mute'
-    : 'Sound starts with your first key press or click';
+    : `Sound on · M to mute · voice ${voice} · comma to change`;
 }

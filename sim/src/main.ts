@@ -1,6 +1,16 @@
 import './style.css';
 import { ACESFilmicToneMapping, PerspectiveCamera, Vector2, Vector3, WebGLRenderer } from 'three';
+import {
+  AMBIENCE,
+  type AmbienceFrame,
+  ambienceFrame,
+  type AmbientCall,
+  AmbientLife,
+  nearestWater,
+  SILENT_AMBIENCE,
+} from './audio/ambience';
 import { AudioEngine, soundLabelText } from './audio/audioEngine';
+import { browserSpeech, promptForEvent, Speaker } from './audio/spokenPrompts';
 import {
   cameraTone,
   type Listener,
@@ -98,7 +108,7 @@ import {
   weatherWind,
   type WindOverride,
 } from './sky/weather';
-import { bearingFromDeg } from './sky/wind';
+import { bearingFromDeg, windAt } from './sky/wind';
 import { GamepadSource } from './input/gamepadSource';
 import { InputManager } from './input/inputManager';
 import { djiRcDebugText, djiRcLabelText, DjiRcLink } from './input/djiRcLink';
@@ -501,9 +511,16 @@ function start(): void {
 
   // Sound. Browsers allow it only after a key press or a click, so it starts with the
   // first one. It follows the simulation and never influences it.
-  const audio = new AudioEngine({ volume: params.volume, muted: !params.sound });
+  const audio = new AudioEngine({
+    volume: params.volume,
+    muted: !params.sound,
+    ambience: params.ambience,
+  });
+  // Spoken messages, in the browser's own voice.
+  const speaker = new Speaker(browserSpeech(), { enabled: params.voice, volume: params.volume });
   const unlockSound = (): void => {
     audio.unlock();
+    speaker.unlock();
   };
   window.addEventListener('keydown', unlockSound, { capture: true });
   window.addEventListener('pointerdown', unlockSound, { capture: true });
@@ -513,7 +530,8 @@ function start(): void {
 
   let shownSoundLabel = '';
   const refreshSoundLabel = (): void => {
-    const text = soundLabelText(audio.state, audio.muted);
+    const voice = speaker.available ? (speaker.enabled ? 'on' : 'off') : 'none';
+    const text = soundLabelText(audio.state, audio.muted, voice);
     if (text !== shownSoundLabel) {
       shownSoundLabel = text;
       soundLabel.textContent = text;
@@ -531,6 +549,48 @@ function start(): void {
     return listenerAt(
       [pose.x - camera.position.x, pose.y - camera.position.y, pose.z - camera.position.z],
       [cameraRight.x, cameraRight.y, cameraRight.z],
+    );
+  };
+
+  /**
+   * The surroundings where the camera is: wind, water close by, the hum of a town, and
+   * how lively the birds are. Looking for the nearest water takes a few dozen questions
+   * to the place, so that is done for every tenth picture only.
+   */
+  const life = new AmbientLife(params.seed);
+  const calls: AmbientCall[] = [];
+  const windHere = { x: 0, z: 0 };
+  let waterNear = Infinity;
+  let waterLooks = 0;
+  const surroundings = (): AmbienceFrame => {
+    const place = worlds.current;
+    if (!place) {
+      waterLooks = 0;
+      return SILENT_AMBIENCE;
+    }
+    const { x, y, z } = camera.position;
+    if (waterLooks % 10 === 0) {
+      const waterAt = place.waterAt?.bind(place);
+      waterNear = waterAt ? nearestWater(waterAt, x, y, z, loop.simTime) : Infinity;
+    }
+    waterLooks += 1;
+    // Above whatever is below the camera: the land, or the water over it.
+    const surface = Math.max(
+      place.landAt?.(x, z) ?? 0,
+      place.waterAt?.(x, z, loop.simTime) ?? Number.NEGATIVE_INFINITY,
+    );
+    const height = Math.max(y - surface, 0);
+    windAt(sim.wind, height, loop.simTime, windHere);
+    return ambienceFrame(
+      AMBIENCE[place.id],
+      {
+        height,
+        water: waterNear,
+        wind: Math.hypot(windHere.x, windHere.z),
+        night: light.lamps,
+        fromStart: Math.hypot(x - place.spawn.position.x, z - place.spawn.position.z),
+      },
+      loop.simTime,
     );
   };
 
@@ -567,6 +627,10 @@ function start(): void {
         const tone = toneForEvent(event);
         if (tone) {
           audio.playTone(tone);
+        }
+        const prompt = promptForEvent(event);
+        if (prompt) {
+          speaker.say(prompt, performance.now() / 1000);
         }
       });
       const beep = beeper.due((tick + 1) * dt, beepLevel(sim.state));
@@ -626,7 +690,14 @@ function start(): void {
         recordingSeconds: recorder.state === 'idle' ? null : recorder.seconds(performance.now()),
       });
       audio.setPaused(loop.paused);
-      audio.update(soundFrame(sim.state, listener(pose)));
+      speaker.setSilenced(audio.muted || loop.paused || document.hidden);
+      const around = surroundings();
+      audio.update(soundFrame(sim.state, listener(pose)), undefined, around);
+      if (!loop.paused) {
+        for (const call of life.due(loop.simTime, around, calls)) {
+          audio.playAmbient(call);
+        }
+      }
     },
   });
   loop.paused = params.paused;
@@ -1242,6 +1313,15 @@ function start(): void {
       audio.muted = !audio.muted;
       refreshSoundLabel();
     },
+    toggleVoice: () => {
+      if (!speaker.available) {
+        return;
+      }
+      speaker.enabled = !speaker.enabled;
+      const text = speaker.enabled ? 'Spoken messages on' : 'Spoken messages off';
+      toasts.push({ key: 'sound', text, kind: 'info' }, loop.simTime);
+      refreshSoundLabel();
+    },
     openJoystickSetup,
     openWorldMenu,
     openTimeMenu,
@@ -1461,7 +1541,7 @@ function start(): void {
         stopRecording();
       });
     },
-    getAudio: () => audio.snapshot(),
+    getAudio: () => ({ ...audio.snapshot(), voice: speaker.snapshot() }),
     getDjiRc: () => ({ ...rcLink.status(performance.now()), supported: rcSerial.supported }),
     getWorld: () => ({
       id: worlds.current?.id ?? null,

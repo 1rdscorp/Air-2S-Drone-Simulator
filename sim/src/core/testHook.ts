@@ -3,6 +3,7 @@ import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
 import type { FailsafeAction, SignalLevel } from '../drone/signal';
 import type { RcLinkStatus } from '../input/djiRcLink';
 import type { AudioSnapshot } from '../audio/audioEngine';
+import type { VoiceSnapshot } from '../audio/spokenPrompts';
 import type { GridId } from '../camera/cameraFeatures';
 import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
@@ -338,7 +339,7 @@ export interface SimHook {
   /** Ends the recording and resolves with the file; null when nothing was being recorded. */
   stopRecording(): Promise<SavedCapture | null>;
   /** What the sound is doing right now, with the loudness measured at the output. */
-  getAudio(): AudioSnapshot;
+  getAudio(): AudioSnapshot & { voice: VoiceSnapshot };
   /** The flight stick and its setup. */
   getJoystick(): JoystickSnapshot;
   /** The cable link to a DJI remote controller. */

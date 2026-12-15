@@ -530,14 +530,18 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       `?maxheight=` the height limit. A controller that is unplugged counts as no
       signal too. The radio is a simple model, not a measured one; see the decision
       log._
-- [ ] **30 — Audio** — synthesised motor sound by thrust and distance, wind noise,
+- [x] **30 — Audio** — synthesised motor sound by thrust and distance, wind noise,
       warning tones and spoken-style prompts, ambient sound per environment.
   - First part done on 2026-11-23, brought forward at the owner's request: motor sound by
     thrust and distance, air rushing past by speed, tones for flight events and warnings,
     sound on / off and loudness.
-  - Still open: spoken-style prompts; sound of the surroundings (needs the environments,
-    Steps 12 to 16); wind (Step 19). Battery warnings came with Step 26 and obstacle
-    beeps with Step 27.
+  - Battery warnings came with Step 26 and obstacle beeps with Step 27.
+  - Finished on 2026-12-15: the wind is heard, the harder it blows the louder; every
+    place has its own sound (surf on the Beach and the Ocean, the lake of the Mountains,
+    the river and the hum of the City, birds by day, gulls by the sea, crickets at
+    night), heard from where the camera is; and the flight's messages are spoken by the
+    browser's own voice (the `,` key switches it off and on; `?voice=0`, `?ambience=`).
+    Checked by measuring and by a rendered sound file, not by ear.
 - [ ] **31 — Intelligent modes (optional)** — QuickShots-style automatic moves (pull
       away, rocket, circle, helix), point-of-interest orbit, cruise control.
 
@@ -901,6 +905,13 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-14 — step 29 — A limit holds back only what the pilot asks for: the climb, or the part of the speed that leads away from home. The aircraft stops 0.3 m short of it. Above or beyond a limit (after the limit was lowered, or blown out by wind) it is not forced back down; outside the distance limit it comes back in slowly while a stick is held. A return to home may climb above the height limit to get over an obstacle; its usual height is capped by the limit. — "You can still control the aircraft, but you cannot fly it any further" (the manual). Safety comes before the limit on the way home.
 - 2026-12-14 — step 29 — The flight model itself has no limits and a signal that never fades unless told; the app sets 120 m and 12 km. — Every older unit test of flight stays what it was, as with the obstacle sensors. Of the 249 older browser tests one met the new rules: the fast flight over the hills, 80 m up and more than a kilometre out, lost its signal behind a ridge and turned for home. That is the model working; the test is about land arriving, so it now opens with `?range=off`, which switches the signal model off.
 - 2026-12-14 — step 29 — Sources for this step: DJI's support page for the range, and a copy of the Air 2S user manual read page by page on manualslib (failsafe after 6 s, the 50 m back along the route, behaviour at a limit, the words of the warnings). Not found or not confirmed: the default and the range of the height limit, the range of the distance limit, what happens when the signal returns during a failsafe return. Not verified: how any of this compares with the real radio; the owner has flown the real aircraft and can say whether the bars drop too early or too late.
+- 2026-12-15 — step 30 — Spoken messages use the browser's own voice (speech synthesis), not sound made in code like everything else. — A voice cannot be built from a few sine waves, and the rule is no sound files. The price: the voice is whatever the pilot's machine has (it differs between Windows, macOS and Linux, and between Chrome and Firefox), it cannot be rendered to a file or measured, and it is not in the loudness the test hook reads. The words are ours, short and plain ("Taking off", "Low battery", "Signal lost"); none are copied from DJI's app.
+- 2026-12-15 — step 30 — What is spoken: the moments a pilot wants to hear without looking (take-off, landing, the home point, the flight mode, return to home, battery, wind, signal, the limits, going round or over an obstacle). Not spoken: what is heard another way or happens too often (the obstacle beeps, touching down, motors started). A warning cuts off whatever is being said; an ordinary message is dropped when one is already waiting; the same words are not repeated within 4 s. — A voice is slow: a queue of messages would talk about things long past.
+- 2026-12-15 — step 30 — The voice is switched with the `,` key, next to M, and named in the sound label. — Every letter key is taken. Like the sound itself the choice is not kept in the browser; `?voice=0` starts without it. The settings screen (Step 34) is the place to keep both.
+- 2026-12-15 — step 30 — The surroundings are heard from where the camera is, not from the aircraft: wind by its speed there (and a faint air in every place, so none is dead silent), water by the distance to the nearest water (looked for below the camera and on rings out to 480 m), the town's hum in the City only, fading with height and outside the town, quieter at night. Surf washes in and out about every eight seconds; a lake and a river are steady. — The pilot stands where the camera is. From the chase camera 60 m up the birds are gone and the wind is stronger, as it should be.
+- 2026-12-15 — step 30 — Birds, gulls and crickets are single short calls made of a few notes, started by simulated time from the place's seed: birds by day near the ground and fewer in wind, gulls within some 300 m of the sea, crickets in the dark. They are not counted among the flight's tones. — Repeatable like everything else, and a looped recording of birdsong is exactly what "no sound files" rules out. They will sound simple; how simple is for the owner's ear.
+- 2026-12-15 — step 30 — The surroundings are quiet beside the motors: by measurement the loudest of them (surf a few metres off) is about half as loud as a hover heard from the chase camera, a 12 m/s wind and the city's hum a quarter. `?ambience=0..1` turns them down or off. — They are there to give a place its air, not to cover the motors a pilot listens to.
+- 2026-12-15 — step 30 — Not verified: how any of it sounds to a person (nobody can listen in the build session; a file of the six places was rendered for the owner), which voice the owner's browser has and whether it speaks at once (headless Chromium has the speech interface but no voices, so the tests use a made-up voice and check what it is asked to say). Not done: cars, people and the ship as sounds, echoes off cliffs and buildings, wind in trees, sound that comes from a direction (only the calls are placed left or right), the voice in a recorded video.
 
 ---
 

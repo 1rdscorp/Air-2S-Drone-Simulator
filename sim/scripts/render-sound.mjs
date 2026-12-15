@@ -4,15 +4,21 @@
 //
 //   1. npm run dev              (in another terminal)
 //   2. node scripts/render-sound.mjs flight.wav
+//      node scripts/render-sound.mjs places.wav places
 //
 // The flight: take off, hover, climb, Sport mode at full speed, brake, turn, descend, land.
+// The places: the surroundings alone, motors off, eight seconds each of a calm day in the
+// hills, a strong wind there, the beach by the surf, the city, a night by the mountain
+// lake and a windy night on an island of the ocean.
 import { writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const output = process.argv[2] ?? 'flight.wav';
+const places = process.argv[3] === 'places';
 const address = process.env.SIM_URL ?? 'http://localhost:5173';
 const RATE = 44100;
-const SECONDS = 29;
+const PART_SECONDS = 8;
+const SECONDS = places ? 6 * PART_SECONDS : 29;
 
 /** What runs inside the page: flies the script and renders the sound faster than real time. */
 async function renderInPage({ rate, seconds }) {
@@ -72,6 +78,56 @@ async function renderInPage({ rate, seconds }) {
       });
     }
     engine.update(soundFrame(simulation.state, listener), time);
+  }
+
+  const rendered = await context.startRendering();
+  return {
+    left: Array.from(rendered.getChannelData(0)),
+    right: Array.from(rendered.getChannelData(1)),
+    events,
+  };
+}
+
+/** What runs inside the page for the places: the surroundings alone, part after part. */
+async function renderPlacesInPage({ rate, seconds, partSeconds }) {
+  const { AudioEngine } = await import('/src/audio/audioEngine.ts');
+  const { soundFrame } = await import('/src/audio/soundModel.ts');
+  const { AMBIENCE, ambienceFrame, AmbientLife } = await import('/src/audio/ambience.ts');
+  const { Simulation } = await import('/src/core/simulation.ts');
+
+  const context = new OfflineAudioContext(2, rate * seconds, rate);
+  const engine = new AudioEngine({ volume: 0.7, muted: false, createContext: () => context });
+  engine.unlock();
+
+  // Where the listener stands in each part: metres above the ground, metres to the
+  // nearest water, wind in m/s, 0 by day and 1 at night, metres from the place's start.
+  const here = { height: 1.5, water: Infinity, wind: 0, night: 0, fromStart: 0 };
+  const parts = [
+    ['hills, a calm day', 'hills', here],
+    ['hills, wind of 12 m/s', 'hills', { ...here, wind: 12 }],
+    ['beach, by the surf', 'beach', { ...here, water: 8, wind: 3 }],
+    ['city, by day', 'city', { ...here, water: 400 }],
+    ['mountains, night by the lake', 'mountains', { ...here, water: 4, night: 1 }],
+    ['ocean, a windy night', 'ocean', { ...here, water: 25, wind: 9, night: 1 }],
+  ];
+
+  // The aircraft stands with its motors off: nothing of it is heard.
+  const silent = soundFrame(new Simulation().state, { distance: 1.7, pan: 0 });
+  const life = new AmbientLife(1);
+  const events = [];
+  for (let frame = 0; frame < seconds * 60; frame++) {
+    const time = frame / 60;
+    const index = Math.min(Math.floor(time / partSeconds), parts.length - 1);
+    const [name, place, input] = parts[index];
+    if (frame % (partSeconds * 60) === 0) {
+      events.push(`${time.toFixed(1)} s  — ${name} —`);
+    }
+    const around = ambienceFrame(AMBIENCE[place], input, time);
+    engine.update(silent, time, around);
+    for (const call of life.due(time, around)) {
+      events.push(`${time.toFixed(1)} s  ${call.tone.name}  (level ${call.level.toFixed(2)})`);
+      engine.playAmbient(call, time);
+    }
   }
 
   const rendered = await context.startRendering();
@@ -146,9 +202,10 @@ try {
   const page = await browser.newPage();
   await page.goto(`${address}/?paused=1&sound=0`);
   await page.waitForSelector('html[data-sim-ready="true"]', { timeout: 30_000 });
-  const { left, right, events } = await page.evaluate(renderInPage, {
+  const { left, right, events } = await page.evaluate(places ? renderPlacesInPage : renderInPage, {
     rate: RATE,
     seconds: SECONDS,
+    partSeconds: PART_SECONDS,
   });
   writeFileSync(output, wav(left, right));
 

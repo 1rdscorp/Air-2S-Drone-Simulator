@@ -383,4 +383,19 @@ describe('sound label', () => {
       expect(soundLabelText(state, muted), `${state} ${muted}`).toBe(text);
     }
   });
+
+  it('names the voice where the browser has one, while the sound is on', () => {
+    expect(soundLabelText('running', false, 'on')).toBe(
+      'Sound on · M to mute · voice on · comma to change',
+    );
+    expect(soundLabelText('running', false, 'off')).toBe(
+      'Sound on · M to mute · voice off · comma to change',
+    );
+    expect(soundLabelText('running', false, 'none')).toBe('Sound on · M to mute');
+    // Muted or not started, the voice is silent too and is not named.
+    expect(soundLabelText('running', true, 'on')).toBe('Sound off · M to switch on');
+    expect(soundLabelText('waiting', false, 'on')).toBe(
+      'Sound starts with your first key press or click',
+    );
+  });
 });
