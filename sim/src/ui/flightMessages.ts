@@ -1,4 +1,11 @@
-import { AIR_2S_SPECS, BATTERY_CHOSEN, FLIGHT_PROCEDURE, MODE_LIMITS } from '../drone/air2s.config';
+import {
+  AIR_2S_SPECS,
+  AUTO_CHOSEN,
+  BATTERY_CHOSEN,
+  FLIGHT_PROCEDURE,
+  MODE_LIMITS,
+} from '../drone/air2s.config';
+import { AUTO_NAMES, type AutoKind, type AutoRefusal } from '../drone/autoFlight';
 import type { FlightEvent } from '../drone/flightEvents';
 import { FLIGHT_MODE_NAMES } from '../input/types';
 import type { ToastMessage } from './toasts';
@@ -122,8 +129,52 @@ export function flightMessage(event: FlightEvent): ToastMessage {
       return warning('limit', `Height limit reached${limitText(event.limit, 'above home')}`);
     case 'distanceLimit':
       return warning('limit', `Distance limit reached${limitText(event.limit, 'from home')}`);
+    case 'autoStarted':
+      return info('auto', autoStartText(event.auto ?? 'circle'));
+    case 'autoFinished':
+      return info('auto', `${autoName(event.auto)} finished · back at its start · hovering`);
+    case 'autoStopped':
+      return info('auto', `${autoName(event.auto)} stopped · hovering`);
+    case 'autoBlocked':
+      return warning('auto', `${autoName(event.auto)} cannot go on from here · hovering`);
+    case 'autoRefused':
+      return warning(
+        'auto',
+        `${autoName(event.auto)} not started · ${REFUSAL_WORDS[event.reason ?? 'none']}`,
+      );
   }
 }
+
+function autoName(kind: AutoKind | undefined): string {
+  return kind ? AUTO_NAMES[kind] : 'Automatic flight';
+}
+
+/** What an automatic flight does, said as it begins. */
+function autoStartText(kind: AutoKind): string {
+  switch (kind) {
+    case 'pullAway':
+      return 'Pull away · back and up from the subject, then back · Space stops';
+    case 'rocket':
+      return 'Rocket · straight up with the camera down, then back · Space stops';
+    case 'circle':
+      return 'Circle · once round the subject · Space stops';
+    case 'helix':
+      return 'Helix · round the subject, out and up, then back · Space stops';
+    case 'orbit':
+      return 'Orbit · round the subject until Space · sticks change speed, distance and height';
+    case 'cruise':
+      return 'Cruise control on · the sticks are held · Space stops';
+  }
+}
+
+const REFUSAL_WORDS: Record<AutoRefusal, string> = {
+  none: 'not now',
+  unheard: 'the aircraft does not hear the controller',
+  notFlying: 'take off first',
+  tooLow: `climb to ${AUTO_CHOSEN.minHeight} m first`,
+  tooClose: 'the camera looks straight down · tilt it up at a subject further off',
+  noSticks: 'hold the sticks where you want them, then press 9',
+};
 
 const NO_SIGNAL_SECONDS = AIR_2S_SPECS.failsafeDelaySeconds;
 

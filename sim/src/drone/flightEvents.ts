@@ -1,5 +1,6 @@
 import type { FlightMode } from '../input/types';
 import { FLIGHT_PROCEDURE, RTH_CHOSEN } from './air2s.config';
+import type { AutoKind, AutoRefusal } from './autoFlight';
 import { distanceFromHome, type DroneState, motorsRunning } from './droneState';
 
 /**
@@ -51,6 +52,11 @@ import { distanceFromHome, type DroneState, motorsRunning } from './droneState';
  *   failsafeHover     ... it stays where it is, as was chosen for it
  *   heightLimit       the aircraft is as high as it lets itself be flown; `limit` is that height
  *   distanceLimit     it is as far from home as it lets itself be flown; `limit` is that distance
+ *   autoStarted       an automatic flight began (or cruise control was set again); `auto` says which
+ *   autoFinished      a shot is finished and the aircraft is back where it began
+ *   autoStopped       the pilot stopped an automatic flight; hovering
+ *   autoBlocked       it could not go on: something was in its way, or a flight limit
+ *   autoRefused       one that was asked for did not begin; `reason` says why
  */
 export const FLIGHT_EVENT_TYPES = [
   'homePointSet',
@@ -98,6 +104,11 @@ export const FLIGHT_EVENT_TYPES = [
   'failsafeHover',
   'heightLimit',
   'distanceLimit',
+  'autoStarted',
+  'autoFinished',
+  'autoStopped',
+  'autoBlocked',
+  'autoRefused',
 ] as const;
 export type FlightEventType = (typeof FLIGHT_EVENT_TYPES)[number];
 
@@ -109,6 +120,10 @@ export interface FlightEvent {
   blocked?: boolean;
   /** The limit that was reached, in metres; with `heightLimit` and `distanceLimit`. */
   limit?: number;
+  /** Which automatic flight; with the `auto…` events. */
+  auto?: AutoKind;
+  /** Why it did not begin; only with `autoRefused`. */
+  reason?: AutoRefusal;
 }
 
 /** How close to hover height an automatic take-off must be to count as complete, in metres. */
@@ -326,6 +341,43 @@ export function limitEvents(
   }
   if (!before.distanceLimited && after.distanceLimited) {
     events.push('distanceLimit');
+  }
+  return events;
+}
+
+/**
+ * What happened to automatic flights in one step: one began, ended or was refused.
+ * One that something else took over from (a landing, a return to home, a crash) is not
+ * reported: that something has its own message.
+ */
+export function autoEvents(
+  before: Readonly<DroneState>,
+  after: Readonly<DroneState>,
+): FlightEvent[] {
+  const events: FlightEvent[] = [];
+  if (after.autoRefusals > before.autoRefusals && after.autoRefused !== 'none') {
+    events.push({ type: 'autoRefused', auto: after.autoRefused, reason: after.autoRefusal });
+  }
+  if (before.auto !== after.auto) {
+    if (before.auto !== 'none') {
+      const ended = {
+        done: 'autoFinished',
+        stopped: 'autoStopped',
+        blocked: 'autoBlocked',
+      } as const;
+      // Nothing for one that gave way to another: that one's start says it all.
+      if (
+        after.auto === 'none' &&
+        (after.autoEnd === 'done' || after.autoEnd === 'stopped' || after.autoEnd === 'blocked')
+      ) {
+        events.push({ type: ended[after.autoEnd], auto: before.auto });
+      }
+    }
+    if (after.auto !== 'none') {
+      events.push({ type: 'autoStarted', auto: after.auto });
+    }
+  } else if (after.auto === 'cruise' && after.cruiseSets > before.cruiseSets) {
+    events.push({ type: 'autoStarted', auto: 'cruise' });
   }
   return events;
 }

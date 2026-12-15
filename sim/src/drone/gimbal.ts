@@ -1,5 +1,5 @@
 import type { ButtonId } from '../input/types';
-import { AIR_2S_SPECS, GIMBAL_TUNING } from './air2s.config';
+import { AIR_2S_SPECS, AUTO_CHOSEN, GIMBAL_TUNING } from './air2s.config';
 import type { DroneState } from './droneState';
 
 function clamp(value: number, min: number, max: number): number {
@@ -85,6 +85,45 @@ export function stepGimbal(
     wantedRate = turn * GIMBAL_TUNING.dialSpeed;
   }
 
+  turnGimbal(state, wantedRate, dt, lowest, highest);
+}
+
+/**
+ * Keeps the camera on a tilt the flight controller has chosen: on the subject of an
+ * automatic flight. The dial and the shortcuts are not listened to meanwhile.
+ * @param aim the tilt against the horizon to look along, in radians
+ */
+export function aimGimbal(
+  state: DroneState,
+  aim: number,
+  buttons: Readonly<Record<ButtonId, boolean>>,
+  dt: number,
+  allowUpward: boolean,
+): void {
+  const lowest = AIR_2S_SPECS.gimbal.tiltMin;
+  const highest = gimbalUpperLimit(allowUpward);
+  // A shortcut that is held when the camera is let go again does not count as pressed then.
+  state.c1ButtonWasDown = buttons.c1;
+  state.c2ButtonWasDown = buttons.c2;
+  state.gimbalMovingToTarget = false;
+  state.gimbalDialOverruled = false;
+  const wanted = Number.isFinite(aim) ? clamp(aim, lowest, highest) : state.gimbalTilt;
+  const rate = clamp(
+    AUTO_CHOSEN.gimbalGain * (wanted - state.gimbalTilt),
+    -AIR_2S_SPECS.gimbal.maxTiltSpeed,
+    AIR_2S_SPECS.gimbal.maxTiltSpeed,
+  );
+  turnGimbal(state, rate, dt, lowest, highest);
+}
+
+/** Turns the camera towards a wanted tilt speed for one step, softly, and not past its end stops. */
+function turnGimbal(
+  state: DroneState,
+  wantedRate: number,
+  dt: number,
+  lowest: number,
+  highest: number,
+): void {
   // The motor follows the wanted speed with a short delay, so starts and stops are soft.
   const share = Math.min(dt / GIMBAL_TUNING.smoothingSeconds, 1);
   state.gimbalRate += (wantedRate - state.gimbalRate) * share;

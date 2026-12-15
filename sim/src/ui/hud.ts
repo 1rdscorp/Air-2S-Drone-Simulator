@@ -159,6 +159,8 @@ export class Hud {
   private readonly signalLevel: Cell;
   private readonly signalText: Cell;
   private readonly returning: HTMLElement;
+  private readonly auto: HTMLElement;
+  private readonly autoText: Cell;
   private readonly wind: HTMLElement;
   private readonly windText: Cell;
   private readonly windLevel: Cell;
@@ -260,6 +262,13 @@ export class Hud {
     this.wind.hidden = true;
     this.windText = textCell(this.wind);
     this.windLevel = new Cell((value) => (this.wind.dataset.level = value));
+
+    // Shown only while the aircraft flies something by itself: a shot, an orbit, cruise
+    // control. It sits below the bar: the bar has no room left before the compass.
+    this.auto = html('span', 'hud-auto');
+    this.auto.dataset.hud = 'auto';
+    this.auto.hidden = true;
+    this.autoText = textCell(this.auto);
 
     top.append(mode, timeItem, batteryItem, signalItem, this.returning, this.wind);
 
@@ -380,7 +389,7 @@ export class Hud {
     this.gimbal = this.buildReadout(readouts, 'gimbal', 'Camera tilt', '');
     flight.append(attitude, readouts);
 
-    root.append(top, compass, this.toasts, obstacles, flight);
+    root.append(top, this.auto, compass, this.toasts, obstacles, flight);
   }
 
   get visible(): boolean {
@@ -402,6 +411,8 @@ export class Hud {
     this.signalLevel.set(values.signal);
     this.signalText.set(formatSignal(values.signalBars));
     this.returning.hidden = !values.returning;
+    this.autoText.set(values.auto);
+    this.auto.hidden = values.auto === '';
     this.windText.set(formatWindWarning(values.wind));
     this.windLevel.set(values.wind);
     this.wind.hidden = values.wind === 'none';

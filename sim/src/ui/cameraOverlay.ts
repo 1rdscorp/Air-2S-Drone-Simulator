@@ -18,6 +18,11 @@ export interface CameraOverlayView {
   grid: GridId;
   /** How long the recording has run, in seconds; null when nothing is recorded. */
   recordingSeconds: number | null;
+  /**
+   * Where the subject of an automatic flight is in the picture, as shares of its width
+   * and height from the top left; null when there is none, or it is out of view.
+   */
+  subject?: { x: number; y: number } | null;
 }
 
 /** How long the picture blinks after a photo, and how long the clean view's note stays, in ms. */
@@ -32,6 +37,7 @@ const CLEAN_NOTE_MS = 3500;
  *   drone camera view the zoom and the exposure compensation
  *   a short blink when a photo is taken
  *   a note when the clean view is switched on, because nothing else says how to leave it
+ *   a ring round the subject of an automatic flight, in every view
  *
  * Parts are shown and hidden with `hidden`, never with `visibility`: picture tests hide
  * the whole overlay that way. Every value carries a `data-hud` name, like the flight
@@ -47,6 +53,8 @@ export class CameraOverlay {
   private readonly strip: HTMLElement;
   private readonly blink: HTMLElement;
   private readonly note: HTMLElement;
+  private readonly subject: HTMLElement;
+  private shownSubject = '';
   private shown = '';
   private shownGrid: GridId | null = null;
   private blinkTimer: number | null = null;
@@ -96,10 +104,16 @@ export class CameraOverlay {
     this.note.id = 'clean-note';
     this.note.hidden = true;
 
-    root.append(this.grid, this.strip, this.blink, this.note);
+    this.subject = document.createElement('i');
+    this.subject.id = 'subject-mark';
+    this.subject.dataset.hud = 'subject';
+    this.subject.hidden = true;
+
+    root.append(this.grid, this.subject, this.strip, this.blink, this.note);
   }
 
   update(view: CameraOverlayView): void {
+    this.placeSubject(view.subject ?? null);
     const recording = view.recordingSeconds !== null;
     const time = recording ? formatRecordingTime(view.recordingSeconds ?? 0) : '';
     const key = `${view.droneCamera}|${view.zoom}|${view.ev}|${view.grid}|${time}|${recording}`;
@@ -123,6 +137,20 @@ export class CameraOverlay {
     if (grid !== this.shownGrid) {
       this.shownGrid = grid;
       this.drawGrid(grid);
+    }
+  }
+
+  private placeSubject(spot: { x: number; y: number } | null): void {
+    // To a tenth of a percent: finer than a pixel, and still nothing to do while it rests.
+    const key = spot ? `${(spot.x * 100).toFixed(1)}|${(spot.y * 100).toFixed(1)}` : '';
+    if (key === this.shownSubject) {
+      return;
+    }
+    this.shownSubject = key;
+    this.subject.hidden = spot === null;
+    if (spot) {
+      this.subject.style.left = `${(spot.x * 100).toFixed(1)}%`;
+      this.subject.style.top = `${(spot.y * 100).toFixed(1)}%`;
     }
   }
 

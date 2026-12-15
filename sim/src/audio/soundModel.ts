@@ -369,6 +369,17 @@ export function toneForEvent(event: FlightEvent): ToneSpec | null {
     case 'distanceLimit':
       // One dull double knock: this far and no further.
       return melody(event.type, [392, 392], { length: 0.07, gap: 0.05, level: 0.4 });
+    case 'autoStarted':
+      // Three rising notes: off it goes by itself.
+      return melody('autoStarted', [523, 659, 784], { shape: 'triangle', length: 0.09 });
+    case 'autoFinished':
+      return melody('autoFinished', [784, 659, 784, 1047], { shape: 'triangle', length: 0.09 });
+    case 'autoStopped':
+      return melody('autoStopped', [587, 587], { level: 0.4 });
+    case 'autoBlocked':
+      return melody('autoBlocked', [587, 440, 587, 440], { shape: 'square', level: 0.28 });
+    case 'autoRefused':
+      return melody('autoRefused', [330, 277], { shape: 'square', level: 0.28 });
     case 'modeChanged': {
       // The faster the mode, the higher the note. Sport gets two.
       const notes = { C: [440], N: [554], S: [740, 932] }[event.mode ?? 'N'];

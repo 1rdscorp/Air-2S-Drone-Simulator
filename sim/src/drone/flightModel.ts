@@ -18,11 +18,19 @@ import {
   WIND_CHOSEN,
   WIND_HOLD_LIMIT,
 } from './air2s.config';
+import {
+  cameraAim,
+  cruiseSticks,
+  fliesItself,
+  guideAuto,
+  updateAuto,
+  watchCruise,
+} from './autoFlight';
 import { setCharge, stepBattery } from './battery';
 import { createDroneState, type DroneState, poweredFlight } from './droneState';
 import { type Sticks, updatePhase } from './flightPhase';
 import { updateFlightRecord } from './flightRecord';
-import { stepGimbal } from './gimbal';
+import { aimGimbal, stepGimbal } from './gimbal';
 import {
   approachSpeed,
   AVOIDANCE_MODES,
@@ -121,6 +129,9 @@ export function checkedFlightOptions(options: Partial<FlightOptions>): FlightOpt
 }
 
 /** How high and how far the aircraft lets itself be flown, in the world's own numbers. */
+/** The sticks cruise control flies with; made anew in every step. */
+const CRUISE: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+
 interface Bounds {
   /** The height in the world it does not climb above; Infinity: no limit. */
   topY: number;
@@ -203,19 +214,33 @@ export function stepDrone(
   state.windZ = air.z;
 
   const phaseBefore = state.phase;
+  const pausePressed = buttons.pause && !state.pauseButtonWasDown;
   updatePhase(state, sticks, buttons, dt, ground, options.returnAltitude);
   stepBattery(state, dt, options, ground);
   stepFailsafe(state, live, dt, options.failsafe, options.returnAltitude, ground);
   updateFlightRecord(state, phaseBefore, dt);
-  stepGimbal(state, live ? controls.gimbal : 0, buttons, dt, options.gimbalUpward);
+  updateAuto(state, sticks, pausePressed, live, world, time, ground);
+  // A shot or an orbit is flown by the flight controller, the camera on the subject.
+  const byItself = fliesItself(state.auto);
+  if (byItself) {
+    aimGimbal(state, cameraAim(state), buttons, dt, options.gimbalUpward);
+  } else {
+    stepGimbal(state, live ? controls.gimbal : 0, buttons, dt, options.gimbalUpward);
+  }
 
   const limits = MODE_LIMITS[controls.mode];
   const tuning = MODE_TUNING[controls.mode];
 
-  const sensing = sensorsOn(state, controls.mode, options.avoidance);
-  const goRound = sensing && options.avoidance === 'bypass' && state.phase === 'flying';
+  // What it flies by itself it flies looking where it goes, whatever the pilot has chosen
+  // for the sensors, as on a return to home.
+  const sensing =
+    (byItself && !state.onGround) || sensorsOn(state, controls.mode, options.avoidance);
+  const goRound =
+    sensing && options.avoidance === 'bypass' && state.phase === 'flying' && !byItself;
+  // Cruise control flies with what is held and what the pilot adds to it.
+  const flown = state.auto === 'cruise' ? cruiseSticks(state, sticks, CRUISE) : sticks;
   if (sensing) {
-    senseObstacles(state, world, time, goRound && sticks.pitch > 0);
+    senseObstacles(state, world, time, goRound && flown.pitch > 0);
   } else {
     clearSensing(state);
   }
@@ -258,7 +283,28 @@ export function stepDrone(
     }
 
     case 'flying':
-      flyPowered(state, sticks, null, dt, limits, tuning, ground, air, goRound, bounds);
+      if (byItself) {
+        // The limits hold it back as they hold the pilot back.
+        const command = guideAuto(state, sticks, dt, ground, bounds.topY);
+        const { N } = MODE_LIMITS;
+        flyPowered(
+          state,
+          command.sticks,
+          command.climb,
+          dt,
+          N,
+          MODE_TUNING.N,
+          ground,
+          air,
+          false,
+          bounds,
+        );
+      } else {
+        flyPowered(state, flown, null, dt, limits, tuning, ground, air, goRound, bounds);
+        if (state.auto === 'cruise') {
+          watchCruise(state, dt);
+        }
+      }
       // Set down by hand: the motors keep running.
       landOrCrash(state, before, world, time, 'idle');
       break;

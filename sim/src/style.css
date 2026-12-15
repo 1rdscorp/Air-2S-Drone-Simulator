@@ -499,6 +499,25 @@ body {
   letter-spacing: 0.08em;
 }
 
+/* An automatic flight: a shot, an orbit or cruise control. */
+.hud-auto {
+  position: absolute;
+  top: 56px;
+  left: 19px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #7ee787;
+  color: #0d1117;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-auto[hidden] {
+  display: none;
+}
+
 /* Middle: what the obstacle sensors see. Ahead and above sit over the middle of the
    picture, behind sits below it, so the aircraft itself stays in view. */
 .hud-obstacles {
@@ -1262,6 +1281,22 @@ body {
   inset: 0;
 }
 
+/* The subject of an automatic flight: a ring with a dot in it. */
+#subject-mark {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgb(126 231 135 / 95%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(13 17 23 / 55%),
+    inset 0 0 0 1px rgb(13 17 23 / 55%);
+  background: radial-gradient(circle, rgb(126 231 135 / 95%) 0 2.5px, transparent 3.5px);
+  pointer-events: none;
+}
+
+#subject-mark[hidden],
 #camera-grid[hidden],
 #camera-strip[hidden],
 #camera-strip [hidden],
@@ -1385,6 +1420,7 @@ body.clean-view #corner-labels,
 body.clean-view #stick-monitor,
 body.clean-view #build-label,
 body.clean-view #camera-grid,
+body.clean-view #subject-mark,
 body.clean-view #camera-strip:not(.is-recording),
 body.clean-view #camera-strip .cam-value {
   display: none;

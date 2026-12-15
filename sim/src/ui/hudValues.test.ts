@@ -13,6 +13,7 @@ import {
   formatSignal,
   formatSpeed,
   formatWindWarning,
+  autoBadge,
   hudValues,
   wrap180,
 } from './hudValues';
@@ -285,5 +286,28 @@ describe('signal and limits on the display', () => {
     expect(formatSignal(5)).toBe('Signal 5 of 5');
     expect(formatSignal(2)).toBe('Signal 2 of 5');
     expect(formatSignal(0)).toBe('No signal');
+  });
+});
+
+describe('automatic flights on the display', () => {
+  it('shows nothing in an ordinary flight', () => {
+    expect(hudValues(flying(), 'N').auto).toBe('');
+  });
+
+  it('names a shot and how far it has come', () => {
+    expect(autoBadge(flying({ auto: 'circle', autoShare: 0.624 }))).toBe('CIRCLE 62%');
+    expect(autoBadge(flying({ auto: 'pullAway', autoShare: 0 }))).toBe('PULL AWAY 0%');
+    expect(autoBadge(flying({ auto: 'helix', autoStage: 'back', autoShare: 1 }))).toBe(
+      'HELIX · BACK',
+    );
+  });
+
+  it('names an orbit and cruise control', () => {
+    expect(hudValues(flying({ auto: 'orbit' }), 'N').auto).toBe('ORBIT');
+    expect(hudValues(flying({ auto: 'cruise' }), 'N').auto).toBe('CRUISE');
+  });
+
+  it('shows nothing once something else has taken over', () => {
+    expect(autoBadge(flying({ auto: 'circle', phase: 'landing' }))).toBe('');
   });
 });

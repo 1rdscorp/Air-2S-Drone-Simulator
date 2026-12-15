@@ -1,3 +1,4 @@
+import { AUTO_NAMES, type AutoKind, fliesItself } from '../drone/autoFlight';
 import type { FlightPhase } from '../drone/droneState';
 import type { FailsafeAction } from '../drone/signal';
 import { FLIGHT_MODE_NAMES, type FlightMode } from '../input/types';
@@ -60,7 +61,54 @@ export interface StatusDetail {
   failsafeIn?: number;
   /** What it does then. */
   failsafe?: FailsafeAction;
+  /** The automatic flight the aircraft is in, if any. */
+  auto?: AutoStatus;
 }
+
+/** An automatic flight, as far as the status line tells of it. */
+export interface AutoStatus {
+  kind: AutoKind;
+  /** A shot is on its way back to where it began. */
+  back: boolean;
+  /** How much of a shot's move is done, 0 to 1. */
+  progress: number;
+}
+
+/**
+ * The words for an automatic flight in the status line.
+ * @param pause name of the flight pause button
+ */
+export function autoStatusText(auto: AutoStatus, pause: string): string {
+  const name = AUTO_NAMES[auto.kind];
+  if (auto.kind === 'orbit') {
+    return `Orbit · roll: speed · pitch: distance · throttle: height · press ${pause} to stop`;
+  }
+  if (auto.kind === 'cruise') {
+    return `Cruise control · the sticks add to what is held · press ${pause} to stop`;
+  }
+  if (auto.back) {
+    return `${name} · flying back to the start · press ${pause} to stop`;
+  }
+  return `${name} · ${Math.round(Math.min(Math.max(auto.progress, 0), 1) * 100)} % · press ${pause} to stop`;
+}
+
+/** What the corner label says about automatic flights: the keys, or the one that is flown. */
+export function autoLabelText(auto: AutoKind | null): string {
+  if (auto === null) {
+    return 'Auto: 4 pull away · 5 rocket · 6 circle · 7 helix · 8 orbit · 9 cruise';
+  }
+  return `Auto: ${AUTO_NAMES[auto].toLowerCase()} · Space to stop`;
+}
+
+/** The key that asks for each automatic flight. */
+export const AUTO_KEYS: Record<AutoKind, string> = {
+  pullAway: '4',
+  rocket: '5',
+  circle: '6',
+  helix: '7',
+  orbit: '8',
+  cruise: '9',
+};
 
 /** What the status line begins with while the aircraft hears nothing. */
 function unheardWords(unheard: 'signal' | 'controller'): string {
@@ -106,15 +154,26 @@ export function flightStatusText(
       if (detail.unheard) {
         const words = unheardWords(detail.unheard);
         const action = detail.failsafe ?? 'return';
+        // A shot or an orbit goes on by itself; the sticks are not needed for it.
+        const doing =
+          detail.auto && fliesItself(detail.auto.kind)
+            ? `${AUTO_NAMES[detail.auto.kind].toLowerCase()} goes on`
+            : 'hovering';
         if (detail.failsafeIn !== undefined && detail.failsafeIn > 0 && action !== 'hover') {
           const seconds = Math.ceil(detail.failsafeIn);
-          return `${words} · hovering · ${FAILSAFE_WORDS[action]} in ${seconds} s`;
+          return `${words} · ${doing} · ${FAILSAFE_WORDS[action]} in ${seconds} s`;
+        }
+        if (doing !== 'hovering') {
+          return `${words} · ${doing}`;
         }
         return `${words} · hovering until it is back`;
       }
       if (detail.returnIn !== undefined && detail.returnIn > 0) {
         const seconds = Math.ceil(detail.returnIn);
         return `Low battery · returning to home in ${seconds} s · press ${pause} to stay out`;
+      }
+      if (detail.auto) {
+        return autoStatusText(detail.auto, pause);
       }
       return `Flying · ${FLIGHT_MODE_NAMES[mode]} mode · press ${button} to land`;
     case 'landing':

@@ -426,6 +426,79 @@ export const RTH_CHOSEN = {
 } as const;
 
 /**
+ * Automatic flights: the camera moves the aircraft flies by itself (pull away, rocket,
+ * circle, helix), circling a spot for as long as the pilot likes (orbit), and cruise
+ * control. DJI's manual says what each of its "QuickShots" does, that the aircraft must
+ * hover at least 2 m up to begin one, that it flies back to where it began, and that
+ * flight pause ends one. How far, how high and how fast is not published and is chosen
+ * here. The real Air 2S has no cruise control; later aircraft have.
+ */
+export const AUTO_CHOSEN = {
+  /** The least height above the surface below to begin one, in metres (the manual's). */
+  minHeight: 2,
+  /** How far the camera's line of sight is followed to find the subject, in metres. */
+  subjectReach: 120,
+  /** A camera that looks at nothing takes the surface this far ahead as the subject, in metres. */
+  subjectAhead: 20,
+  /** Circle, helix and orbit: the nearest to the subject they fly, in metres over the ground. */
+  leastRadius: 5,
+  /** Pull away: this far back from where it began, in metres, climbing this much, at this speed in m/s. */
+  pullAway: { distance: 40, rise: 20, speed: 5 },
+  /** Rocket: this far straight up, in metres, at this speed in m/s. */
+  rocket: { rise: 40, speed: 4 },
+  /** Circle: once round at this speed in m/s, where the circle is wide enough for it. */
+  circle: { speed: 5 },
+  /** Helix: once round, this much further out and this much higher at the end, in metres, at this speed. */
+  helix: { widen: 20, rise: 20, speed: 5 },
+  /**
+   * Orbit: the speed it begins with, in m/s (to the aircraft's right), the fastest the
+   * pilot can make it, and how fast the sticks change its speed (m/s every second), its
+   * distance from the subject and its height (m/s) when held fully over. It comes no
+   * nearer to the surface below than `minHeight` and goes no further out than `mostRadius`.
+   */
+  orbit: {
+    speed: 4,
+    mostSpeed: 10,
+    speedRate: 2,
+    radiusRate: 3,
+    heightRate: 3,
+    mostRadius: 300,
+  },
+  /** Flying round something it leans in no harder than this sideways acceleration, in m/s². */
+  turnAcceleration: 1.5,
+  /** A rocket is not begun with less room than this below the height limit, in metres. */
+  leastRise: 2,
+  /** A move begins softly: its speed grows by this much a second, in m/s². */
+  startAcceleration: 1.5,
+  /** The way back to where a shot began: at this speed, in m/s. */
+  backSpeed: 6,
+  /** Coming up to the end of a move it slows down: at most this many times the way left, in 1/s, and this much, in m/s. */
+  approachGain: 0.6,
+  approachLeast: 0.2,
+  /** Nearer to the end of a move than this, in metres, position hold takes it the rest of the way. */
+  holdWithin: 2,
+  /** A move has ended when the aircraft is this near its end, in metres, and this slow, in m/s. */
+  arriveWithin: 0.5,
+  arriveSpeed: 0.4,
+  /** How firmly it keeps its line, its distance from the subject and its height, in 1/s. */
+  lineGain: 1,
+  radiusGain: 0.8,
+  heightGain: 1,
+  /** The fastest it climbs, descends and closes in on its distance from the subject, in m/s. */
+  climbSpeed: 4,
+  descentSpeed: 3,
+  radialSpeed: 4,
+  /** How firmly the nose is kept on the subject, in 1/s, and the camera's tilt, in 1/s. */
+  yawGain: 3,
+  gimbalGain: 5,
+  /** A shot that has stood still for this long, in seconds, slower than this in m/s, cannot go on and ends. */
+  stallAfter: 2.5,
+  stallSpeed: 0.3,
+  /** Cruise control takes a stick that is held at least this far over. */
+  cruiseLeastStick: 0.1,
+} as const;
+
+/**
  * Flight limits: how high and how far from home the aircraft lets itself be flown. The
  * manual says that there are such limits, that they are set in the app, and that at a
  * limit "you can still control the aircraft, but you cannot fly it any further"; the

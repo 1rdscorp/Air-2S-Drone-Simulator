@@ -109,11 +109,11 @@ Notes for headless and cloud sessions:
   nothing blocks it), `?signallost=return|hover|land`
   (what the aircraft does after 6 s without a signal).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `getStats()`, `getInput()`, `getAudio()` (what the engine aims for, the surroundings' `windGain`, `waterGain`, `humGain`, `ambientCalls` and `lastAmbient`, and `voice`: whether the browser can speak, whether it is switched on, the latest words said),
+  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `startAuto('pullAway' | 'rocket' | 'circle' | 'helix' | 'orbit' | 'cruise')` (asks for an automatic flight as keys 4 to 9 do; it begins with the next step), `getAuto()` (the automatic flight: `mode`, `stage`, `progress`, how the last one ended (`end`), `refusals` and `refusal`, the `subject`, where it began, the distance from the subject, an orbit's `radius`, `height` and `speed`, `turnedDeg`, and `mark`: where the subject's ring is in the picture), `getStats()`, `getInput()`, `getAudio()` (what the engine aims for, the surroundings' `windGain`, `waterGain`, `humGain`, `ambientCalls` and `lastAmbient`, and `voice`: whether the browser can speak, whether it is switched on, the latest words said),
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -442,6 +442,55 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   test field.
 - Not there yet: sensors that fail in the dark, on thin things and over water; the cone
   the real sensors see; going round backwards; a way out of a dead end.
+
+## Automatic flights
+
+- `drone/autoFlight.ts` is what the aircraft flies by itself when asked, as plain
+  numbers: the four shots (`pullAway`, `rocket`, `circle`, `helix`), `orbit` and
+  `cruise` (cruise control). `state.auto` is the one it is in (`none` otherwise). There
+  is no flight phase for them: they exist only in phase `flying`, and whatever changes
+  the phase (a landing, a return to home, the failsafe, a crash) ends them (`autoEnd`
+  `taken`). The other ends are `done`, `stopped` (flight pause, or the same one asked
+  for again) and `blocked` (a shot stood still for `stallAfter`, or cruise control was
+  held back that long).
+- They are asked for by the app, not through the `ControlFrame`: `Simulation.askAuto`
+  keeps the wish and writes it into `state.autoAsk` at the start of the next step,
+  where `updateAuto` uses it up. One that cannot begin is counted (`autoRefusals`,
+  `autoRefusal`: `unheard`, `notFlying`, `tooLow`, `tooClose`, `noSticks`).
+- The subject is where the camera's centre line meets the world (`lookSpot`, asked of
+  the same rooms the flight collides with, and the water), fixed when the flight
+  begins. For a rocket it is the spot straight below.
+- `stepDrone` calls `updateAuto` after the phase is decided, and in phase `flying`
+  `guideAuto` (shots and orbit: the sticks the aircraft would hold and a climb rate, as
+  `guideReturn` does) or `cruiseSticks` and `watchCruise`. Shots and orbit are flown
+  with Normal mode's limits and tuning, with the sensors always on and never going
+  round; the pilot's sticks reach only an orbit. The camera is kept on the subject by
+  `aimGimbal` (`gimbal.ts`) in place of `stepGimbal`; a rocket's camera looks straight
+  down and goes back to the pilot's tilt afterwards.
+- A shot flies `out` and then `back` (`autoStage`) to where it began, by `flyAlong`;
+  round the subject it is `flyRound`, which asks for the lean a circle needs. Speeds
+  start softly (`easeOut`) and end softly (`easeIn`).
+- The flight limits hold these flights too: the guide plans no higher than the height
+  limit, and `flyPowered` is given the same `bounds` as the pilot.
+- Events (`autoEvents` in `flightEvents.ts`): `autoStarted` (also when cruise control
+  is set again), `autoFinished`, `autoStopped`, `autoBlocked`, `autoRefused`, each with
+  `auto` and the last with `reason`. Nothing is reported for `taken`.
+- The display: `data-hud="auto"` (`.hud-auto`, below the top bar; `autoBadge` in
+  `hudValues.ts`), the status line (`StatusDetail.auto`, `autoStatusText`), the corner
+  label `#auto-label` (`autoLabelText`), and the ring on the subject, `#subject-mark`
+  inside `#camera-overlay`: `main.ts` projects the subject with the view's camera for
+  every picture (`subjectMark`). It is an element, not a mesh, so it is never in a
+  photo or a video.
+- The keys are in `ui/debugControls.ts` (Digit4 to Digit9), not in the keyboard's
+  flight keys: they work next to any device.
+- All numbers are `AUTO_CHOSEN` in `air2s.config.ts`. None is DJI's; what each move
+  does follows the manual (see the decision log).
+- Unit tests: `autoFlight.test.ts` flies every move. Browser tests:
+  `sim/e2e/autoFlight.spec.ts`, 200 m south of the test field's start, where nothing
+  stands. In the chase view the ring can be below the picture; tests that look for it
+  open with `camera=fpv`.
+- Not there yet: a subject that moves and is followed, a choice of distance and of the
+  direction of a circle, more shots, a video started by the shot.
 
 ## Camera features
 
@@ -1020,7 +1069,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
   the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label`,
-  `#limit-label` and `#camera-overlay` among them; a new overlay has to be
+  `#limit-label`, `#auto-label` and `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with
@@ -1060,9 +1109,10 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
 - All Air 2S numbers live in `sim/src/drone/air2s.config.ts`: published values with their
   source in `AIR_2S_SPECS`; chosen and tuned values (not published) separately in
   `CINE_CHOSEN`, `MODE_TUNING`, `FLIGHT_PROCEDURE`, `CRASH_CHOSEN`, `BATTERY_CHOSEN`,
-  `RTH_CHOSEN`, `SENSING_CHOSEN`, `LIMITS_CHOSEN`, `SIGNAL_CHOSEN`, `CAMERA_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
+  `RTH_CHOSEN`, `SENSING_CHOSEN`, `LIMITS_CHOSEN`, `SIGNAL_CHOSEN`, `AUTO_CHOSEN`, `CAMERA_CHOSEN` and `PROPULSION_CHOSEN` (motor speeds, for the sound). Flight feel is changed there, never in `flightModel.ts`.
 - What the aircraft is doing is its flight phase (motors off, idle, taking off, flying,
-  landing, returning, crashed). `sim/src/drone/flightPhase.ts` decides the phase from sticks and
+  landing, returning, crashed). An automatic flight is not a phase; see "Automatic
+  flights". `sim/src/drone/flightPhase.ts` decides the phase from sticks and
   buttons; `flightModel.ts` moves the aircraft for that phase and decides what touching
   the world does.
 - The aircraft state is `DroneState` in `sim/src/drone/droneState.ts`. `y` is the height of

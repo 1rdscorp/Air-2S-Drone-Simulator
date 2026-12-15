@@ -1,3 +1,4 @@
+import { AUTO_NAMES, autoProgress, isShot } from '../drone/autoFlight';
 import type { BatteryLevel } from '../drone/battery';
 import {
   distanceFromHome,
@@ -62,6 +63,22 @@ export interface HudValues {
   /** The aircraft is as high, or as far from home, as it lets itself be flown. */
   heightLimited: boolean;
   distanceLimited: boolean;
+  /** The automatic flight the aircraft is in, in a few words; empty when there is none. */
+  auto: string;
+}
+
+/** The badge for an automatic flight: its name, and how far a shot has come. */
+export function autoBadge(state: Readonly<DroneState>): string {
+  if (state.auto === 'none' || state.phase !== 'flying') {
+    return '';
+  }
+  const name = AUTO_NAMES[state.auto].toUpperCase();
+  if (!isShot(state.auto)) {
+    return state.auto === 'cruise' ? 'CRUISE' : name;
+  }
+  return state.autoStage === 'back'
+    ? `${name} · BACK`
+    : `${name} ${Math.round(autoProgress(state) * 100)}%`;
 }
 
 /** The directions the display shows an obstacle in. */
@@ -127,6 +144,7 @@ export function hudValues(state: Readonly<DroneState>, mode: FlightMode): HudVal
     signal,
     heightLimited: state.heightLimited,
     distanceLimited: state.distanceLimited,
+    auto: autoBadge(state),
   };
 }
 
