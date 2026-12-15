@@ -96,6 +96,14 @@ export class Simulation {
   }
 
   /**
+   * How far the controller's signal reaches in the open from now on, in metres;
+   * Infinity: it never fades and nothing blocks it.
+   */
+  setSignalRange(metres: number): void {
+    this.options.signalRange = checkedFlightOptions({ signalRange: metres }).signalRange;
+  }
+
+  /**
    * Asks for an automatic flight (see `autoFlight.ts`): it begins with the next step if
    * the aircraft can fly it. Asking for the one it is flying stops that one.
    */

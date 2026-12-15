@@ -278,6 +278,7 @@ export class Ocean implements Environment {
       shipX: ship.x + Math.sin(heading) * SHIP_LANDING.x,
       shipZ: ship.z - Math.cos(heading) * SHIP_LANDING.x,
       shipHeadingDeg: ship.headingDeg,
+      shipRadius: SHIP_LANDING.radius,
       lighthouseX: lighthouse.x,
       lighthouseZ: lighthouse.z,
       lighthouseGround: this.marks.layout.lighthouse.ground,

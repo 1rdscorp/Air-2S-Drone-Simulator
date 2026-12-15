@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
 import { type BeachSite, beachSite, SEA_LEVEL_M } from './beachLand';
-import { BeachMarks } from './beachMarks';
+import { BeachMarks, PIER_LANDING } from './beachMarks';
 import { BeachMarksView } from './beachMarksView';
 import { townRounds } from './beachTown';
 import { BeachTownView } from './beachTownView';
@@ -368,6 +368,7 @@ export class Beach implements Environment {
       pierHeadX: landing.x,
       pierHeadZ: landing.z,
       pierDeck: landing.y,
+      pierHeadRadius: PIER_LANDING.radius,
       towerX: tower.x,
       towerZ: tower.z,
       towerGround: tower.ground,

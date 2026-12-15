@@ -50,6 +50,8 @@ export interface DebugActions {
   openTimeMenu(): void;
   /** Open the graphics settings. */
   openQualityMenu(): void;
+  /** Open the list of training missions. */
+  openMissionMenu(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
   /** The next choice for the obstacle sensors: brake, bypass, off. */
@@ -89,6 +91,7 @@ export interface DebugActions {
  *   Y         drone camera: grid lines
  *   U         clean view: nothing on top of the picture
  *   4 to 9    automatic flights: pull away, rocket, circle, helix, orbit, cruise control
+ *   0         training missions
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -159,6 +162,12 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyN':
         if (!event.repeat) {
           actions.connectDjiRc();
+        }
+        break;
+      case 'Digit0':
+      case 'Numpad0':
+        if (!event.repeat) {
+          actions.openMissionMenu();
         }
         break;
       case 'KeyO':

@@ -6,6 +6,7 @@ import { type AudioState, soundLabelText } from './audioEngine';
 import {
   airSound,
   cameraTone,
+  missionTone,
   distanceCutoff,
   distanceGain,
   listenerAt,
@@ -397,5 +398,33 @@ describe('sound label', () => {
     expect(soundLabelText('waiting', false, 'on')).toBe(
       'Sound starts with your first key press or click',
     );
+  });
+});
+
+describe('the missions’ tones', () => {
+  it('has one for a goal, one for the end and one for a failure', () => {
+    const names = (['goal', 'complete', 'failed'] as const).map((sound) => {
+      const tone = missionTone(sound);
+      expect(toneLength(tone)).toBeLessThanOrEqual(0.8);
+      for (const note of tone.notes) {
+        expect(note.level).toBeGreaterThan(0.1);
+        expect(note.level).toBeLessThanOrEqual(0.5);
+      }
+      return tone.name;
+    });
+    expect(new Set(names).size).toBe(3);
+  });
+
+  it('goes up for what went well and down for what did not', () => {
+    const pitches = (sound: 'goal' | 'complete' | 'failed'): number[] =>
+      missionTone(sound).notes.map((note) => note.frequency);
+    for (const good of ['goal', 'complete'] as const) {
+      const notes = pitches(good);
+      expect(notes).toEqual([...notes].sort((a, b) => a - b));
+    }
+    const failed = pitches('failed');
+    expect(failed).toEqual([...failed].sort((a, b) => b - a));
+    // The end of a mission is more of a tune than a goal on the way.
+    expect(pitches('complete').length).toBeGreaterThan(pitches('goal').length);
   });
 });
