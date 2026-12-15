@@ -119,6 +119,7 @@ body {
 #quality-label,
 #avoid-label,
 #limit-label,
+#mission-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -972,6 +973,7 @@ body {
 /* ---- Places to fly: the menu and the loading screen ---------------------------------- */
 
 #world-menu,
+#mission-menu,
 #quality-menu {
   position: fixed;
   inset: 0;
@@ -983,6 +985,7 @@ body {
 }
 
 #world-menu[hidden],
+#mission-menu[hidden],
 #quality-menu[hidden] {
   display: none;
 }
@@ -1054,6 +1057,21 @@ body {
 
 #quality-menu .wm-row.is-current .wm-name::after {
   content: 'chosen';
+}
+
+#mission-menu .wm-row.is-current .wm-name::after {
+  content: 'flying it';
+}
+
+/* The best flight of a mission so far, under its summary. */
+.mm-best {
+  grid-column: 2;
+  margin-top: 2px;
+  color: #ffd166;
+}
+
+.mm-best[hidden] {
+  display: none;
 }
 
 #quality-menu .qm-dynamic {
@@ -1421,6 +1439,7 @@ body.clean-view #stick-monitor,
 body.clean-view #build-label,
 body.clean-view #camera-grid,
 body.clean-view #subject-mark,
+body.clean-view #mission-overlay,
 body.clean-view #camera-strip:not(.is-recording),
 body.clean-view #camera-strip .cam-value {
   display: none;
@@ -1428,4 +1447,222 @@ body.clean-view #camera-strip .cam-value {
 
 body.clean-view #camera-strip {
   bottom: 16px;
+}
+
+/* ---- Training missions: the panel with the goal, the pointer to it, the result ------- */
+
+#mission-overlay {
+  position: fixed;
+  inset: 0;
+  color: #e6edf3;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mp-panel {
+  position: absolute;
+  top: 92px;
+  left: 14px;
+  display: grid;
+  gap: 3px;
+  width: min(300px, calc(100vw - 28px));
+  padding: 10px 14px 11px;
+  border-left: 4px solid #ffd166;
+  border-radius: 10px;
+  background: rgb(13 17 23 / 74%);
+}
+
+.mp-panel[data-status='complete'] {
+  border-left-color: #7ee787;
+}
+
+.mp-panel[data-status='failed'] {
+  border-left-color: #ff7b72;
+}
+
+.mp-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.mp-name {
+  color: rgb(230 237 243 / 70%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mp-clock {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.mp-step {
+  color: #ffd166;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.mp-panel[data-status='complete'] .mp-step {
+  color: #7ee787;
+}
+
+.mp-panel[data-status='failed'] .mp-step {
+  color: #ff7b72;
+}
+
+.mp-goal {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.mp-par {
+  color: rgb(230 237 243 / 60%);
+  font-size: 11px;
+}
+
+/* The pointer: a diamond on the goal while it is in view, an arrow at the edge when not. */
+.mp-pointer {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+}
+
+.mp-arrow {
+  width: 0;
+  height: 0;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  border-left: 16px solid #ffd166;
+  filter: drop-shadow(0 0 2px rgb(13 17 23 / 90%));
+}
+
+.mp-pointer[data-in-view='true'] .mp-arrow {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ffd166;
+  transform: rotate(45deg) !important;
+  filter: drop-shadow(0 0 2px rgb(13 17 23 / 90%));
+}
+
+.mp-distance {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(13 17 23 / 74%);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* While the goal is in view the distance sits under it, clear of the marker itself. */
+.mp-pointer[data-in-view='true'] {
+  transform: translate(-50%, -7px);
+}
+
+.mp-result {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  width: min(400px, calc(100vw - 32px));
+  padding: 18px 22px;
+  transform: translateX(-50%);
+  border-top: 4px solid #7ee787;
+  border-radius: 14px;
+  background: rgb(22 27 34 / 94%);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.mp-result[data-outcome='failed'] {
+  border-top-color: #ff7b72;
+}
+
+.mp-result-title {
+  margin: 0;
+  font-size: 22px;
+}
+
+.mp-result-stars {
+  margin: 4px 0 0;
+  color: #ffd166;
+  font-size: 30px;
+  letter-spacing: 0.1em;
+}
+
+.mp-result-score {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mp-result-best {
+  margin: 2px 0 0;
+  color: rgb(230 237 243 / 70%);
+  font-size: 13px;
+}
+
+.mp-result-lines {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  text-align: left;
+}
+
+.mp-line-label {
+  font-weight: 700;
+}
+
+.mp-line-value {
+  margin: 0;
+  color: rgb(230 237 243 / 70%);
+}
+
+.mp-line-points {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.mp-result-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.mp-button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffd166;
+  color: #0d1117;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mp-button.mp-quiet {
+  background: rgb(255 255 255 / 12%);
+  color: #e6edf3;
+  font-weight: 600;
+}
+
+.mp-panel[hidden],
+.mp-pointer[hidden],
+.mp-result[hidden],
+.mp-result [hidden],
+.mp-goal[hidden] {
+  display: none;
 }

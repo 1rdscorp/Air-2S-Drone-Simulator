@@ -320,6 +320,16 @@ describe('limits and signal in the simulation', () => {
     expect(sim.flightOptions.maxHeight).toBe(20);
   });
 
+  it('changes how far the signal reaches, within what the aircraft offers', () => {
+    const sim = new Simulation({ signalRange: 12_000 });
+    sim.setSignalRange(Infinity);
+    expect(sim.flightOptions.signalRange).toBe(Infinity);
+    sim.setSignalRange(400);
+    expect(sim.flightOptions.signalRange).toBe(400);
+    sim.setSignalRange(1);
+    expect(sim.flightOptions.signalRange).toBe(50);
+  });
+
   it('reports a limit that was reached once, with its number', () => {
     const sim = new Simulation({ maxHeight: 40, maxDistance: 60 });
     sim.reset(30);

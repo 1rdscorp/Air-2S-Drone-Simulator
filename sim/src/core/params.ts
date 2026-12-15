@@ -15,6 +15,7 @@ import { STICK_MODES, type StickMode } from '../input/types';
 import { dayOfYear, daysInMonth } from '../sky/sunPosition';
 import { MAX_LATITUDE_DEG, MAX_TIME_SPEED } from '../sky/timeOfDay';
 import { MAX_WIND_SPEED, WEATHER_IDS, type WeatherId } from '../sky/weather';
+import { MISSION_IDS, type MissionId } from '../missions/mission';
 import { ENV_IDS, type EnvId } from '../world/environment';
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './gameLoop';
 
@@ -30,6 +31,8 @@ export type QualityId = (typeof QUALITY_IDS)[number];
 export interface SimParams {
   /** The place to fly in at the start; the test field when left out. */
   env: EnvId | null;
+  /** A training mission to start with (`?mission=`); it is flown in its own place. */
+  mission: MissionId | null;
   /** Time of day in hours, 0 to 24 (local solar time: the sun is highest at 12). Address name: `time`. */
   timeOfDay: number | null;
   /** Day of the year, 1 to 365. Address name: `date`, written as month-day, for example `12-21`. */
@@ -119,6 +122,7 @@ export interface SimParams {
 
 export const DEFAULT_PARAMS: Readonly<SimParams> = {
   env: null,
+  mission: null,
   timeOfDay: null,
   dayOfYear: null,
   latitude: null,
@@ -220,6 +224,7 @@ export function parseParams(search: string): ParsedParams {
   };
 
   params.env = oneOf('env', ENV_IDS);
+  params.mission = oneOf('mission', MISSION_IDS);
   params.quality = oneOf('quality', QUALITY_IDS);
   params.dynamicResolution = query.has('dynres') ? flag('dynres', true) : null;
   params.timeOfDay = numberBetween('time', 0, 24);

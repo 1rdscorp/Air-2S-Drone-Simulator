@@ -280,6 +280,53 @@ These are like the real aircraft's automatic camera moves, but the real app has 
 the subject on the screen, and the distances and speeds here are our own choice. The
 real Air 2S has no cruise control.
 
+**Training missions:** six exercises with goals, a clock and a score. Press **0** (or
+click the label "Missions" in the top-right corner) for the list, then the number of a
+mission or Enter. The mission loads its place and sets its time of day, weather and wind.
+
+| No. | Mission                   | Where      | What you do                                                                                      |
+| --- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------ |
+| 1   | First flight              | Test Field | Take off, hold still in two markers, come back and land on the pad                               |
+| 2   | Gate course               | Test Field | Five gates: between the pillars, over the tower, under the arch; then land on the pad            |
+| 3   | Pier landing              | Beach      | In the evening light and a light wind, fly out over the water and land on the end of the pier    |
+| 4   | Wind on the hills         | Hills      | In a wind of 10 m/s: hold still in a marker, fly three gates (against, across, with it), land    |
+| 5   | Lighthouse and ship       | Ocean      | Fly some 600 m to the lighthouse, take a photo of its lantern, then land on the deck of the ship |
+| 6   | Night landing in the city | City       | At night, climb 200 m to the highest roof and land on the mark on it                             |
+
+- The panel on the left names the goal to reach next, and shows the clock and a good time
+  to beat. The clock starts with the motors.
+- The goals are drawn in the world, the next one bright and the later ones faint: a
+  **ring** is a gate to fly through (from either side), a **ball** on a thin pole is a
+  spot to hold still in for some seconds (leave it and the count starts again), a green
+  **column** with a ring at its foot is where to land, a blue **diamond** floats above
+  what you are to photograph. A small marker on the screen shows where the next goal is,
+  with its distance, or points to it from the edge when it is out of view.
+- A landing counts with the motors stopped on the mark. For the photo, fly within 80 m,
+  put the lantern in the middle of the picture (turn the aircraft, tilt the camera with
+  R / F) and press **B**.
+- The mission is over when the last goal is reached, and also when the aircraft crashes,
+  goes into the water or the time runs out. A return to home does not end it, but costs
+  time.
+- **The score** is out of 100: 50 points for reaching every goal, up to 30 for the time
+  (all of them at the good time or faster, none at twice that), up to 20 for the landing
+  (all of them within 30 cm of the middle of the mark). 85 points are three stars, 65 two.
+  Your best flight of each mission is kept in the browser and shown in the list.
+- When it is over: **Enter** flies it again, **0** opens the list, **Esc** goes back to
+  free flight. If you take off again instead, the result is put away. **Backspace**
+  starts the mission again at any time. Free flight is also
+  the last row of the list; it and choosing another place (E) give back the time of day,
+  the weather and the height limit you had before.
+- The markers are not solid and are left out of photos. A video records the picture as
+  it is on the screen, markers included.
+- In the address, `?mission=first`, `gates`, `pier`, `wind`, `lighthouse` or `night`
+  starts with that mission.
+
+The good times and the sizes of the gates are our own choice. For the roof in the city
+the height limit is raised to 250 m, and in that mission buildings do not block the
+controller's signal: from the park, that roof is hidden behind other towers, and the
+signal would be lost on the way. In real life, never fly where you cannot see the
+aircraft, at night or above 120 m unless the rules where you are allow it.
+
 **The camera:** the aircraft's camera takes photos and records video, and both are saved
 as files by your browser (in its Downloads folder).
 
@@ -335,6 +382,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | ,                  | Spoken messages off / on                                                                                                                                                       |
 | J                  | Set up a flight stick                                                                                                                                                          |
 | N                  | Connect a DJI controller that is plugged in by USB cable                                                                                                                       |
+| 0                  | Training missions: the list (see "Training missions")                                                                                                                          |
 | E                  | The list of places to fly                                                                                                                                                      |
 | L                  | The time of day and the weather: slider, six moments, how fast time passes, and C H O W F for clear, hazy, overcast, windy, fog                                                |
 | G                  | The graphics settings: Automatic, Low, Medium, High, Ultra, and dynamic resolution                                                                                             |
@@ -463,6 +511,7 @@ and `?rthalt=60`, as described above. Obstacle sensing: `?avoid=off`, `brake` or
 Limits and signal: `?maxheight=60`, `?maxdist=500`, `?range=400` and `?signallost=hover`
 or `land`, as described above.
 The camera: `?zoom=4`, `?ev=-1`, `?grid=thirds` and `?clean=1`.
+A training mission: `?mission=gates` (see "Training missions").
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

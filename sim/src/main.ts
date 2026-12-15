@@ -14,6 +14,7 @@ import { browserSpeech, promptForEvent, Speaker } from './audio/spokenPrompts';
 import {
   cameraTone,
   type Listener,
+  missionTone,
   listenerAt,
   soundFrame,
   toneForEvent,
@@ -79,6 +80,7 @@ import {
 } from './drone/air2s.config';
 import { failsafeIn, signalBars } from './drone/signal';
 import {
+  HEIGHT_LIMITS,
   heightLimitLabelText,
   heightLimitMessage,
   loadHeightLimit,
@@ -110,6 +112,27 @@ import {
   type WindOverride,
 } from './sky/weather';
 import { bearingFromDeg, windAt } from './sky/wind';
+import { goalPointer, type GoalPointer } from './missions/goalPointer';
+import {
+  type Goal,
+  highestGoal,
+  isPlaced,
+  type MissionId,
+  type MissionSite,
+  MISSION_RULES,
+} from './missions/mission';
+import { MissionMarkers } from './missions/missionMarkers';
+import { currentGoal } from './missions/missionRun';
+import { MissionSession } from './missions/missionSession';
+import {
+  formatGoalDistance,
+  missionLabelText,
+  panelText,
+  runMessage,
+  runPrompt,
+  runSound,
+} from './missions/missionText';
+import { MISSION_LIST, MISSIONS } from './missions/missions';
 import { GamepadSource } from './input/gamepadSource';
 import { InputManager } from './input/inputManager';
 import { djiRcDebugText, djiRcLabelText, DjiRcLink } from './input/djiRcLink';
@@ -142,6 +165,8 @@ import { bindFreeCameraControls } from './ui/freeCameraControls';
 import { Hud } from './ui/hud';
 import { JoystickSetupScreen } from './ui/joystickSetup';
 import { hudValues } from './ui/hudValues';
+import { MissionMenu } from './ui/missionMenu';
+import { MissionPanel, type MissionView } from './ui/missionPanel';
 import { QualityMenu } from './ui/qualityMenu';
 import { StickMonitor } from './ui/stickMonitor';
 import { timeLabelText, TimeMenu } from './ui/timeMenu';
@@ -308,6 +333,8 @@ function start(): void {
    * Draws the picture. A still (`still`) is the same view drawn once more, for a photo:
    * its exposure is the one in use, and nothing is measured for it.
    */
+  /** The goal of the mission that is next, for its markers; the loop keeps it. */
+  let nextGoal = 0;
   const drawPicture = (still = false): void => {
     renderer.info.reset();
     const settle = !still && exposure.settleNow;
@@ -324,7 +351,10 @@ function start(): void {
         renderer.toneMappingExposure = light.exposure;
         applyHaze(base, light, renderer.toneMappingExposure);
         // This small picture draws the shadow maps that are due; the real one finds them drawn.
+        // The markers of a mission are not part of the place: they are not measured.
+        markers.root.visible = false;
         exposure.metered = meter.measure(renderer, scene, camera);
+        markers.root.visible = true;
         exposure.target = exposureCorrection(exposure.metered);
         drawn.calls = renderer.info.render.calls;
         drawn.triangles = renderer.info.render.triangles;
@@ -338,11 +368,15 @@ function start(): void {
     const compensation = cameraRig.mode === 'fpv' ? evFactor(cam.ev) : 1;
     renderer.toneMappingExposure = light.exposure * exposure.correction * compensation;
     applyHaze(base, light, renderer.toneMappingExposure, post !== null);
+    // A photo shows the place, not the markers of a mission.
+    markers.root.visible = !still;
+    markers.update(nextGoal, camera.position, renderer.toneMappingExposure);
     if (post) {
       post.drawScene(renderer, scene, camera);
     } else {
       renderer.render(scene, camera);
     }
+    markers.root.visible = true;
     if (!measured) {
       drawn.calls = renderer.info.render.calls;
       drawn.triangles = renderer.info.render.triangles;
@@ -352,6 +386,9 @@ function start(): void {
     post?.finish(renderer, renderer.toneMappingExposure, light.lamps);
   };
   const viewDirection = new Vector3();
+  // The goals of a training mission, drawn in the world.
+  const markers = new MissionMarkers();
+  scene.add(markers.root);
   const drone = createDroneModel();
   scene.add(drone.root);
   const droneLights = new DroneLights();
@@ -657,18 +694,76 @@ function start(): void {
     return subjectShares;
   };
 
+  // Training missions: the one that is flown, and where its next goal is in the picture.
+  const session = new MissionSession(storage);
+  const pointerSpot = new Vector3();
+  const pointer: GoalPointer & { distance: string } = {
+    x: 0,
+    y: 0,
+    inView: false,
+    angleDeg: 0,
+    distance: '',
+  };
+  /** Read after the view is placed and drawn, as the subject's mark is. */
+  const missionPointer = (): (GoalPointer & { distance: string }) | null => {
+    const goal = session.run ? currentGoal(session.run) : null;
+    if (!goal || !isPlaced(goal)) {
+      return null;
+    }
+    const state = sim.state;
+    pointerSpot.set(goal.x, goal.y, goal.z).applyMatrix4(camera.matrixWorldInverse);
+    goalPointer(pointerSpot, Math.tan((camera.fov * Math.PI) / 360), camera.aspect, pointer);
+    pointer.distance = formatGoalDistance(
+      Math.hypot(goal.x - state.x, goal.y - state.y, goal.z - state.z),
+    );
+    return pointer;
+  };
+  const missionView = (): MissionView | null => {
+    const { mission, run } = session;
+    if (!mission || !run) {
+      return null;
+    }
+    return {
+      name: mission.name,
+      status: run.status,
+      text: panelText(run),
+      // Once the mission is over there is nowhere left to point to.
+      pointer: run.status === 'ready' || run.status === 'running' ? missionPointer() : null,
+      result: session.resultShown,
+    };
+  };
+
   const loop = new GameLoop({
     step: (dt, tick) => {
       // The water is where it will be at the end of the step, which is what is drawn next.
       sim.step(dt, currentControls(), (tick + 1) * dt);
       clock.advance(dt);
       sim.drainEvents((event) => {
+        // Whoever flies on after a mission does not want its result in the picture.
+        if (event.type === 'motorsStarted' || event.type === 'takeoffStarted') {
+          session.dismissResult();
+        }
         toasts.push(flightMessage(event), (tick + 1) * dt);
         const tone = toneForEvent(event);
         if (tone) {
           audio.playTone(tone);
         }
         const prompt = promptForEvent(event);
+        if (prompt) {
+          speaker.say(prompt, performance.now() / 1000);
+        }
+      });
+      // The mission looks at what the aircraft did; it never changes the flight.
+      session.step(sim.state, currentControls().buttons.shutter, dt, (event, run) => {
+        const text = runMessage(event, run);
+        if (text) {
+          toasts.push(text, (tick + 1) * dt);
+        }
+        const sound = runSound(event, run);
+        if (sound) {
+          audio.playTone(missionTone(sound));
+        }
+        const prompt = runPrompt(event, run);
         if (prompt) {
           speaker.say(prompt, performance.now() / 1000);
         }
@@ -720,8 +815,10 @@ function start(): void {
         light,
         hour: clock.hour,
       });
+      nextGoal = session.run?.goal ?? 0;
       drawPicture();
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
+      missionPanel.update(missionView());
       cameraOverlay.update({
         droneCamera: cameraRig.mode === 'fpv',
         zoom: cam.zoom,
@@ -825,6 +922,8 @@ function start(): void {
 
   const resetFlight = (height?: number, spot?: { x: number; z: number }): void => {
     sim.reset(height, spot);
+    // In a mission, a new flight is a new try at it.
+    restartMission();
     toasts.clear();
     drawNow();
     overlay.refreshSoon();
@@ -995,11 +1094,17 @@ function start(): void {
       toasts.push({ key: 'world', text: `${name}: ${message}`, kind: 'warning' }, loop.simTime);
       // A place that broke while it was being built leaves nothing to fly in.
       if (worlds.status === 'failed' && name !== environmentInfo('test').name) {
+        leaveMission();
         void worlds.load('test', params.seed, quality.detail);
       }
     },
   });
-  const loadWorld = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed, quality.detail);
+  const loadPlace = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed, quality.detail);
+  /** Loads a place the pilot or a test asked for: that is free flight, so a mission ends. */
+  const loadWorld = (id: EnvId): Promise<boolean> => {
+    leaveMission();
+    return loadPlace(id);
+  };
   // The cameras stay above the land of whatever place is loaded. Only the land: a camera
   // that happens to be where an obstacle stands is not thrown up onto its top.
   cameraRig.setGround((x, z) => worlds.current?.landAt?.(x, z) ?? 0);
@@ -1060,7 +1165,13 @@ function start(): void {
     onOpenChange: onScreenOpenChange,
   });
   const openTimeMenu = (): void => {
-    if (!joystickSetup.isOpen && !worldMenu.isOpen && !qualityMenu.isOpen && !worlds.loading) {
+    if (
+      !joystickSetup.isOpen &&
+      !worldMenu.isOpen &&
+      !qualityMenu.isOpen &&
+      !missionMenu.isOpen &&
+      !worlds.loading
+    ) {
       timeMenu.show();
     }
   };
@@ -1088,7 +1199,10 @@ function start(): void {
     overlay.refreshSoon();
     const place = worlds.current;
     if (place && needsReload(before, next)) {
-      await loadWorld(place.id);
+      // The place is built again, which starts a new flight there: of the mission, if one is flown.
+      if ((await loadPlace(place.id)) && session.mission) {
+        beginMission();
+      }
     } else {
       drawNow();
     }
@@ -1127,7 +1241,7 @@ function start(): void {
     onOpenChange: onScreenOpenChange,
   });
   const openQualityMenu = (): void => {
-    if (!joystickSetup.isOpen && !worldMenu.isOpen && !worlds.loading) {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !missionMenu.isOpen && !worlds.loading) {
       timeMenu.close();
       qualityMenu.show();
     }
@@ -1145,6 +1259,7 @@ function start(): void {
     if (!joystickSetup.isOpen && !worlds.loading) {
       timeMenu.close();
       qualityMenu.close();
+      missionMenu.close();
       worldMenu.show();
     }
   };
@@ -1170,7 +1285,7 @@ function start(): void {
     onOpenChange: onScreenOpenChange,
   });
   const openJoystickSetup = (): void => {
-    if (!worldMenu.isOpen) {
+    if (!worldMenu.isOpen && !missionMenu.isOpen) {
       timeMenu.close();
       qualityMenu.close();
       joystickSetup.open(performance.now());
@@ -1190,9 +1305,11 @@ function start(): void {
       const taken =
         joystickSetup.handleKey(event.code, performance.now()) ||
         worldMenu.handleKey(event.code) ||
+        missionMenu.handleKey(event.code) ||
         timeMenu.handleKey(event.code) ||
         qualityMenu.handleKey(event.code) ||
-        worlds.loading;
+        worlds.loading ||
+        resultKey(event.code);
       if (taken) {
         event.stopImmediatePropagation();
         event.preventDefault();
@@ -1332,6 +1449,203 @@ function start(): void {
   limitLabel.addEventListener('click', nextHeightLimitStep);
   refreshLimitLabel();
 
+  // Training missions. A mission is flown in its own place, light and weather; what was
+  // there before comes back when the pilot leaves it for free flight.
+  const missionLabel = requireElement('#mission-label');
+  const refreshMissionLabel = (): void => {
+    missionLabel.textContent = missionLabelText(session.mission);
+  };
+  refreshMissionLabel();
+  let beforeMission: {
+    hour: number;
+    weather: WeatherId;
+    wind: WindOverride;
+    maxHeight: number;
+    signalRange: number;
+  } | null = null;
+  /** The place as a mission needs to know it, to put its goals there. */
+  const missionSite = (): MissionSite | null => {
+    const place = worlds.current;
+    if (!place) {
+      return null;
+    }
+    return {
+      spawn: { ...place.spawn.position, headingDeg: place.spawn.headingDeg },
+      stats: place.stats?.() ?? {},
+      // What is there when the flight begins: a ship rides the swell, and is met where it is then.
+      surfaceAt: (x, z) =>
+        Math.max(place.heightAt(x, z, 0), place.waterAt?.(x, z, 0) ?? Number.NEGATIVE_INFINITY),
+    };
+  };
+  /**
+   * A new try at the mission that is flown: its goals are placed, its markers are shown
+   * and its clock is at zero. The aircraft is where the flight was just reset to.
+   */
+  const restartMission = (): void => {
+    const { mission } = session;
+    const site = missionSite();
+    if (!mission || !site) {
+      return;
+    }
+    let goals: readonly Goal[];
+    try {
+      goals = session.begin(site);
+    } catch (error) {
+      // The place does not have what the mission needs: there is nothing to fly.
+      leaveMission();
+      toasts.push(
+        {
+          key: 'mission',
+          text: `${mission.name} cannot be flown here · ${error instanceof Error ? error.message : String(error)}`,
+          kind: 'warning',
+        },
+        loop.simTime,
+      );
+      return;
+    }
+    markers.show(goals, (x, z) => site.surfaceAt(x, z));
+    // A goal high up needs a height limit above it; the pilot's own comes back afterwards.
+    const needed = highestGoal(goals, site.spawn.y) + MISSION_RULES.heightRoom;
+    const own = beforeMission?.maxHeight ?? sim.flightOptions.maxHeight;
+    sim.setMaxHeight(
+      needed <= own ? own : (HEIGHT_LIMITS.find((step) => step >= needed) ?? needed),
+    );
+    refreshLimitLabel();
+    if (mission.setup.battery !== undefined) {
+      sim.setBattery(mission.setup.battery);
+    }
+  };
+  /** Starts the chosen mission from the beginning: its light, its weather, a new flight. */
+  const beginMission = (): void => {
+    const { mission } = session;
+    if (!mission) {
+      return;
+    }
+    const { setup } = mission;
+    if (typeof setup.time === 'number') {
+      clock.hour = wrapHour(setup.time);
+    } else {
+      clock.setPreset(setup.time);
+    }
+    weather = WEATHERS[setup.weather];
+    windOverride = setup.wind ? { ...setup.wind } : {};
+    applyWind();
+    if (beforeMission) {
+      sim.setSignalRange(setup.clearSignal ? Infinity : beforeMission.signalRange);
+    }
+    resetFlight();
+    if (session.mission === mission) {
+      toasts.push(
+        // The panel names the mission; the message says what to do in it.
+        { key: 'mission', text: mission.brief, kind: 'info' },
+        loop.simTime,
+      );
+    }
+    refreshMissionLabel();
+  };
+  /**
+   * Back to free flight, with the light, the weather, the wind, the height limit and the
+   * signal of before the mission.
+   */
+  const leaveMission = (): void => {
+    if (!session.mission) {
+      return;
+    }
+    session.leave();
+    markers.clear();
+    if (beforeMission) {
+      sim.setMaxHeight(beforeMission.maxHeight);
+      sim.setSignalRange(beforeMission.signalRange);
+      refreshLimitLabel();
+      clock.hour = beforeMission.hour;
+      weather = WEATHERS[beforeMission.weather];
+      windOverride = beforeMission.wind;
+      applyWind();
+      base.sun.refreshAll();
+    }
+    beforeMission = null;
+    refreshMissionLabel();
+    overlay.refreshSoon();
+  };
+  /**
+   * Starts a mission, loading its place if another one is flown in; null leaves the
+   * mission for free flight. Resolves with whether the mission is being flown.
+   */
+  const startMission = async (id: MissionId | null): Promise<boolean> => {
+    if (id === null) {
+      if (session.mission) {
+        leaveMission();
+        toasts.push({ key: 'mission', text: 'Free flight', kind: 'info' }, loop.simTime);
+        drawNow();
+      }
+      return false;
+    }
+    const mission = MISSIONS[id];
+    beforeMission ??= {
+      hour: clock.hour,
+      weather: weather.id,
+      wind: windOverride,
+      maxHeight: sim.flightOptions.maxHeight,
+      signalRange: sim.flightOptions.signalRange,
+    };
+    session.choose(mission);
+    markers.clear();
+    refreshMissionLabel();
+    if (worlds.current?.id !== mission.place || worlds.status !== 'ready') {
+      const ready = await loadPlace(mission.place);
+      if (session.mission !== mission) {
+        // Another mission, or none, was chosen while the place was loading.
+        return false;
+      }
+      if (!ready) {
+        leaveMission();
+        return false;
+      }
+    }
+    beginMission();
+    return session.mission === mission;
+  };
+  const missionMenu = new MissionMenu(requireElement('#mission-menu'), MISSION_LIST, {
+    current: () => session.mission?.id ?? null,
+    best: () => session.best,
+    onChoose: (id) => {
+      void startMission(id);
+    },
+    onOpenChange: onScreenOpenChange,
+  });
+  const openMissionMenu = (): void => {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !worlds.loading) {
+      timeMenu.close();
+      qualityMenu.close();
+      missionMenu.show();
+    }
+  };
+  missionLabel.addEventListener('click', openMissionMenu);
+  const missionPanel = new MissionPanel(requireElement('#mission-overlay'), {
+    onAgain: () => {
+      beginMission();
+    },
+    onList: openMissionMenu,
+    onLeave: () => {
+      void startMission(null);
+    },
+  });
+  /** The keys of a result on the screen: Enter flies the mission again, Esc leaves it. */
+  const resultKey = (code: string): boolean => {
+    if (!session.resultShown) {
+      return false;
+    }
+    if (code === 'Enter' || code === 'NumpadEnter') {
+      beginMission();
+      return true;
+    }
+    if (code === 'Escape') {
+      void startMission(null);
+      return true;
+    }
+    return false;
+  };
+
   bindDebugKeys(window, {
     toggleOverlay: () => {
       overlay.toggle();
@@ -1376,6 +1690,7 @@ function start(): void {
     openWorldMenu,
     openTimeMenu,
     openQualityMenu,
+    openMissionMenu,
     connectDjiRc,
     nextAvoidance: nextAvoidanceMode,
     nextHeightLimit: nextHeightLimitStep,
@@ -1410,6 +1725,7 @@ function start(): void {
     const busy =
       joystickSetup.isOpen ||
       worldMenu.isOpen ||
+      missionMenu.isOpen ||
       timeMenu.isOpen ||
       qualityMenu.isOpen ||
       worlds.loading;
@@ -1550,6 +1866,33 @@ function start(): void {
     },
     startAuto: (kind) => {
       sim.askAuto(kind);
+    },
+    getMission: () => {
+      const { mission, run } = session;
+      const spot = missionPointer();
+      return {
+        id: mission?.id ?? null,
+        name: mission?.name ?? null,
+        place: mission?.place ?? null,
+        status: run?.status ?? 'none',
+        goal: run?.goal ?? 0,
+        goals: run ? run.goals.map((goal) => ({ ...goal })) : [],
+        seconds: run?.seconds ?? 0,
+        held: run?.held ?? 0,
+        failure: run?.failure ?? null,
+        missedLandings: run?.missedLandings ?? 0,
+        result: session.result ? { ...session.result } : null,
+        resultShown: session.resultShown !== null,
+        best: { ...session.best },
+        markers: { count: markers.count, visible: markers.visible },
+        pointer: spot ? { ...spot } : null,
+        menuOpen: missionMenu.isOpen,
+      };
+    },
+    startMission: async (id) => {
+      const flown = await startMission(id);
+      drawNow();
+      return flown;
     },
     getState: () => {
       const state = sim.snapshot();
@@ -1804,7 +2147,14 @@ function start(): void {
   // The place named in the address, or the test field. A place that is planned but not
   // built yet is answered with the test field and a note.
   const wanted = params.env ?? 'test';
-  void loadWorld(worlds.isAvailable(wanted) ? wanted : 'test').then(() => {
+  const firstLoad = params.mission
+    ? // A mission named in the address is flown in its own place, whatever else is asked for.
+      startMission(params.mission).then((flown) => flown || loadWorld('test'))
+    : loadWorld(worlds.isAvailable(wanted) ? wanted : 'test');
+  void firstLoad.then(() => {
+    if (params.mission) {
+      return;
+    }
     if (!worlds.isAvailable(wanted)) {
       toasts.push(
         {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MISSION_IDS } from '../missions/mission';
 import { DEFAULT_PARAMS, parseParams } from './params';
 
 describe('parseParams', () => {
@@ -319,6 +320,27 @@ describe('limits and signal in the address', () => {
     }
     const { params, warnings } = parseParams('?signallost=panic');
     expect(params.failsafe).toBe('return');
+    expect(warnings).toHaveLength(1);
+  });
+});
+
+describe('a mission in the address', () => {
+  it('starts none without being asked', () => {
+    expect(parseParams('').params.mission).toBeNull();
+  });
+
+  it('reads the name of each mission, in any letters', () => {
+    for (const id of MISSION_IDS) {
+      const { params, warnings } = parseParams(`?mission=${id}`);
+      expect(params.mission).toBe(id);
+      expect(warnings).toEqual([]);
+    }
+    expect(parseParams('?mission=Gates').params.mission).toBe('gates');
+  });
+
+  it('refuses a mission there is not, and says so', () => {
+    const { params, warnings } = parseParams('?mission=moon');
+    expect(params.mission).toBeNull();
     expect(warnings).toHaveLength(1);
   });
 });

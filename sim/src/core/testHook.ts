@@ -10,6 +10,10 @@ import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
 import type { ButtonId, ControlFrame, StickMode, StickPositions } from '../input/types';
+import type { GoalPointer } from '../missions/goalPointer';
+import type { Goal, MissionId } from '../missions/mission';
+import type { Failure, MissionResult, RunStatus } from '../missions/missionRun';
+import type { BestResults } from '../missions/missionStorage';
 import type { TimePresetId } from '../sky/timeOfDay';
 import type { WeatherId, WindOverride } from '../sky/weather';
 import type { EnvId, WorldStats } from '../world/environment';
@@ -165,6 +169,33 @@ export interface AvoidanceSnapshot {
   avoiding: Avoiding;
   /** How urgently it beeps. */
   beeps: ObstacleLevel;
+}
+
+/** The training mission that is flown, if any. */
+export interface MissionSnapshot {
+  id: MissionId | null;
+  name: string | null;
+  place: EnvId | null;
+  /** `none` in free flight and while a mission's place is loading. */
+  status: RunStatus | 'none';
+  /** The goal to reach next, counted from 0; the number of goals once all are reached. */
+  goal: number;
+  goals: Goal[];
+  /** Seconds on the mission's clock, and seconds held in a hover goal. */
+  seconds: number;
+  held: number;
+  failure: Failure | null;
+  missedLandings: number;
+  /** The score of the mission that was finished last; null until one is. */
+  result: MissionResult | null;
+  /** Whether the result is on the screen. */
+  resultShown: boolean;
+  best: BestResults;
+  /** How many goals have a marker in the world, and how many of those are drawn. */
+  markers: { count: number; visible: number };
+  /** Where the next goal is in the picture, and how far away. */
+  pointer: (GoalPointer & { distance: string }) | null;
+  menuOpen: boolean;
 }
 
 /** The automatic flight the aircraft is in, and how the last one ended. */
@@ -410,6 +441,14 @@ export interface SimHook {
    * aircraft can fly it. Asking for the one it is flying stops that one.
    */
   startAuto(kind: AutoKind): void;
+  /** The training mission that is flown. */
+  getMission(): MissionSnapshot;
+  /**
+   * Starts a training mission, as choosing it in the list does: its place is loaded if
+   * another one is flown in. `null` leaves the mission for free flight. Resolves with
+   * whether a mission is being flown, once it is ready and a frame is drawn.
+   */
+  startMission(id: MissionId | null): Promise<boolean>;
   /** Sets the height limit in metres, 20 to 500. Not saved. */
   setMaxHeight(metres: number): void;
   /** The weather and its wind. */

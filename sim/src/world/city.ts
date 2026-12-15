@@ -292,6 +292,7 @@ export class City implements Environment {
       roofX: plan.roofPad.x,
       roofZ: plan.roofPad.z,
       roofTop: plan.roofPad.top,
+      roofRadius: plan.roofPad.radius,
       bridgeX: bridge.x,
       bridgeZ: bridge.z,
       bridgeDeck: GROUND_M,
