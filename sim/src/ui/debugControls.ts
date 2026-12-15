@@ -28,6 +28,8 @@ export interface DebugActions {
   resetFlight(): void;
   /** Switch the sound on or off. */
   toggleSound(): void;
+  /** Spoken messages on or off. */
+  toggleVoice(): void;
   /** Open the flight stick setup. */
   openJoystickSetup(): void;
   /** Open the list of places to fly. */
@@ -112,6 +114,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyM':
         if (!event.repeat) {
           actions.toggleSound();
+        }
+        break;
+      case 'Comma':
+        if (!event.repeat) {
+          actions.toggleVoice();
         }
         break;
       case 'KeyJ':

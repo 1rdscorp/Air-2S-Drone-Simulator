@@ -111,6 +111,10 @@ export interface SimParams {
   sound: boolean;
   /** Overall loudness, 0 to 1. */
   volume: number;
+  /** Spoken messages on (`?voice=0` starts without). The `,` key switches them while flying. */
+  voice: boolean;
+  /** Loudness of the surroundings next to everything else, 0 (none) to 1 (`?ambience=`). */
+  ambience: number;
 }
 
 export const DEFAULT_PARAMS: Readonly<SimParams> = {
@@ -149,6 +153,8 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   failsafe: 'return',
   sound: true,
   volume: 0.7,
+  voice: true,
+  ambience: 1,
 };
 
 export interface ParsedParams {
@@ -292,6 +298,8 @@ export function parseParams(search: string): ParsedParams {
   params.sound = flag('sound', DEFAULT_PARAMS.sound);
   params.autoExposure = flag('autoexposure', DEFAULT_PARAMS.autoExposure);
   params.volume = numberBetween('volume', 0, 1) ?? DEFAULT_PARAMS.volume;
+  params.voice = flag('voice', DEFAULT_PARAMS.voice);
+  params.ambience = numberBetween('ambience', 0, 1) ?? DEFAULT_PARAMS.ambience;
 
   return { params, warnings };
 }

@@ -87,7 +87,8 @@ Notes for headless and cloud sessions:
 - Address settings: `?debug=1` (overlay), `?paused=1`, `?speed=0.5` (0.05 to 8),
   `?stickmode=1|2|3`, `?expo=0..1`, `?sticks=0` (hide the stick monitor),
   `?camera=chase|fpv|free`, `?gimbalup=1` (camera may tilt up to +24°), `?sound=0`
-  (start muted), `?volume=0..1`, `?env=test|hills|mountains|ocean|beach|city` (the place to
+  (start muted), `?volume=0..1`, `?voice=0` (no spoken messages), `?ambience=0..1` (how
+  loud the surroundings are; 0 is none), `?env=test|hills|mountains|ocean|beach|city` (the place to
   start in), `?seed=` (a whole
   number; generated land is different for every seed), `?time=0..24` (the hour),
   `?date=12-21` (month-day), `?lat=-60..60`, `?timespeed=` (seconds of the day for every
@@ -107,12 +108,12 @@ Notes for headless and cloud sessions:
   the controller's signal reaches in the open, in metres; `off`: it never fades and
   nothing blocks it), `?signallost=return|hover|land`
   (what the aircraft does after 6 s without a signal).
-- Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, J flight stick
+- Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
   setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `getStats()`, `getInput()`, `getAudio()`,
+  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `getStats()`, `getInput()`, `getAudio()` (what the engine aims for, the surroundings' `windGain`, `waterGain`, `humGain`, `ambientCalls` and `lastAmbient`, and `voice`: whether the browser can speak, whether it is switched on, the latest words said),
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -904,7 +905,7 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Picture tests of weather keep the wind off (`setWind({ speed: 0 })`): a leaning aircraft
   tilts the picture. See `sim/e2e/weather.spec.ts`.
 - Not there yet: water, trees and whitecaps that follow the wind; shadows of clouds; rain;
-  fog with a top; turbulence behind buildings and hills; wind as a sound of the place.
+  fog with a top; turbulence behind buildings and hills.
 
 ## Night
 
@@ -971,11 +972,41 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   - With `npm run dev` running, `node scripts/render-sound.mjs flight.wav` renders a
     scripted flight to a sound file and prints its loudness and strongest note second by
     second. Send the file to the owner to listen to; that is the "screenshot" for sound.
-- A new sound belongs to the step that brings the thing it is for: surroundings to the
-  environments. The battery's warnings and the return to home have their tones
-  (`toneForEvent`); the obstacle sensors beep (`audio/obstacleBeeps.ts`). The rushing air
-  follows the speed through the air, so a hover in wind is heard; wind as a sound of the
-  surroundings is not there yet.
+    `node scripts/render-sound.mjs places.wav places` renders the surroundings alone,
+    eight seconds each of six places and moments.
+- A new sound belongs to the step that brings the thing it is for. The battery's
+  warnings and the return to home have their tones (`toneForEvent`); the obstacle
+  sensors beep (`audio/obstacleBeeps.ts`). The rushing air follows the speed through
+  the air, so a hover in wind is heard.
+- The surroundings (`audio/ambience.ts`, plain numbers): every place has an
+  `AmbienceProfile` in `AMBIENCE` (how much air, birds, gulls, crickets, town hum, and
+  which kind of water). `ambienceFrame(profile, input, time)` makes what is heard where
+  the listener is, from its height above the surface, the distance to the nearest water
+  (`nearestWater`, which asks the place's `waterAt` below and on rings round the spot),
+  the wind's speed there, how dark it is (`light.lamps`) and the distance from the
+  start. Tune a place in `AMBIENCE` and the rest in `AMBIENCE_TUNING`.
+- The listener is the camera. `main.ts` works the surroundings out for every picture
+  (the water only every tenth) and hands them to `audio.update(frame, when, around)`,
+  which steers three layers of noise: wind, water and the town's hum.
+- Birds, gulls and crickets are single calls: `AmbientLife.due(simTime, lively)` says
+  which are due, by simulated time and the seed; `audio.playAmbient(call)` plays one.
+  They are counted in `ambientCalls` / `lastAmbient`, not in `tonesPlayed`. None are
+  due while paused.
+- Spoken messages (`audio/spokenPrompts.ts`): `promptForEvent(event)` has the words for
+  a flight event, or null for one that is not spoken; a new event type must be given a
+  case there (the switch is checked to be complete). `Speaker` decides what is really
+  said (not before the first key press, not while muted, paused or hidden; a warning
+  cuts in; nothing queues up) and is tested with a stand-in for the voice.
+  `browserSpeech()` wraps the browser's speech synthesis, the one sound here that is
+  not made in code: it cannot be rendered or measured, and the voice is the machine's.
+- Headless Chromium has the speech interface but no voices. Browser tests put a made-up
+  voice in place before the page loads (`fakeVoice` in `sim/e2e/audio.spec.ts`) and
+  read what it was asked to say. Nothing is said or sung while paused, so those tests
+  run in real time.
+- The sound label reads `Sound on · M to mute · voice on · comma to change` where the
+  browser can speak (`soundLabelText`).
+- Not there yet: cars, people and the ship as sounds; echoes; wind in trees; sound from
+  a direction (only the calls are placed left or right); the voice in a video.
 
 ## Picture tests
 

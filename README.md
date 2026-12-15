@@ -281,6 +281,15 @@ first one; the label in the top-right corner says whether it is on. Press **M** 
 it off and on. To start without sound add `?sound=0` to the address, and to make it
 quieter add for example `?volume=0.3` (0 to 1).
 
+The main messages are also spoken ("Taking off", "Low battery", "Signal lost") by your
+browser's own voice, so how it sounds depends on your computer. Press **,** (comma) to
+switch the voice off and on, or start without it with `?voice=0`.
+
+Every place has its own sound, heard from where the camera is: the wind, the louder the
+harder it blows; the surf on the Beach and the Ocean, the lake in the Mountains, the
+river and the hum of the City; birds by day, gulls by the sea and crickets at night. To
+make the surroundings quieter add for example `?ambience=0.4` (0 to 1; 0 is none).
+
 The stick monitor in the bottom-right corner shows what the simulator reads from your
 keyboard or gamepad.
 
@@ -291,6 +300,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | T                  | Take off; in the air: land; during a landing: cancel it                                                                                                                        |
 | V                  | Next camera view: chase, drone camera, free                                                                                                                                    |
 | M                  | Sound off / on                                                                                                                                                                 |
+| ,                  | Spoken messages off / on                                                                                                                                                       |
 | J                  | Set up a flight stick                                                                                                                                                          |
 | N                  | Connect a DJI controller that is plugged in by USB cable                                                                                                                       |
 | E                  | The list of places to fly                                                                                                                                                      |

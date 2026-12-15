@@ -184,6 +184,22 @@ describe('parseParams', () => {
     expect(params.sound).toBe(true);
     expect(warnings).toHaveLength(2);
   });
+
+  it('reads whether messages are spoken, and how loud the surroundings are', () => {
+    expect(parseParams('').params.voice).toBe(true);
+    expect(parseParams('').params.ambience).toBe(1);
+    expect(parseParams('?voice=0&ambience=0.4').params).toMatchObject({
+      voice: false,
+      ambience: 0.4,
+    });
+    expect(parseParams('?ambience=0').params.ambience).toBe(0);
+
+    const { params, warnings } = parseParams('?ambience=3&voice=loud');
+    expect(params.ambience).toBe(1);
+    expect(params.voice).toBe(true);
+    expect(warnings).toHaveLength(2);
+  });
+
   it('reads the date, the latitude and how fast the time of day passes', () => {
     const { params, warnings } = parseParams('?time=6.5&date=12-21&lat=-33.9&timespeed=600');
 
