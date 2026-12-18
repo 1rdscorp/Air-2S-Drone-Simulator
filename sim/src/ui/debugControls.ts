@@ -52,6 +52,10 @@ export interface DebugActions {
   openQualityMenu(): void;
   /** Open the list of training missions. */
   openMissionMenu(): void;
+  /** The map: small, large, off. */
+  nextMap(): void;
+  /** Open the flight log. */
+  openFlightLog(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
   /** The next choice for the obstacle sensors: brake, bypass, off. */
@@ -92,6 +96,8 @@ export interface DebugActions {
  *   U         clean view: nothing on top of the picture
  *   4 to 9    automatic flights: pull away, rocket, circle, helix, orbit, cruise control
  *   0         training missions
+ *   Tab       the map: small, large, off
+ *   /         the flight log
  *   P         pause / resume
  *   .         one step forward (while paused; hold to keep stepping)
  *   − and =   slower / faster
@@ -168,6 +174,17 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'Numpad0':
         if (!event.repeat) {
           actions.openMissionMenu();
+        }
+        break;
+      case 'Tab':
+        if (!event.repeat) {
+          actions.nextMap();
+        }
+        break;
+      case 'Slash':
+      case 'NumpadDivide':
+        if (!event.repeat) {
+          actions.openFlightLog();
         }
         break;
       case 'KeyO':

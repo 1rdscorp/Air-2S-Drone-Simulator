@@ -327,6 +327,43 @@ controller's signal: from the park, that roof is hidden behind other towers, and
 signal would be lost on the way. In real life, never fly where you cannot see the
 aircraft, at night or above 120 m unless the rules where you are allow it.
 
+**The map:** in the bottom-left corner is a small map, seen from straight above with
+north at the top. The arrow in the middle is the aircraft and points where its nose
+points; the yellow **H** is the home point, the orange line is the way flown, and in a
+training mission a green diamond marks the next goal. Land is drawn by its height, water
+blue, sand pale, roofs light grey and trees dark. The map shows more by itself as you fly
+away, so the home point is always on it; the bar at the bottom says how long 100 m (or
+1 km) is. Press **Tab** for a large map, again for none; the choice is kept, and
+`?map=small`, `large` or `off` sets it in the address.
+
+**Flight log and replay:** every flight is written down by itself, from the moment the
+motors start until they stop (or the aircraft crashes, or is put back at the start). Press
+**/** (or click "Log" in the corner) for the list of your last 30 flights, newest first,
+each with its place, how long it took, how far and how high it went and how it ended. In
+the list, a number or **Enter** plays a flight back, **S** saves it as a flight file,
+**T** saves it as a table (CSV, for a spreadsheet: time, position, height, heading, tilt,
+camera, speed, battery, ten lines for every second), **Delete** takes it out of the log
+and **O** opens a flight file saved before, also one from another computer. The log is
+kept in the browser. When it gets too big the oldest flights keep their line in the list
+but lose their track; save a flight you want to keep as a file.
+
+A replay shows the flight again in the place, at the hour and in the weather it was flown
+in, with the free camera: the camera stays where it is and follows the aircraft. A bar at
+the bottom shows the time and the numbers of the moment, and the map shows the whole way.
+
+| Key in a replay | What it does                                          |
+| --------------- | ----------------------------------------------------- |
+| Space           | Stop and go on                                        |
+| ← / →           | Five seconds back / on (or click on the line)         |
+| Home            | Back to the beginning                                 |
+| - / =           | Slower / faster: 0.25× to 8×                          |
+| V               | Next camera view                                      |
+| Tab, B, C, U, L | Map, photo, video, clean view, time of day, as always |
+| Esc or /        | Leave the replay: back to flying                      |
+
+A replay has no sound, and nothing can be flown while it runs. Afterwards the place, the
+hour and the weather are what they were before, with the aircraft at the start.
+
 **The camera:** the aircraft's camera takes photos and records video, and both are saved
 as files by your browser (in its Downloads folder).
 
@@ -407,6 +444,8 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | ; / '              | Drone camera: darker / brighter (exposure compensation, ±3 EV in thirds)                                                                                                       |
 | Y                  | Drone camera: grid lines (none, thirds, thirds with diagonals and centre)                                                                                                      |
 | U                  | Clean view: hide or show everything on top of the picture                                                                                                                      |
+| Tab                | The map: small, large, none                                                                                                                                                    |
+| /                  | The flight log: the list of flights, to replay or to save (see "Flight log and replay")                                                                                        |
 
 There are two ways to take off and to land, as on the real aircraft:
 
@@ -512,6 +551,7 @@ Limits and signal: `?maxheight=60`, `?maxdist=500`, `?range=400` and `?signallos
 or `land`, as described above.
 The camera: `?zoom=4`, `?ev=-1`, `?grid=thirds` and `?clean=1`.
 A training mission: `?mission=gates` (see "Training missions").
+The map: `?map=small`, `large` or `off`.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

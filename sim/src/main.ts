@@ -61,7 +61,8 @@ import {
   qualityLabelText,
   type QualitySettings,
 } from './core/quality';
-import { GameLoop, SIM_DT } from './core/gameLoop';
+import { GameLoop, MAX_FRAME_SECONDS, SIM_DT } from './core/gameLoop';
+import { loadMapMode, mapLabelText, saveMapMode } from './core/mapSetting';
 import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
@@ -112,6 +113,26 @@ import {
   type WindOverride,
 } from './sky/weather';
 import { bearingFromDeg, windAt } from './sky/wind';
+import { FlightLog, formatWhen } from './log/flightLog';
+import {
+  flightFileName,
+  FlightRecorder,
+  parseRecordingText,
+  pointsUntil,
+  recordingToCsv,
+  recordingToJson,
+} from './log/flightRecording';
+import { Replay, REPLAY_SKIP_SECONDS } from './log/replay';
+import {
+  chooseHalfSpan,
+  MAP_CHOSEN,
+  MAP_MODE_NAMES,
+  type MapMode,
+  MapPainter,
+  type MapSource,
+  type MapView,
+  nextMapMode,
+} from './map/mapModel';
 import { goalPointer, type GoalPointer } from './missions/goalPointer';
 import {
   type Goal,
@@ -165,7 +186,10 @@ import { bindFreeCameraControls } from './ui/freeCameraControls';
 import { Hud } from './ui/hud';
 import { JoystickSetupScreen } from './ui/joystickSetup';
 import { hudValues } from './ui/hudValues';
+import { FlightLogMenu } from './ui/flightLogMenu';
+import { Minimap, type MinimapFrame } from './ui/minimap';
 import { MissionMenu } from './ui/missionMenu';
+import { ReplayBar } from './ui/replayBar';
 import { MissionPanel, type MissionView } from './ui/missionPanel';
 import { QualityMenu } from './ui/qualityMenu';
 import { StickMonitor } from './ui/stickMonitor';
@@ -369,7 +393,7 @@ function start(): void {
     renderer.toneMappingExposure = light.exposure * exposure.correction * compensation;
     applyHaze(base, light, renderer.toneMappingExposure, post !== null);
     // A photo shows the place, not the markers of a mission.
-    markers.root.visible = !still;
+    markers.root.visible = !still && !replay.active;
     markers.update(nextGoal, camera.position, renderer.toneMappingExposure);
     if (post) {
       post.drawScene(renderer, scene, camera);
@@ -733,6 +757,141 @@ function start(): void {
     };
   };
 
+  // The flight log: every flight is written down, kept in the browser and can be played back.
+  const flightLog = new FlightLog(storage);
+  const replay = new Replay();
+  /** The seed of the place that is loaded: a replay may ask for another one than the address. */
+  let placeSeed = params.seed;
+  const flightRecorder = new FlightRecorder(
+    () => ({
+      place: worlds.current?.id ?? 'test',
+      seed: placeSeed,
+      mission: session.mission?.id ?? null,
+      hour: clock.hour,
+      weather: weather.id,
+    }),
+    (recording) => {
+      flightLog.add(recording);
+      refreshMapLabel();
+    },
+  );
+
+  // The map in the corner.
+  let mapMode: MapMode = params.map ?? loadMapMode(storage);
+  const minimap = new Minimap(requireElement<HTMLCanvasElement>('#minimap'));
+  const mapPainter = new MapPainter();
+  const mapView: MapView = { centreX: 0, centreZ: 0, halfSpan: MAP_CHOSEN.halfSpans[0] };
+  let mapHalfSpan: number | null = null;
+  /** The moment the map's picture of the land is made for: what floats is where it is then. */
+  let mapMoment = 0;
+  /** For a picture a test asked for, the map's land is finished at once. */
+  let mapSettle = false;
+  const mapSource: MapSource = {
+    topAt: (x, z) => worlds.current?.heightAt(x, z, mapMoment) ?? 0,
+    landAt: (x, z) => worlds.current?.landAt?.(x, z) ?? 0,
+    waterAt: (x, z) => worlds.current?.waterAt?.(x, z, mapMoment) ?? null,
+  };
+  const mapFrame: MinimapFrame = {
+    mode: mapMode,
+    view: mapView,
+    aircraft: { x: 0, z: 0, heading: 0 },
+    home: null,
+    goal: null,
+    track: [],
+    flown: 0,
+    image: null,
+  };
+  const mapHome = { x: 0, z: 0 };
+  const mapGoal = { x: 0, z: 0 };
+  /** Brings the map up to date for the picture that is being drawn. */
+  const updateMap = (
+    pose: { x: number; z: number; heading: number },
+    time: number,
+    played: { time: number } | null,
+  ): void => {
+    const recording = replay.recording;
+    mapFrame.mode = mapMode;
+    if (played && recording) {
+      mapHome.x = recording.home.x;
+      mapHome.z = recording.home.z;
+      mapFrame.home = mapHome;
+      mapFrame.track = recording.samples;
+      mapFrame.flown = pointsUntil(recording, played.time);
+      mapFrame.goal = null;
+    } else {
+      const state = sim.state;
+      mapHome.x = state.homeX;
+      mapHome.z = state.homeZ;
+      mapFrame.home = state.homeSet ? mapHome : null;
+      mapFrame.track = flightRecorder.track;
+      mapFrame.flown = mapFrame.track.length;
+      const run = session.run;
+      const goal =
+        run && (run.status === 'ready' || run.status === 'running') ? currentGoal(run) : null;
+      if (goal && isPlaced(goal)) {
+        mapGoal.x = goal.x;
+        mapGoal.z = goal.z;
+        mapFrame.goal = mapGoal;
+      } else {
+        mapFrame.goal = null;
+      }
+    }
+    const home = mapFrame.home;
+    mapHalfSpan = chooseHalfSpan(
+      home ? Math.hypot(pose.x - home.x, pose.z - home.z) : 0,
+      mapHalfSpan,
+    );
+    mapView.centreX = pose.x;
+    mapView.centreZ = pose.z;
+    mapView.halfSpan = mapHalfSpan;
+    mapFrame.aircraft.x = pose.x;
+    mapFrame.aircraft.z = pose.z;
+    mapFrame.aircraft.heading = pose.heading;
+    // The picture of the land is made a few rows at a time, and only while it is looked at.
+    if (mapMode !== 'off' && worlds.current && !worlds.loading) {
+      if (!mapPainter.busy && mapPainter.wants(mapView)) {
+        mapMoment = time;
+        mapPainter.begin(mapView);
+      }
+      mapPainter.workWithin(mapSource, mapSettle ? Infinity : MAP_CHOSEN.budgetMs, () =>
+        performance.now(),
+      );
+    }
+    mapSettle = false;
+    mapFrame.image = mapPainter.image;
+    minimap.update(mapFrame);
+  };
+
+  const mapLabel = requireElement('#map-label');
+  const refreshMapLabel = (): void => {
+    mapLabel.textContent = mapLabelText(mapMode, flightLog.count);
+  };
+  refreshMapLabel();
+  /** "18 Dec 15:30 · Beach · Pier landing": a flight of the log in a few words. */
+  const whereText = (summary: { place: EnvId; mission: MissionId | null }): string => {
+    const place = environmentInfo(summary.place).name;
+    return summary.mission ? `${place} · ${MISSIONS[summary.mission].name}` : place;
+  };
+  const flightTitle = (summary: {
+    startedAt: string;
+    place: EnvId;
+    mission: MissionId | null;
+  }): string => `${formatWhen(summary.startedAt)} · ${whereText(summary)}`;
+  const replayBar = new ReplayBar(requireElement('#replay-bar'), {
+    toggle: () => {
+      replay.toggle();
+    },
+    seek: (seconds) => {
+      replay.seek(seconds);
+    },
+    changeSpeed: (direction) => {
+      replay.changeSpeed(direction);
+    },
+    leave: () => {
+      void endReplay();
+    },
+  });
+
   const loop = new GameLoop({
     step: (dt, tick) => {
       // The water is where it will be at the end of the step, which is what is drawn next.
@@ -772,44 +931,49 @@ function start(): void {
       if (beep) {
         audio.playTone(beep);
       }
+      // The flight is written down; that never changes it either.
+      flightRecorder.step(sim.state, dt, (tick + 1) * dt);
     },
     render: (alpha) => {
-      const pose = sim.interpolate(alpha);
+      // A flight that is played back is drawn in place of the one that is flown.
+      const played = replay.frame();
+      const pose = played ?? sim.interpolate(alpha);
+      const phase = played ? played.phase : sim.phase;
+      const now = played ? played.simTime : loop.simTime;
       applyPose(drone, pose);
-      animateRotors(drone, sim.phase, loop.simTime);
+      animateRotors(drone, phase, now);
       // The drone camera looks out of the camera pod, so the pod itself must not be drawn.
       drone.gimbal.visible = cameraRig.mode !== 'fpv';
       cameraRig.update(camera, pose, frameSeconds);
       refreshLight();
       if (light.cloudCover > 0) {
         // The clouds drift with the wind, by simulated time.
-        const drift = cloudDrift(sim.wind, loop.simTime);
+        const drift = cloudDrift(sim.wind, now);
         base.sky.setCloudDrift(drift.x, drift.z);
       }
+      // What lies below the aircraft, for the light underneath: land, a roof, or water.
+      const place = worlds.current;
+      const below = place?.spaceAt
+        ? place.spaceAt(pose.x, pose.z, pose.y + CRASH_CHOSEN.stepHeight, now, roomBelow).floor
+        : (place?.heightAt(pose.x, pose.z, now) ?? 0);
+      const surface = Math.max(below, place?.waterAt?.(pose.x, pose.z, now) ?? -Infinity);
       camera.getWorldDirection(viewDirection);
       aimSun(base, {
         sunDirection: sunlightDirection(light.lightDirection),
         aircraft: pose,
-        ground: sim.state.groundY,
+        ground: played ? Math.min(surface, pose.y) : sim.state.groundY,
         camera: camera.position,
         view: viewDirection,
-        moment: loop.simTime + alpha * SIM_DT,
+        moment: played ? now : loop.simTime + alpha * SIM_DT,
       });
-      // What lies below the aircraft, for the light underneath: land, a roof, or water.
-      const place = worlds.current;
-      const below = place?.spaceAt
-        ? place.spaceAt(pose.x, pose.z, pose.y + CRASH_CHOSEN.stepHeight, loop.simTime, roomBelow)
-            .floor
-        : (place?.heightAt(pose.x, pose.z, loop.simTime) ?? 0);
-      const surface = Math.max(below, place?.waterAt?.(pose.x, pose.z, loop.simTime) ?? -Infinity);
       droneLights.update(
-        loop.simTime,
-        sim.phase,
+        now,
+        phase,
         { x: pose.x, z: pose.z, surface, height: pose.y - surface },
         light.lamps,
       );
       worlds.update({
-        simTime: loop.simTime,
+        simTime: now,
         camera: camera.position,
         aircraft: pose,
         light,
@@ -818,15 +982,31 @@ function start(): void {
       nextGoal = session.run?.goal ?? 0;
       drawPicture();
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
-      missionPanel.update(missionView());
+      missionPanel.update(played ? null : missionView());
       cameraOverlay.update({
         droneCamera: cameraRig.mode === 'fpv',
         zoom: cam.zoom,
         ev: cam.ev,
         grid: cam.grid,
         recordingSeconds: recorder.state === 'idle' ? null : recorder.seconds(performance.now()),
-        subject: subjectMark(),
+        subject: played ? null : subjectMark(),
       });
+      updateMap(pose, now, played);
+      replayBar.update(
+        played && replay.recording
+          ? {
+              title: `Replay · ${flightTitle(replay.recording.summary)}`,
+              time: played.time,
+              duration: replay.duration,
+              playing: replay.playing,
+              speed: replay.speed,
+              height: played.height,
+              groundSpeed: played.speed,
+              fromHome: played.fromHome,
+              battery: played.battery,
+            }
+          : null,
+      );
       refreshAutoLabel();
       audio.setPaused(loop.paused);
       speaker.setSilenced(audio.muted || loop.paused || document.hidden);
@@ -891,7 +1071,9 @@ function start(): void {
   /** Shows "Paused" or a speed other than 1×, so a still or slow picture is never a mystery. */
   const refreshStatus = (): void => {
     const parts: string[] = [];
-    if (loop.paused) {
+    if (replay.active) {
+      parts.push('Replay');
+    } else if (loop.paused) {
       parts.push('Paused');
     }
     if (loop.timeScale !== 1) {
@@ -913,6 +1095,7 @@ function start(): void {
     frameSeconds = 0;
     exposure.settleNow = true;
     if (shadows === 'all') {
+      mapSettle = true;
       base.sun.refreshAll();
     } else {
       base.sun.refreshDue();
@@ -921,6 +1104,7 @@ function start(): void {
   };
 
   const resetFlight = (height?: number, spot?: { x: number; z: number }): void => {
+    flightRecorder.finish('reset');
     sim.reset(height, spot);
     // In a mission, a new flight is a new try at it.
     restartMission();
@@ -1071,6 +1255,10 @@ function start(): void {
     },
     onReady: (environment) => {
       const room = environment.spaceAt?.bind(environment);
+      // Whatever was flown in the place before is over, and the map shows another land.
+      flightRecorder.finish('reset');
+      mapPainter.clear();
+      mapHalfSpan = null;
       sim.setWorld({
         heightAt: (x, z, time) => environment.heightAt(x, z, time),
         ...(environment.waterAt
@@ -1099,9 +1287,13 @@ function start(): void {
       }
     },
   });
-  const loadPlace = (id: EnvId): Promise<boolean> => worlds.load(id, params.seed, quality.detail);
+  const loadPlace = (id: EnvId, seed: number = params.seed): Promise<boolean> => {
+    placeSeed = seed;
+    return worlds.load(id, seed, quality.detail);
+  };
   /** Loads a place the pilot or a test asked for: that is free flight, so a mission ends. */
   const loadWorld = (id: EnvId): Promise<boolean> => {
+    stopReplay();
     leaveMission();
     return loadPlace(id);
   };
@@ -1200,7 +1392,7 @@ function start(): void {
     const place = worlds.current;
     if (place && needsReload(before, next)) {
       // The place is built again, which starts a new flight there: of the mission, if one is flown.
-      if ((await loadPlace(place.id)) && session.mission) {
+      if ((await loadPlace(place.id, placeSeed)) && session.mission) {
         beginMission();
       }
     } else {
@@ -1306,9 +1498,11 @@ function start(): void {
         joystickSetup.handleKey(event.code, performance.now()) ||
         worldMenu.handleKey(event.code) ||
         missionMenu.handleKey(event.code) ||
+        flightLogMenu.handleKey(event.code) ||
         timeMenu.handleKey(event.code) ||
         qualityMenu.handleKey(event.code) ||
         worlds.loading ||
+        replayKey(event.code) ||
         resultKey(event.code);
       if (taken) {
         event.stopImmediatePropagation();
@@ -1580,6 +1774,8 @@ function start(): void {
       }
       return false;
     }
+    // A mission is flown, not watched: a replay ends, and its place may be another one.
+    stopReplay();
     const mission = MISSIONS[id];
     beforeMission ??= {
       hour: clock.hour,
@@ -1591,7 +1787,11 @@ function start(): void {
     session.choose(mission);
     markers.clear();
     refreshMissionLabel();
-    if (worlds.current?.id !== mission.place || worlds.status !== 'ready') {
+    if (
+      worlds.current?.id !== mission.place ||
+      worlds.status !== 'ready' ||
+      placeSeed !== params.seed
+    ) {
       const ready = await loadPlace(mission.place);
       if (session.mission !== mission) {
         // Another mission, or none, was chosen while the place was loading.
@@ -1631,6 +1831,210 @@ function start(): void {
     },
   });
   /** The keys of a result on the screen: Enter flies the mission again, Esc leaves it. */
+  // The flight log and the replay of a flight.
+  /** What the replay changed and gives back when it ends. */
+  let beforeReplay: {
+    env: EnvId;
+    hour: number;
+    weather: WeatherId;
+    camera: CameraMode;
+    paused: boolean;
+  } | null = null;
+  /**
+   * Ends a replay without starting a new flight: the hour, the weather and the view are
+   * what they were. Whoever calls it loads a place or starts a flight afterwards.
+   */
+  const stopReplay = (): typeof beforeReplay => {
+    const before = beforeReplay;
+    if (!before) {
+      return null;
+    }
+    beforeReplay = null;
+    replay.stop();
+    document.body.classList.remove('replaying');
+    cameraRig.mode = before.camera;
+    refreshCameraLabel();
+    setHour(before.hour);
+    setWeather(before.weather);
+    loop.paused = before.paused;
+    refreshStatus();
+    return before;
+  };
+  /** Back to flying: in the place that was flown in before, with the aircraft at its start. */
+  const endReplay = async (): Promise<void> => {
+    const before = stopReplay();
+    if (!before) {
+      return;
+    }
+    if (worlds.current?.id !== before.env || placeSeed !== params.seed) {
+      await loadPlace(before.env);
+    } else {
+      resetFlight();
+    }
+  };
+  /**
+   * Plays a flight of the log back, in its place and at its hour. The flight that is
+   * flown ends (and is in the log); a mission ends as well.
+   */
+  const startReplay = async (id: string): Promise<boolean> => {
+    const recording = flightLog.recording(id);
+    if (!recording || worlds.loading) {
+      return false;
+    }
+    const { place, seed } = recording.summary;
+    if (!worlds.isAvailable(place)) {
+      return false;
+    }
+    if (!beforeReplay) {
+      flightRecorder.finish('reset');
+      leaveMission();
+      beforeReplay = {
+        env: worlds.current?.id ?? 'test',
+        hour: clock.hour,
+        weather: weather.id,
+        camera: cameraRig.mode,
+        paused: loop.paused,
+      };
+    }
+    replay.stop();
+    if (worlds.current?.id !== place || placeSeed !== seed) {
+      if (!(await loadPlace(place, seed))) {
+        await endReplay();
+        return false;
+      }
+    } else {
+      // The aircraft that was flown waits at the start, motors off.
+      flightRecorder.finish('reset');
+      sim.reset();
+    }
+    if (!beforeReplay) {
+      // Something else was chosen while the place was loading.
+      return false;
+    }
+    setHour(recording.hour);
+    setWeather(recording.weather);
+    loop.paused = true;
+    replay.start(recording);
+    document.body.classList.add('replaying');
+    toasts.clear();
+    cameraRig.mode = 'free';
+    refreshCameraLabel();
+    refreshStatus();
+    drawNow();
+    return true;
+  };
+  /** Saves a flight of the log as a file; resolves with its name, or null. */
+  const saveFlight = (id: string, kind: 'json' | 'csv'): string | null => {
+    const recording = flightLog.recording(id);
+    if (!recording) {
+      return null;
+    }
+    const name = flightFileName(recording.summary, kind);
+    const blob =
+      kind === 'json'
+        ? new Blob([recordingToJson(recording)], { type: 'application/json' })
+        : new Blob([recordingToCsv(recording)], { type: 'text/csv' });
+    saveFile(blob, name);
+    return name;
+  };
+  /** Takes a flight from the text of a file into the log. */
+  const openFlightText = (text: string): string | null => {
+    const recording = parseRecordingText(text);
+    if (!recording) {
+      return null;
+    }
+    flightLog.add(recording);
+    refreshMapLabel();
+    return recording.summary.id;
+  };
+  const flightLogMenu = new FlightLogMenu(requireElement('#flight-log'), {
+    entries: () => flightLog.entries,
+    whereText,
+    recordingSeconds: () => (flightRecorder.recording ? flightRecorder.runningSeconds : null),
+    onReplay: (id) => {
+      void startReplay(id);
+    },
+    onSave: (id, kind) => {
+      saveFlight(id, kind);
+    },
+    onRemove: (id) => {
+      flightLog.remove(id);
+      refreshMapLabel();
+    },
+    onOpenFile: async (file) => {
+      const text = await file.text().catch(() => '');
+      return openFlightText(text)
+        ? 'Flight added from the file · it is the first in the list'
+        : 'That is not a flight file of this simulator';
+    },
+    onOpenChange: onScreenOpenChange,
+  });
+  const openFlightLog = (): void => {
+    if (!joystickSetup.isOpen && !worldMenu.isOpen && !missionMenu.isOpen && !worlds.loading) {
+      timeMenu.close();
+      qualityMenu.close();
+      flightLogMenu.show();
+    }
+  };
+  mapLabel.addEventListener('click', openFlightLog);
+  const nextMap = (): void => {
+    mapMode = nextMapMode(mapMode);
+    saveMapMode(storage, mapMode);
+    refreshMapLabel();
+    toasts.push(
+      { key: 'map', text: `Map: ${MAP_MODE_NAMES[mapMode]}`, kind: 'info' },
+      loop.simTime,
+    );
+  };
+  /** Keys that go on to their usual work while a flight is played back. */
+  const REPLAY_PASSES = new Set(['Tab', 'KeyB', 'KeyC', 'KeyU', 'KeyL', 'Backquote']);
+  /**
+   * The keys of a replay.
+   * @returns true when the key must go nowhere else
+   */
+  const replayKey = (code: string): boolean => {
+    if (!replay.active) {
+      return false;
+    }
+    switch (code) {
+      case 'Space':
+        replay.toggle();
+        break;
+      case 'ArrowLeft':
+        replay.seek(replay.time - REPLAY_SKIP_SECONDS);
+        break;
+      case 'ArrowRight':
+        replay.seek(replay.time + REPLAY_SKIP_SECONDS);
+        break;
+      case 'Home':
+        replay.seek(0);
+        break;
+      case 'Minus':
+      case 'NumpadSubtract':
+        replay.changeSpeed(-1);
+        break;
+      case 'Equal':
+      case 'NumpadAdd':
+        replay.changeSpeed(1);
+        break;
+      case 'KeyV':
+        cameraRig.next();
+        refreshCameraLabel();
+        break;
+      case 'Slash':
+      case 'NumpadDivide':
+        openFlightLog();
+        break;
+      case 'Escape':
+        void endReplay();
+        break;
+      default:
+        // Nothing flies and nothing else is chosen while a flight is watched.
+        return !REPLAY_PASSES.has(code);
+    }
+    return true;
+  };
+
   const resultKey = (code: string): boolean => {
     if (!session.resultShown) {
       return false;
@@ -1691,6 +2095,8 @@ function start(): void {
     openTimeMenu,
     openQualityMenu,
     openMissionMenu,
+    nextMap,
+    openFlightLog,
     connectDjiRc,
     nextAvoidance: nextAvoidanceMode,
     nextHeightLimit: nextHeightLimitStep,
@@ -1726,6 +2132,7 @@ function start(): void {
       joystickSetup.isOpen ||
       worldMenu.isOpen ||
       missionMenu.isOpen ||
+      flightLogMenu.isOpen ||
       timeMenu.isOpen ||
       qualityMenu.isOpen ||
       worlds.loading;
@@ -2086,6 +2493,59 @@ function start(): void {
       devices: joystick.devices().map((device) => device.id),
       setupOpen: joystickSetup.isOpen,
     }),
+    getMap: () => {
+      const image = mapPainter.image;
+      return {
+        ...minimap.shown,
+        painting: mapPainter.busy,
+        cellMs: mapPainter.cellMs,
+        image: image ? { centreX: image.centreX, centreZ: image.centreZ, half: image.half } : null,
+      };
+    },
+    setMap: (mode) => {
+      mapMode = mode;
+      refreshMapLabel();
+      drawNow();
+    },
+    getFlightLog: () => ({
+      recording: flightRecorder.recording,
+      seconds: flightRecorder.runningSeconds,
+      points: flightRecorder.track.length,
+      flights: flightLog.entries.map((entry) => ({ ...entry.summary, kept: entry.kept })),
+    }),
+    saveFlight,
+    openFlight: openFlightText,
+    startReplay,
+    stopReplay: endReplay,
+    getReplay: () => {
+      const frame = replay.frame();
+      return {
+        active: replay.active,
+        id: replay.recording?.summary.id ?? null,
+        time: replay.time,
+        duration: replay.duration,
+        playing: replay.playing,
+        speed: replay.speed,
+        pose: frame
+          ? { x: frame.x, y: frame.y, z: frame.z, heading: frame.heading, phase: frame.phase }
+          : null,
+      };
+    },
+    setReplay: (change) => {
+      if (!replay.active) {
+        return;
+      }
+      if (change.time !== undefined) {
+        replay.seek(change.time);
+      }
+      if (change.speed !== undefined && change.speed > 0) {
+        replay.speed = change.speed;
+      }
+      if (change.playing !== undefined && change.playing !== replay.playing) {
+        replay.toggle();
+      }
+      drawNow();
+    },
     setCamera,
     getCamera: () => {
       const direction = camera.getWorldDirection(new Vector3());
@@ -2124,6 +2584,10 @@ function start(): void {
     }
     input.update(timeMs);
     frameSeconds = elapsed;
+    // A flight that is played back goes on by real time; it waits while a list is open.
+    if (replay.active && !flightLogMenu.isOpen && !timeMenu.isOpen && !worlds.loading) {
+      replay.advance(Math.min(elapsed, MAX_FRAME_SECONDS));
+    }
     // Nothing flies while a place is being built; the view is still drawn.
     loop.frame(worlds.loading ? 0 : elapsed);
     readCameraButtons();

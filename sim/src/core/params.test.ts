@@ -344,3 +344,21 @@ describe('a mission in the address', () => {
     expect(warnings).toHaveLength(1);
   });
 });
+
+describe('the map in the address', () => {
+  it("is the pilot's own choice when nothing is asked for", () => {
+    expect(parseParams('').params.map).toBeNull();
+  });
+
+  it('reads how the map is to be shown', () => {
+    expect(parseParams('?map=large').params.map).toBe('large');
+    expect(parseParams('?map=OFF').params.map).toBe('off');
+    expect(parseParams('?map=small').params.map).toBe('small');
+  });
+
+  it('refuses what the map cannot be, and says so', () => {
+    const { params, warnings } = parseParams('?map=round');
+    expect(params.map).toBeNull();
+    expect(warnings).toHaveLength(1);
+  });
+});

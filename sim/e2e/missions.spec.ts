@@ -390,7 +390,7 @@ test.describe('training missions on the test field (simulated time)', () => {
     expect(await mission(page)).toMatchObject({ status: 'running', goal: 1 });
     await page.addStyleTag({
       content:
-        '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #limit-label, #auto-label, #mission-label, #mission-overlay, #mission-menu, #camera-overlay, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
+        '#hud, #debug-overlay, #status-badge, #flight-status, #world-label, #time-label, #time-menu, #quality-label, #quality-menu, #avoid-label, #limit-label, #auto-label, #mission-label, #map-label, #minimap, #replay-bar, #flight-log, #mission-overlay, #mission-menu, #camera-overlay, #camera-label, #sound-label, #stick-label, #rc-label, #stick-monitor, #build-label { visibility: hidden !important; }',
     });
     await page.evaluate(() => window.__sim?.step(0));
     await expect(page).toHaveScreenshot('mission-gate.png', { maxDiffPixels: 100 });
