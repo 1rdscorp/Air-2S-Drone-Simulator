@@ -571,8 +571,16 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       to three stars, and the best flight of each mission is kept in the browser. A
       crash, the water or the time limit ends a mission. Good times and sizes are
       chosen; see the decision log._
-- [ ] **33 — Minimap, flight log, replay** — top-down map with home and heading;
+- [x] **33 — Minimap, flight log, replay** — top-down map with home and heading;
       recorded flights replayed with the free camera; export.
+      _Done on 2026-12-18: a map in the bottom-left corner, north up, with the aircraft
+      as an arrow, the home point, the way flown and a mission's next goal; it shows
+      more by itself so that home stays on it, and Tab makes it large or hides it. Every
+      flight is written down by itself, ten times a second, and the last 30 are kept in
+      the browser. Key / opens the list: a flight is played back in its place, at its
+      hour and in its weather with the free camera (stop, skip, 0.25× to 8×), saved as
+      a flight file or as a table (CSV), removed, or opened from a file. The colours of
+      the map and the numbers of the log are chosen; see the decision log._
 - [ ] **34 — Settings, onboarding, offline app** — full settings screen, first-run
       tutorial, installable offline web app, loading screens.
 - [ ] **35 — Performance pass and release 1.0** — profiling per environment, lazy
@@ -959,6 +967,16 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-15 — step 32 — Not done: missions that follow something that moves, a mission of the mountains, medals for more than the best flight, a ghost of the best flight, missions written by the pilot, goals for the automatic flights, a battery that runs low on purpose (a mission can set the charge, none does). Not verified: how the good times feel to a person, and anything on a real graphics card. Each of the six was flown from the first goal to the last by a scripted pilot using the sticks.
 
 ---
+
+- 2026-12-18 — step 33 — The keys are Tab (the map: small, large, none) and / (the flight log). — Every letter and digit is taken; both are clear of the flight keys and work next to any device. In a replay only the replay's own keys and Tab, B, C, U, L and the debug overlay work; everything else is swallowed, so nothing is flown by mistake.
+- 2026-12-18 — step 33 — The map is drawn in 2D from the place's own answers (`heightAt`, `waterAt`, the land without what stands on it), not with a second camera. — A second picture of the scene from above would cost a whole picture every frame and would show nothing through fog or at night. So the map is the same for every place without any work in the places, and its colours are general: land by height with shading from the north-west, water blue by depth, sand near the water's level, level tops of standing things light grey (roofs), other standing things dark (trees). It knows no roads and none of a place's own colours.
+- 2026-12-18 — step 33 — The map's picture is 192 × 192 cells over 1.6 times what is shown, made a few rows a frame within 2.5 ms and made again when the aircraft has left its middle by a quarter of what is shown. It shows 100 m to 12.8 km to either side, doubling so that the home point stays within 0.8 of the edge. — Measured without a graphics card: 0.1 to 6 µs a cell, so a new picture takes a few frames and no frame is held up. Not measured on the owner's machine.
+- 2026-12-18 — step 33 — A flight is from motors on to motors off: a sample every 12 steps (10 a second) of time, position, heading, tilt, camera tilt, speed, battery and phase. It ends landed, crashed, reset or full (45 minutes); motors that never left the ground, and flights under 2 s, are not kept. Motors cut in the air: the fall belongs to the flight, which ends as a crash. — Ten a second is smooth when the replay blends between samples, and half an hour is about a megabyte of text.
+- 2026-12-18 — step 33 — The log keeps 30 flights in the browser's storage: the list under one key, each track under its own, 2.5 million characters of tracks at most. When that is full the oldest tracks go and their lines stay, marked as not to be replayed. — The browser gives a page about five million characters; the rest is left to the other settings. A flight to keep is saved as a file.
+- 2026-12-18 — step 33 — A flight file is JSON that says what it is (`app`, `kind`, `version`) and can be opened again, on any computer; the table is CSV with east, north and height in metres from the home point. — No GPX or KML: the places are not anywhere on Earth, so coordinates would be made up.
+- 2026-12-18 — step 33 — A replay plays the recorded poses; it does not fly the flight again from recorded sticks. The simulation stands still while it runs, and the replay's time is real time. — Recorded sticks would only give the same flight in exactly the same version of the flight code; poses stay true for ever and can be skipped through. The flight under way ends (and is logged) when a replay begins, and a mission is left.
+- 2026-12-18 — step 33 — A replay loads the place with the seed, and sets the hour and the weather, of the recording, and gives back the place, hour, weather, view and pause of before. The flight display is hidden; a bar shows the replay's own numbers. — The display reads the simulation's state, which is not what is shown. What moves by simulated time (waves, the ship, lamps that flash, clouds) is drawn at the recording's own time, so it is where it was. The wind is not recorded.
+- 2026-12-18 — step 33 — Not done: roads and a place's own colours on the map, a map that turns with the aircraft, the way flown drawn in the 3D world, sound in a replay, the sticks and messages of the flight in a replay, photos and missions' results in the log, an hour that moves on in a replay as it did in the flight (the hour of the flight's beginning stays). Nothing of this step was seen on a real graphics card.
 
 ## Sources
 

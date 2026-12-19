@@ -10,6 +10,8 @@ import type { CameraMode } from '../camera/cameraRig';
 import type { JoystickMapping } from '../input/joystickMapping';
 import type { JoystickStatus } from '../input/joystickSource';
 import type { ButtonId, ControlFrame, StickMode, StickPositions } from '../input/types';
+import type { FlightSummary } from '../log/flightRecording';
+import type { MapMode } from '../map/mapModel';
 import type { GoalPointer } from '../missions/goalPointer';
 import type { Goal, MissionId } from '../missions/mission';
 import type { Failure, MissionResult, RunStatus } from '../missions/missionRun';
@@ -17,6 +19,7 @@ import type { BestResults } from '../missions/missionStorage';
 import type { TimePresetId } from '../sky/timeOfDay';
 import type { WeatherId, WindOverride } from '../sky/weather';
 import type { EnvId, WorldStats } from '../world/environment';
+import type { MinimapShown } from '../ui/minimap';
 import type { WorldStatus } from '../world/worldManager';
 import type { QualityId, SimParams } from './params';
 import type { PlaceDetail, QualityChoice } from './quality';
@@ -449,6 +452,26 @@ export interface SimHook {
    * whether a mission is being flown, once it is ready and a frame is drawn.
    */
   startMission(id: MissionId | null): Promise<boolean>;
+  /** The map in the corner. */
+  getMap(): MapSnapshot;
+  /** Shows the map small, large or not at all, and draws a frame. Not saved. */
+  setMap(mode: MapMode): void;
+  /** The flight log. */
+  getFlightLog(): FlightLogSnapshot;
+  /** Saves a flight of the log as a file, as the list does; the file's name, or null. */
+  saveFlight(id: string, kind: 'json' | 'csv'): string | null;
+  /** Takes a flight from the text of a flight file into the log; its id, or null. */
+  openFlight(text: string): string | null;
+  /**
+   * Plays a flight of the log back, in its place and at its hour. Resolves with whether
+   * it is being played, once the place is ready and a frame is drawn.
+   */
+  startReplay(id: string): Promise<boolean>;
+  /** Ends the replay: back to flying, in the place that was flown in before. */
+  stopReplay(): Promise<void>;
+  getReplay(): ReplaySnapshot;
+  /** Jumps to a moment, plays or stops, sets the speed; draws a frame. */
+  setReplay(change: { time?: number; playing?: boolean; speed?: number }): void;
   /** Sets the height limit in metres, 20 to 500. Not saved. */
   setMaxHeight(metres: number): void;
   /** The weather and its wind. */
@@ -461,6 +484,40 @@ export interface SimHook {
    * the weather's wind back.
    */
   setWind(wind: WindOverride | null): void;
+}
+
+/** The map in the corner: where things were drawn on it, and its picture of the land. */
+export interface MapSnapshot extends MinimapShown {
+  /** True while a new picture of the land is being made. */
+  painting: boolean;
+  /** What one square of that picture costs to work out, in milliseconds, as last measured. */
+  cellMs: number;
+  /** The picture of the land in use: its middle and how far it reaches, in metres. */
+  image: { centreX: number; centreZ: number; half: number } | null;
+}
+
+/** The flight log. */
+export interface FlightLogSnapshot {
+  /** Whether a flight is being written down, for how long, and how many points it has. */
+  recording: boolean;
+  seconds: number;
+  points: number;
+  /** The flights, newest first; `kept` says whether a flight can be played back. */
+  flights: (FlightSummary & { kept: boolean })[];
+}
+
+/** The replay of a flight. */
+export interface ReplaySnapshot {
+  active: boolean;
+  /** The flight that is played back. */
+  id: string | null;
+  /** Seconds into the flight, and how long it is. */
+  time: number;
+  duration: number;
+  playing: boolean;
+  speed: number;
+  /** The aircraft at that moment. */
+  pose: { x: number; y: number; z: number; heading: number; phase: string } | null;
 }
 
 declare global {

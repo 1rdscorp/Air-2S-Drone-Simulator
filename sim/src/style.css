@@ -120,6 +120,7 @@ body {
 #avoid-label,
 #limit-label,
 #mission-label,
+#map-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -974,6 +975,7 @@ body {
 
 #world-menu,
 #mission-menu,
+#flight-log,
 #quality-menu {
   position: fixed;
   inset: 0;
@@ -986,6 +988,7 @@ body {
 
 #world-menu[hidden],
 #mission-menu[hidden],
+#flight-log[hidden],
 #quality-menu[hidden] {
   display: none;
 }
@@ -1440,6 +1443,8 @@ body.clean-view #build-label,
 body.clean-view #camera-grid,
 body.clean-view #subject-mark,
 body.clean-view #mission-overlay,
+body.clean-view #minimap,
+body.clean-view #replay-bar,
 body.clean-view #camera-strip:not(.is-recording),
 body.clean-view #camera-strip .cam-value {
   display: none;
@@ -1665,4 +1670,201 @@ body.clean-view #camera-strip {
 .mp-result [hidden],
 .mp-goal[hidden] {
   display: none;
+}
+
+/* ---- The map in the corner ------------------------------------------------------------ */
+
+/* Above the flight numbers at the bottom left. It is drawn by the page, never by the 3D
+   view, so it is in no photo and no video. */
+#minimap {
+  position: fixed;
+  left: 14px;
+  bottom: 192px;
+  width: 168px;
+  height: 168px;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 12px;
+  background: #1b2430;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+  pointer-events: none;
+}
+
+#minimap[hidden] {
+  display: none;
+}
+
+/* Large: in the middle of the picture, to look where one is; the flight goes on. */
+#minimap.is-large {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  z-index: 1;
+  width: min(66vh, 66vw);
+  height: min(66vh, 66vw);
+  transform: translate(-50%, -50%);
+}
+
+/* A low window: the small map shrinks rather than cover the mission's panel. */
+@media (height < 660px) {
+  #minimap:not(.is-large) {
+    width: 116px;
+    height: 116px;
+  }
+}
+
+/* ---- The flight log and the replay of a flight ------------------------------------------ */
+
+.fl-panel {
+  width: min(680px, 100%);
+}
+
+.fl-panel .wm-list {
+  max-height: min(52vh, 480px);
+  overflow: auto;
+}
+
+.fl-now,
+.fl-empty {
+  margin: 0 0 10px;
+  color: rgb(230 237 243 / 75%);
+  font-size: 13px;
+}
+
+.fl-now[hidden] {
+  display: none;
+}
+
+.fl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fl-button,
+.rb-button {
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 8%);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fl-button[disabled] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.fl-note {
+  min-height: 18px;
+  margin: 10px 0 0;
+  color: #ffd166;
+  font-size: 13px;
+}
+
+.fl-picker {
+  display: none;
+}
+
+#flight-log .wm-row[data-kept='false'] .wm-name {
+  color: rgb(230 237 243 / 60%);
+}
+
+/* The bar along the bottom while a flight is played back. */
+#replay-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 1;
+  width: min(760px, calc(100vw - 28px));
+  padding: 10px 16px 8px;
+  border-top: 4px solid #4cc2ff;
+  border-radius: 12px;
+  background: rgb(13 17 23 / 82%);
+  color: #e6edf3;
+  transform: translateX(-50%);
+}
+
+#replay-bar[hidden] {
+  display: none;
+}
+
+.rb-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rb-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.rb-play {
+  min-width: 58px;
+}
+
+.rb-clock,
+.rb-speed {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.rb-speed {
+  min-width: 40px;
+  text-align: center;
+}
+
+.rb-line {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #4cc2ff;
+}
+
+.rb-numbers {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-hint {
+  margin: 4px 0 0;
+  color: rgb(230 237 243 / 60%);
+  font-size: 11px;
+}
+
+/* While a flight is watched, what belongs to flying is put away. */
+body.replaying #hud,
+body.replaying #flight-status,
+body.replaying #stick-monitor,
+body.replaying #mission-overlay,
+body.replaying #camera-grid,
+body.replaying #subject-mark,
+body.replaying #avoid-label,
+body.replaying #limit-label,
+body.replaying #auto-label,
+body.replaying #mission-label,
+body.replaying #sound-label,
+body.replaying #stick-label,
+body.replaying #rc-label {
+  display: none;
+}
+
+body.replaying #minimap:not(.is-large) {
+  bottom: 150px;
+}
+
+body.replaying #minimap.is-large {
+  top: calc(50% - 64px);
+  width: min(60vh, 66vw);
+  height: min(60vh, 66vw);
+}
+
+body.replaying #camera-strip {
+  bottom: 150px;
 }
