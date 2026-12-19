@@ -24,6 +24,40 @@ import type { WorldStatus } from '../world/worldManager';
 import type { QualityId, SimParams } from './params';
 import type { PlaceDetail, QualityChoice } from './quality';
 import type { SimState } from './simulation';
+import type { PilotSettings } from './pilotSettings';
+import type { OfflineState } from '../offline/offlineApp';
+import type { TutorialStatus, TutorialStep } from '../tutorial/tutorial';
+
+/** The tutorial, for tests. */
+export interface TutorialSnapshot {
+  status: TutorialStatus;
+  /** The step the pilot is asked for, or null. */
+  step: TutorialStep | null;
+  stepsDone: number;
+  steps: number;
+  /** Whether its card is on the screen. */
+  shown: boolean;
+  /** Whether this browser remembers that the tutorial was seen. */
+  seen: boolean;
+}
+
+/** The settings screen and the app, for tests. */
+export interface SettingsSnapshot {
+  /** The settings in use. */
+  inUse: PilotSettings;
+  /** The settings kept in the browser. */
+  kept: PilotSettings;
+  /** Which settings the address of the page has set for this visit. */
+  fromAddress: (keyof PilotSettings)[];
+  menuOpen: boolean;
+}
+
+/** The app as something that is installed, for tests. */
+export interface OfflineSnapshot {
+  state: OfflineState;
+  canInstall: boolean;
+  installed: boolean;
+}
 
 /** Simulation state plus the loop counters and a few handy derived values, as plain data. */
 export interface SimSnapshot extends SimState {
@@ -456,6 +490,18 @@ export interface SimHook {
   getMap(): MapSnapshot;
   /** Shows the map small, large or not at all, and draws a frame. Not saved. */
   setMap(mode: MapMode): void;
+  /** The settings of the settings screen. */
+  getSettings(): SettingsSnapshot;
+  /** Changes settings as the settings screen does: taken into use and kept. */
+  setSettings(change: Partial<PilotSettings>): void;
+  /** The tutorial. */
+  getTutorial(): TutorialSnapshot;
+  /** Starts the tutorial from its first step, as the settings screen does. */
+  startTutorial(): void;
+  /** Ends the tutorial, as its Skip button does. */
+  stopTutorial(): void;
+  /** Whether the app flies without a network and can be installed. */
+  getOffline(): OfflineSnapshot;
   /** The flight log. */
   getFlightLog(): FlightLogSnapshot;
   /** Saves a flight of the log as a file, as the list does; the file's name, or null. */

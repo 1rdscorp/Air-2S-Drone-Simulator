@@ -62,7 +62,7 @@ import {
   type QualitySettings,
 } from './core/quality';
 import { GameLoop, MAX_FRAME_SECONDS, SIM_DT } from './core/gameLoop';
-import { loadMapMode, mapLabelText, saveMapMode } from './core/mapSetting';
+import { DEFAULT_MAP_MODE, loadMapMode, mapLabelText, saveMapMode } from './core/mapSetting';
 import { parseParams } from './core/params';
 import { sunlightDirection } from './core/sunShadows';
 import { Simulation } from './core/simulation';
@@ -81,6 +81,7 @@ import {
 } from './drone/air2s.config';
 import { failsafeIn, signalBars } from './drone/signal';
 import {
+  DEFAULT_HEIGHT_LIMIT,
   HEIGHT_LIMITS,
   heightLimitLabelText,
   heightLimitMessage,
@@ -128,6 +129,7 @@ import {
   MAP_CHOSEN,
   MAP_MODE_NAMES,
   type MapMode,
+  MAP_MODES,
   MapPainter,
   type MapSource,
   type MapView,
@@ -165,11 +167,39 @@ import { KeyboardSource } from './input/keyboardSource';
 import { type ControlFrame, neutralFrame, noButtonsPressed } from './input/types';
 import { CameraOverlay } from './ui/cameraOverlay';
 import { bindDebugKeys, nextTimeScale } from './ui/debugControls';
+import {
+  loadPilotSettings,
+  type PilotSettings,
+  DEFAULT_PILOT_SETTINGS,
+  SETTING_ADDRESS,
+  savePilotSettings,
+  settingsFromAddress,
+  settingsInUse,
+} from './core/pilotSettings';
+import { FAILSAFE_ACTIONS } from './drone/signal';
+import { RTH_CHOSEN } from './drone/air2s.config';
+import { STICK_MODES } from './input/types';
+import { browserOfflineParts, installText, OfflineApp, offlineText } from './offline/offlineApp';
+import {
+  markTutorialSeen,
+  Tutorial,
+  TUTORIAL_CLOSING,
+  TUTORIAL_STEPS,
+  tutorialAtStart,
+  tutorialDevice,
+  tutorialSeen,
+  tutorialWords,
+} from './tutorial/tutorial';
+import { loadingTip } from './ui/loadingTips';
+import { SettingsMenu } from './ui/settingsMenu';
+import { formatShare, ON_OFF, type SettingsRow } from './ui/settingsRows';
+import { TutorialCard, type TutorialCardView } from './ui/tutorialCard';
 import { beepLevel, ObstacleBeeper } from './audio/obstacleBeeps';
-import { sensorsOn } from './drone/obstacleSensing';
+import { AVOIDANCE_MODES, type AvoidanceMode, sensorsOn } from './drone/obstacleSensing';
 import {
   avoidanceLabelText,
   avoidanceMessage,
+  DEFAULT_AVOIDANCE,
   loadAvoidance,
   nextAvoidance,
   saveAvoidance,
@@ -239,6 +269,7 @@ function start(): void {
       'This browser could not start 3D graphics (WebGL). ' +
       'Try a current version of Chrome or Edge with hardware acceleration switched on.';
     message.hidden = false;
+    requireElement('#boot-screen').hidden = true;
     return;
   }
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -248,6 +279,12 @@ function start(): void {
   // earlier visit, else by what draws the pictures. Without a graphics card (a test
   // browser) that is the plain picture at a fixed resolution.
   const storage = browserStorage();
+  // What the pilot set on the settings screen on an earlier visit; whatever the address
+  // names counts in its place while the page is open, and is not kept.
+  const address = new URLSearchParams(window.location.search);
+  const namedInAddress = (name: string): boolean => address.has(name);
+  const keptSettings = loadPilotSettings(storage);
+  const settings = settingsInUse(keptSettings, params, namedInAddress);
   const rendererName = ((): string | null => {
     const gl = renderer.getContext();
     const names = gl.getExtension('WEBGL_debug_renderer_info');
@@ -350,7 +387,7 @@ function start(): void {
   const cam: { zoom: number; ev: number; grid: GridId; clean: boolean } = {
     zoom: nearestZoom(params.zoom),
     ev: evSteps(params.ev),
-    grid: params.grid,
+    grid: settings.grid,
     clean: params.clean,
   };
   /**
@@ -561,11 +598,11 @@ function start(): void {
   const rcSerial = new DjiRcSerial(rcLink, browserSerial());
   const djiRc = new DjiRcSource(rcLink);
   const input = new InputManager([keyboard, gamepad, joystick, djiRc], {
-    stickMode: params.stickMode,
-    expo: params.expo,
+    stickMode: settings.stickMode,
+    expo: settings.expo,
   });
   const stickMonitor = new StickMonitor(requireElement('#stick-monitor'));
-  stickMonitor.visible = params.sticks;
+  stickMonitor.visible = settings.stickMonitor;
 
   /** Controls set by a test through `window.__sim`; they replace the pilot's while set. */
   let scripted: ControlFrame | null = null;
@@ -579,12 +616,15 @@ function start(): void {
   // Sound. Browsers allow it only after a key press or a click, so it starts with the
   // first one. It follows the simulation and never influences it.
   const audio = new AudioEngine({
-    volume: params.volume,
-    muted: !params.sound,
-    ambience: params.ambience,
+    volume: settings.volume,
+    muted: !settings.sound,
+    ambience: settings.ambience,
   });
   // Spoken messages, in the browser's own voice.
-  const speaker = new Speaker(browserSpeech(), { enabled: params.voice, volume: params.volume });
+  const speaker = new Speaker(browserSpeech(), {
+    enabled: settings.voice,
+    volume: settings.volume,
+  });
   const unlockSound = (): void => {
     audio.unlock();
     speaker.unlock();
@@ -663,10 +703,10 @@ function start(): void {
 
   // Simulation and loop. The simulation only changes in `step`; `render` only reads it.
   const sim = new Simulation({
-    gimbalUpward: params.gimbalUpward,
+    gimbalUpward: settings.gimbalUpward,
     drain: params.drain,
     startBattery: params.battery,
-    returnAltitude: params.returnAltitude,
+    returnAltitude: settings.returnAltitude,
     // The obstacle sensors: what the address asks for, else what the pilot chose on an
     // earlier visit, else they brake.
     avoidance: params.avoidance ?? loadAvoidance(storage),
@@ -675,7 +715,7 @@ function start(): void {
     maxHeight: params.maxHeight ?? loadHeightLimit(storage),
     maxDistance: params.maxDistance ?? Infinity,
     signalRange: params.signalRange ?? AIR_2S_SPECS.transmission.maxDistanceFccM,
-    failsafe: params.failsafe,
+    failsafe: settings.failsafe,
   });
   const beeper = new ObstacleBeeper();
   const applyWind = (): void => {
@@ -933,6 +973,7 @@ function start(): void {
       }
       // The flight is written down; that never changes it either.
       flightRecorder.step(sim.state, dt, (tick + 1) * dt);
+      watchTutorial(dt);
     },
     render: (alpha) => {
       // A flight that is played back is drawn in place of the one that is flown.
@@ -983,6 +1024,7 @@ function start(): void {
       drawPicture();
       hud.update(hudValues(sim.state, currentControls().mode), toasts.active(loop.simTime));
       missionPanel.update(played ? null : missionView());
+      tutorialCard.update(tutorialView());
       cameraOverlay.update({
         droneCamera: cameraRig.mode === 'fpv',
         zoom: cam.zoom,
@@ -1247,11 +1289,24 @@ function start(): void {
   const loadingScreen = requireElement('#loading-screen');
   const loadingText = requireElement('#loading-text');
   const loadingBar = requireElement('#loading-bar');
+  const loadingSummary = requireElement('#loading-summary');
+  const loadingTipLine = requireElement('#loading-tip');
+  const bootScreen = requireElement('#boot-screen');
+  /** How many loading screens there have been; each has the next tip. */
+  let loadings = 0;
   const worlds = new WorldManager(scene, ENVIRONMENTS, {
     onLoading: (name, progress) => {
+      if (loadingScreen.hidden) {
+        const place = ENVIRONMENTS.find((info) => info.name === name);
+        loadingSummary.textContent = place?.summary ?? '';
+        loadingTipLine.textContent = `Tip: ${loadingTip(loadings)}`;
+        loadings += 1;
+        loadingScreen.hidden = false;
+        // The first screen has done its work: this one takes over.
+        bootScreen.hidden = true;
+      }
       loadingText.textContent = `Loading ${name}…`;
       loadingBar.style.width = `${Math.round(progress * 100)}%`;
-      loadingScreen.hidden = false;
     },
     onReady: (environment) => {
       const room = environment.spaceAt?.bind(environment);
@@ -1501,6 +1556,7 @@ function start(): void {
         flightLogMenu.handleKey(event.code) ||
         timeMenu.handleKey(event.code) ||
         qualityMenu.handleKey(event.code) ||
+        settingsMenu.handleKey(event.code) ||
         worlds.loading ||
         replayKey(event.code) ||
         resultKey(event.code);
@@ -1616,8 +1672,7 @@ function start(): void {
       avoidLabel.textContent = text;
     }
   };
-  const nextAvoidanceMode = (): void => {
-    const mode = nextAvoidance(sim.flightOptions.avoidance);
+  const chooseAvoidance = (mode: AvoidanceMode): void => {
     sim.setAvoidance(mode);
     saveAvoidance(storage, mode);
     toasts.push(
@@ -1626,6 +1681,9 @@ function start(): void {
     );
     refreshAvoidLabel();
   };
+  const nextAvoidanceMode = (): void => {
+    chooseAvoidance(nextAvoidance(sim.flightOptions.avoidance));
+  };
   avoidLabel.addEventListener('click', nextAvoidanceMode);
 
   /** Says how high the aircraft may be flown; a click or the Q key changes it. */
@@ -1633,12 +1691,14 @@ function start(): void {
   const refreshLimitLabel = (): void => {
     limitLabel.textContent = heightLimitLabelText(sim.flightOptions.maxHeight);
   };
-  const nextHeightLimitStep = (): void => {
-    const metres = nextHeightLimit(sim.flightOptions.maxHeight);
+  const chooseHeightLimit = (metres: number): void => {
     sim.setMaxHeight(metres);
     saveHeightLimit(storage, metres);
     toasts.push({ key: 'limit', text: heightLimitMessage(metres), kind: 'info' }, loop.simTime);
     refreshLimitLabel();
+  };
+  const nextHeightLimitStep = (): void => {
+    chooseHeightLimit(nextHeightLimit(sim.flightOptions.maxHeight));
   };
   limitLabel.addEventListener('click', nextHeightLimitStep);
   refreshLimitLabel();
@@ -1776,6 +1836,7 @@ function start(): void {
     }
     // A mission is flown, not watched: a replay ends, and its place may be another one.
     stopReplay();
+    endTutorial();
     const mission = MISSIONS[id];
     beforeMission ??= {
       hour: clock.hour,
@@ -1885,6 +1946,7 @@ function start(): void {
     if (!worlds.isAvailable(place)) {
       return false;
     }
+    endTutorial();
     if (!beforeReplay) {
       flightRecorder.finish('reset');
       leaveMission();
@@ -1978,7 +2040,10 @@ function start(): void {
   };
   mapLabel.addEventListener('click', openFlightLog);
   const nextMap = (): void => {
-    mapMode = nextMapMode(mapMode);
+    chooseMap(nextMapMode(mapMode));
+  };
+  const chooseMap = (mode: MapMode): void => {
+    mapMode = mode;
     saveMapMode(storage, mapMode);
     refreshMapLabel();
     toasts.push(
@@ -2050,12 +2115,415 @@ function start(): void {
     return false;
   };
 
+  // The settings screen: everything the pilot can set, in one place. A change counts at
+  // once and is kept in the browser.
+  const settingsLabel = requireElement('#settings-label');
+  settingsLabel.textContent = 'Settings · Esc';
+  const applySettings = (): void => {
+    input.settings.stickMode = settings.stickMode;
+    input.settings.expo = settings.expo;
+    stickMonitor.visible = settings.stickMonitor;
+    audio.muted = !settings.sound;
+    audio.volume = settings.volume;
+    audio.surroundings = settings.ambience;
+    speaker.enabled = settings.voice;
+    speaker.setVolume(settings.volume);
+    sim.setReturnAltitude(settings.returnAltitude);
+    sim.setFailsafe(settings.failsafe);
+    sim.setGimbalUpward(settings.gimbalUpward);
+    cam.grid = settings.grid;
+    refreshSoundLabel();
+  };
+  /** Takes a change of settings into use and keeps it. Returns false if it was not kept. */
+  const changeSettings = (change: Partial<PilotSettings>): boolean => {
+    Object.assign(settings, change);
+    Object.assign(keptSettings, change);
+    applySettings();
+    return savePilotSettings(storage, keptSettings);
+  };
+  const fromAddress = new Set(settingsFromAddress(namedInAddress));
+  /** Small print for a setting that the address of the page has set for this visit. */
+  const addressNote =
+    (key: keyof PilotSettings, note = ''): (() => string) =>
+    () =>
+      fromAddress.has(key)
+        ? `Set by the address of this page (${SETTING_ADDRESS[key].name}); a change here takes its place`
+        : note;
+  const onOff = (
+    id: string,
+    group: string,
+    label: string,
+    key: 'stickMonitor' | 'sound' | 'voice' | 'gimbalUpward',
+    note = '',
+  ): SettingsRow => ({
+    kind: 'choice',
+    id,
+    group,
+    label,
+    note: addressNote(key, note),
+    options: ON_OFF,
+    get: () => (settings[key] ? 'on' : 'off'),
+    set: (value) => {
+      fromAddress.delete(key);
+      changeSettings({ [key]: value === 'on' });
+    },
+  });
+  const share = (
+    id: string,
+    group: string,
+    label: string,
+    key: 'expo' | 'volume' | 'ambience',
+    note = '',
+  ): SettingsRow => ({
+    kind: 'range',
+    id,
+    group,
+    label,
+    note: addressNote(key, note),
+    min: 0,
+    max: 1,
+    step: 0.05,
+    format: formatShare,
+    get: () => settings[key],
+    set: (value) => {
+      fromAddress.delete(key);
+      changeSettings({ [key]: value });
+    },
+  });
+  const settingsRows: SettingsRow[] = [
+    {
+      kind: 'choice',
+      id: 'stick-mode',
+      group: 'Controls',
+      label: 'Stick mode',
+      note: addressNote(
+        'stickMode',
+        'Mode 2: left stick climbs and turns, right stick flies. A flight stick has its own setup',
+      ),
+      options: STICK_MODES.map((mode) => ({ value: String(mode), label: `Mode ${mode}` })),
+      get: () => String(settings.stickMode),
+      set: (value) => {
+        const mode = STICK_MODES.find((each) => String(each) === value);
+        if (mode !== undefined) {
+          fromAddress.delete('stickMode');
+          changeSettings({ stickMode: mode });
+        }
+      },
+    },
+    share(
+      'expo',
+      'Controls',
+      'Soft sticks',
+      'expo',
+      'How gently the sticks answer round the middle; 0 % is straight',
+    ),
+    onOff('stick-monitor', 'Controls', 'Stick monitor', 'stickMonitor', 'Key I'),
+    {
+      kind: 'action',
+      id: 'flight-stick',
+      group: 'Controls',
+      label: 'Flight stick',
+      note: () => 'Tell the simulator which control of your stick does what · key J',
+      button: () => 'Set up…',
+      run: () => {
+        openJoystickSetup();
+      },
+      closes: true,
+    },
+    onOff('sound', 'Sound', 'Sound', 'sound', 'Key M'),
+    share('volume', 'Sound', 'Volume', 'volume'),
+    onOff('voice', 'Sound', 'Spoken messages', 'voice', 'The comma key'),
+    share('ambience', 'Sound', 'Surroundings', 'ambience', 'Wind, water, birds and the town'),
+    {
+      kind: 'choice',
+      id: 'avoidance',
+      group: 'Flight',
+      label: 'Obstacle sensing',
+      note: () =>
+        params.avoidance
+          ? 'Set by the address of this page (avoid); a change here takes its place'
+          : 'Key O · never in Sport mode',
+      options: AVOIDANCE_MODES.map((mode) => ({
+        value: mode,
+        label: mode === 'off' ? 'Off' : mode === 'brake' ? 'Brake' : 'Bypass',
+      })),
+      get: () => sim.flightOptions.avoidance,
+      set: (value) => {
+        const mode = AVOIDANCE_MODES.find((each) => each === value);
+        if (mode && mode !== sim.flightOptions.avoidance) {
+          chooseAvoidance(mode);
+        }
+      },
+    },
+    {
+      kind: 'choice',
+      id: 'height-limit',
+      group: 'Flight',
+      label: 'Height limit',
+      note: () => 'Above the home point · key Q',
+      options: HEIGHT_LIMITS.map((metres) => ({ value: String(metres), label: `${metres} m` })),
+      get: () => String(sim.flightOptions.maxHeight),
+      set: (value) => {
+        const metres = HEIGHT_LIMITS.find((each) => String(each) === value);
+        if (metres !== undefined && metres !== sim.flightOptions.maxHeight) {
+          chooseHeightLimit(metres);
+        }
+      },
+    },
+    {
+      kind: 'range',
+      id: 'return-height',
+      group: 'Flight',
+      label: 'Return-to-home height',
+      note: addressNote(
+        'returnAltitude',
+        'A return to home climbs this high above the home point first; never above the height limit',
+      ),
+      min: RTH_CHOSEN.altitudeMin,
+      max: RTH_CHOSEN.altitudeMax,
+      step: 10,
+      format: (metres) => `${Math.round(metres)} m`,
+      get: () => settings.returnAltitude,
+      set: (value) => {
+        fromAddress.delete('returnAltitude');
+        changeSettings({ returnAltitude: value });
+      },
+    },
+    {
+      kind: 'choice',
+      id: 'signal-lost',
+      group: 'Flight',
+      label: 'When the signal is lost',
+      note: addressNote(
+        'failsafe',
+        'What the aircraft does after 6 seconds without the controller',
+      ),
+      options: FAILSAFE_ACTIONS.map((action) => ({
+        value: action,
+        label: action === 'return' ? 'Come home' : action === 'hover' ? 'Hover' : 'Land',
+      })),
+      get: () => settings.failsafe,
+      set: (value) => {
+        const action = FAILSAFE_ACTIONS.find((each) => each === value);
+        if (action) {
+          fromAddress.delete('failsafe');
+          changeSettings({ failsafe: action });
+        }
+      },
+    },
+    onOff(
+      'gimbal-up',
+      'Flight',
+      'Camera tilts above level',
+      'gimbalUpward',
+      'Up to 24° above the horizon, as the real one can be set to',
+    ),
+    {
+      kind: 'choice',
+      id: 'map',
+      group: 'Display',
+      label: 'Map',
+      note: () =>
+        params.map
+          ? 'Set by the address of this page (map); a change here takes its place'
+          : 'The Tab key',
+      options: MAP_MODES.map((mode) => ({
+        value: mode,
+        label: mode === 'small' ? 'Small' : mode === 'large' ? 'Large' : 'Off',
+      })),
+      get: () => mapMode,
+      set: (value) => {
+        const mode = MAP_MODES.find((each) => each === value);
+        if (mode && mode !== mapMode) {
+          chooseMap(mode);
+        }
+      },
+    },
+    {
+      kind: 'choice',
+      id: 'grid',
+      group: 'Display',
+      label: 'Grid lines',
+      note: addressNote('grid', 'Over the picture of the drone camera · key Y'),
+      options: GRIDS.map((grid) => ({
+        value: grid,
+        label: grid === 'off' ? 'None' : grid === 'thirds' ? 'Thirds' : 'Thirds and diagonals',
+      })),
+      get: () => settings.grid,
+      set: (value) => {
+        const grid = GRIDS.find((each) => each === value);
+        if (grid) {
+          fromAddress.delete('grid');
+          changeSettings({ grid });
+        }
+      },
+    },
+    {
+      kind: 'action',
+      id: 'graphics',
+      group: 'Display',
+      label: 'Graphics',
+      note: () => `${QUALITIES[quality.id].name} · key G`,
+      button: () => 'Choose…',
+      run: () => {
+        openQualityMenu();
+      },
+      closes: true,
+    },
+    {
+      kind: 'action',
+      id: 'tutorial',
+      group: 'App',
+      label: 'Tutorial',
+      note: () => 'A first flight in seven small steps: take off, steer, come home',
+      button: () => (tutorial.status === 'running' ? 'Start again' : 'Start'),
+      run: () => {
+        startTutorial();
+      },
+      closes: true,
+    },
+    {
+      kind: 'action',
+      id: 'install',
+      group: 'App',
+      label: 'Install as an app',
+      note: () => `${installText(offline).note}\n${offlineText(offline.state)}`,
+      button: () => installText(offline).button,
+      enabled: () => offline.canInstall,
+      run: () => {
+        void offline.install();
+      },
+    },
+    {
+      kind: 'action',
+      id: 'reset',
+      group: 'App',
+      label: 'All settings as they began',
+      note: () => 'Graphics, the flight stick setup, the flight log and best flights stay',
+      button: () => 'Reset',
+      run: () => {
+        fromAddress.clear();
+        const kept = changeSettings({ ...DEFAULT_PILOT_SETTINGS });
+        chooseAvoidance(DEFAULT_AVOIDANCE);
+        chooseHeightLimit(DEFAULT_HEIGHT_LIMIT);
+        chooseMap(DEFAULT_MAP_MODE);
+        toasts.push(
+          {
+            key: 'settings',
+            text: kept
+              ? 'All settings are as they began'
+              : 'All settings are as they began · this browser will not remember it',
+            kind: 'info',
+          },
+          loop.simTime,
+        );
+      },
+    },
+  ];
+  const settingsMenu = new SettingsMenu(requireElement('#settings-menu'), {
+    rows: settingsRows,
+    onOpenChange: onScreenOpenChange,
+  });
+  const openSettings = (): void => {
+    if (
+      !joystickSetup.isOpen &&
+      !worldMenu.isOpen &&
+      !missionMenu.isOpen &&
+      !flightLogMenu.isOpen &&
+      !timeMenu.isOpen &&
+      !qualityMenu.isOpen &&
+      !worlds.loading &&
+      !replay.active
+    ) {
+      settingsMenu.show();
+    }
+  };
+  settingsLabel.addEventListener('click', openSettings);
+
+  // The installed app: the browser keeps the simulator's files, so it flies without a
+  // network. Not on a development server, where the files change all the time.
+  const offline = new OfflineApp(browserOfflineParts());
+  offline.onChange(() => {
+    if (settingsMenu.isOpen) {
+      settingsMenu.refresh();
+    }
+  });
+  offline.start(import.meta.env.PROD);
+
+  // The tutorial: a first flight with a guide. It only watches the flight.
+  const tutorial = new Tutorial();
+  const endTutorial = (): void => {
+    if (tutorial.status !== 'off') {
+      tutorial.stop();
+      markTutorialSeen(storage);
+    }
+  };
+  const tutorialCard = new TutorialCard(requireElement('#tutorial'), endTutorial);
+  const startTutorial = (): void => {
+    void (async () => {
+      if (replay.active) {
+        await endReplay();
+      }
+      if (session.mission) {
+        await startMission(null);
+      }
+      tutorial.start();
+    })();
+  };
+  /** What the tutorial's card shows now, or null for no card. */
+  const tutorialView = (): TutorialCardView | null => {
+    const total = TUTORIAL_STEPS.length;
+    if (tutorial.status === 'finished') {
+      return { title: 'Tutorial · done', ...TUTORIAL_CLOSING, done: total, total, step: 'closing' };
+    }
+    const step = tutorial.step;
+    if (!step || replay.active || session.mission) {
+      return null;
+    }
+    const words = tutorialWords(
+      step,
+      tutorialDevice(input.activeSource.id),
+      input.stickMode,
+      tutorial.again,
+    );
+    return {
+      title: `Tutorial · step ${tutorial.stepNumber} of ${total}`,
+      ...words,
+      done: tutorial.stepsDone,
+      total,
+      step,
+    };
+  };
+  /** Lets the tutorial look at the flight after a step of the simulation. */
+  const watchTutorial = (dt: number): void => {
+    if (tutorial.status === 'off') {
+      return;
+    }
+    const state = sim.state;
+    const was = tutorial.status;
+    tutorial.watch(
+      {
+        phase: state.phase,
+        onGround: state.onGround,
+        height: state.homeSet ? state.y - state.homeY : 0,
+        fromHome: state.homeSet ? Math.hypot(state.x - state.homeX, state.z - state.homeZ) : 0,
+        heading: state.heading,
+        gimbalTilt: state.gimbalTilt,
+      },
+      dt,
+    );
+    if (was === 'running' && tutorial.status === 'finished') {
+      markTutorialSeen(storage);
+      audio.playTone(missionTone('complete'));
+    }
+  };
+
   bindDebugKeys(window, {
     toggleOverlay: () => {
       overlay.toggle();
     },
     toggleStickMonitor: () => {
-      stickMonitor.toggle();
+      changeSettings({ stickMonitor: !settings.stickMonitor });
     },
     nextCamera: () => {
       cameraRig.next();
@@ -2078,14 +2546,13 @@ function start(): void {
       resetFlight();
     },
     toggleSound: () => {
-      audio.muted = !audio.muted;
-      refreshSoundLabel();
+      changeSettings({ sound: !settings.sound });
     },
     toggleVoice: () => {
       if (!speaker.available) {
         return;
       }
-      speaker.enabled = !speaker.enabled;
+      changeSettings({ voice: !settings.voice });
       const text = speaker.enabled ? 'Spoken messages on' : 'Spoken messages off';
       toasts.push({ key: 'sound', text, kind: 'info' }, loop.simTime);
       refreshSoundLabel();
@@ -2097,6 +2564,7 @@ function start(): void {
     openMissionMenu,
     nextMap,
     openFlightLog,
+    openSettings,
     connectDjiRc,
     nextAvoidance: nextAvoidanceMode,
     nextHeightLimit: nextHeightLimitStep,
@@ -2109,7 +2577,7 @@ function start(): void {
       cameraNote(`Exposure · ${formatEv(cam.ev)}`);
     },
     nextGrid: () => {
-      cam.grid = nextGrid(cam.grid);
+      changeSettings({ grid: nextGrid(cam.grid) });
       cameraNote(GRID_NAMES[cam.grid]);
     },
     toggleCleanView: () => {
@@ -2135,6 +2603,7 @@ function start(): void {
       flightLogMenu.isOpen ||
       timeMenu.isOpen ||
       qualityMenu.isOpen ||
+      settingsMenu.isOpen ||
       worlds.loading;
     if (!busy) {
       if (shutter && !cameraButtons.shutter) {
@@ -2507,6 +2976,34 @@ function start(): void {
       refreshMapLabel();
       drawNow();
     },
+    getSettings: () => ({
+      inUse: { ...settings },
+      kept: { ...keptSettings },
+      fromAddress: [...fromAddress],
+      menuOpen: settingsMenu.isOpen,
+    }),
+    setSettings: (change) => {
+      for (const key of Object.keys(change) as (keyof PilotSettings)[]) {
+        fromAddress.delete(key);
+      }
+      changeSettings(change);
+      drawNow();
+    },
+    getTutorial: () => ({
+      status: tutorial.status,
+      step: tutorial.step,
+      stepsDone: tutorial.stepsDone,
+      steps: TUTORIAL_STEPS.length,
+      shown: !requireElement('#tutorial').hidden,
+      seen: tutorialSeen(storage),
+    }),
+    startTutorial,
+    stopTutorial: endTutorial,
+    getOffline: () => ({
+      state: offline.state,
+      canInstall: offline.canInstall,
+      installed: offline.installed,
+    }),
     getFlightLog: () => ({
       recording: flightRecorder.recording,
       seconds: flightRecorder.runningSeconds,
@@ -2616,6 +3113,9 @@ function start(): void {
       startMission(params.mission).then((flown) => flown || loadWorld('test'))
     : loadWorld(worlds.isAvailable(wanted) ? wanted : 'test');
   void firstLoad.then(() => {
+    if (tutorialAtStart(params.tutorial, tutorialSeen(storage), params.mission !== null)) {
+      tutorial.start();
+    }
     if (params.mission) {
       return;
     }

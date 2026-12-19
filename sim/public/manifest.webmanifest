@@ -1,0 +1,16 @@
+{
+  "name": "Air 2S Drone Simulator",
+  "short_name": "Air 2S Sim",
+  "description": "A 3D drone flight simulator for the keyboard, a gamepad, a flight stick or a DJI RC-N1 by USB cable.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

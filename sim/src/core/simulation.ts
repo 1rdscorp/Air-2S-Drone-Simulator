@@ -21,6 +21,7 @@ import {
   windEvents,
 } from '../drone/flightEvents';
 import { checkedFlightOptions, type FlightOptions, stepDrone } from '../drone/flightModel';
+import type { FailsafeAction } from '../drone/signal';
 import type { ControlFrame, FlightMode } from '../input/types';
 import { CALM, type Wind } from '../sky/wind';
 import { FLAT_WORLD, type FlightWorld } from '../world/collision';
@@ -64,7 +65,7 @@ export class Simulation {
   private autoAsked: AutoMode = 'none';
 
   /** The return height the pilot asked for; the height limit may hold it lower. */
-  private readonly wantedReturnAltitude: number;
+  private wantedReturnAltitude: number;
 
   constructor(options: Partial<FlightOptions> = {}) {
     this.options = checkedFlightOptions(options);
@@ -93,6 +94,25 @@ export class Simulation {
     const checked = checkedFlightOptions({ ...this.options, maxHeight: metres });
     this.options.maxHeight = checked.maxHeight;
     this.options.returnAltitude = Math.min(this.wantedReturnAltitude, checked.maxHeight);
+  }
+
+  /**
+   * The height above home a return to home climbs to from now on, in metres. The height
+   * limit may hold it lower.
+   */
+  setReturnAltitude(metres: number): void {
+    this.wantedReturnAltitude = checkedFlightOptions({ returnAltitude: metres }).returnAltitude;
+    this.options.returnAltitude = Math.min(this.wantedReturnAltitude, this.options.maxHeight);
+  }
+
+  /** What the aircraft does from now on when the controller's signal is lost. */
+  setFailsafe(action: FailsafeAction): void {
+    this.options.failsafe = checkedFlightOptions({ failsafe: action }).failsafe;
+  }
+
+  /** Whether the camera may tilt above level from now on. */
+  setGimbalUpward(allowed: boolean): void {
+    this.options.gimbalUpward = allowed;
   }
 
   /**

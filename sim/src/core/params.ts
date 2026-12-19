@@ -36,6 +36,11 @@ export interface SimParams {
   mission: MissionId | null;
   /** How the map is shown (`?map=small|large|off`), whatever was chosen with the Tab key. */
   map: MapMode | null;
+  /**
+   * The tutorial (`?tutorial=1|0`): begin with it, or without it; null: with it on the
+   * first visit only.
+   */
+  tutorial: boolean | null;
   /** Time of day in hours, 0 to 24 (local solar time: the sun is highest at 12). Address name: `time`. */
   timeOfDay: number | null;
   /** Day of the year, 1 to 365. Address name: `date`, written as month-day, for example `12-21`. */
@@ -127,6 +132,7 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   env: null,
   mission: null,
   map: null,
+  tutorial: null,
   timeOfDay: null,
   dayOfYear: null,
   latitude: null,
@@ -230,6 +236,7 @@ export function parseParams(search: string): ParsedParams {
   params.env = oneOf('env', ENV_IDS);
   params.mission = oneOf('mission', MISSION_IDS);
   params.map = oneOf('map', MAP_MODES);
+  params.tutorial = query.has('tutorial') ? flag('tutorial', true) : null;
   params.quality = oneOf('quality', QUALITY_IDS);
   params.dynamicResolution = query.has('dynres') ? flag('dynres', true) : null;
   params.timeOfDay = numberBetween('time', 0, 24);

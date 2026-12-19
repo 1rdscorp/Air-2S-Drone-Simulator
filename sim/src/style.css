@@ -121,6 +121,7 @@ body {
 #limit-label,
 #mission-label,
 #map-label,
+#settings-label,
 #world-label {
   cursor: pointer;
   pointer-events: auto;
@@ -976,6 +977,7 @@ body {
 #world-menu,
 #mission-menu,
 #flight-log,
+#settings-menu,
 #quality-menu {
   position: fixed;
   inset: 0;
@@ -989,6 +991,7 @@ body {
 #world-menu[hidden],
 #mission-menu[hidden],
 #flight-log[hidden],
+#settings-menu[hidden],
 #quality-menu[hidden] {
   display: none;
 }
@@ -1269,9 +1272,25 @@ body {
 }
 
 #loading-text {
-  margin: 0 0 12px;
+  margin: 0 0 6px;
   font-size: 18px;
   font-weight: 600;
+}
+
+#loading-summary {
+  min-height: 1.4em;
+  margin: 0 0 14px;
+  color: rgb(230 237 243 / 70%);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#loading-tip {
+  min-height: 2.8em;
+  margin: 16px 0 0;
+  color: rgb(230 237 243 / 62%);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .ld-track {
@@ -1443,6 +1462,7 @@ body.clean-view #build-label,
 body.clean-view #camera-grid,
 body.clean-view #subject-mark,
 body.clean-view #mission-overlay,
+body.clean-view #tutorial,
 body.clean-view #minimap,
 body.clean-view #replay-bar,
 body.clean-view #camera-strip:not(.is-recording),
@@ -1843,6 +1863,7 @@ body.replaying #hud,
 body.replaying #flight-status,
 body.replaying #stick-monitor,
 body.replaying #mission-overlay,
+body.replaying #tutorial,
 body.replaying #camera-grid,
 body.replaying #subject-mark,
 body.replaying #avoid-label,
@@ -1867,4 +1888,203 @@ body.replaying #minimap.is-large {
 
 body.replaying #camera-strip {
   bottom: 150px;
+}
+
+/* ---- Settings: one screen for everything that can be set ----------------------------- */
+
+.st-panel {
+  width: min(680px, 100%);
+}
+
+.st-list {
+  display: grid;
+  gap: 4px;
+}
+
+.st-group {
+  margin: 14px 0 2px;
+  color: #ffd166;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-group:first-child {
+  margin-top: 0;
+}
+
+.st-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 7px 10px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+}
+
+.st-row.is-highlighted {
+  border-color: #ffd166;
+}
+
+.st-label {
+  display: block;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.st-note {
+  display: block;
+  margin: 1px 0 0;
+  color: rgb(230 237 243 / 62%);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.st-note:empty {
+  display: none;
+}
+
+.st-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.st-option {
+  padding: 5px 11px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(230 237 243 / 85%);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.st-option.is-chosen {
+  border-color: #ffd166;
+  background: #ffd166;
+  color: #0d1117;
+  font-weight: 700;
+}
+
+.st-option.st-action {
+  border-color: rgb(255 255 255 / 40%);
+  font-weight: 600;
+}
+
+.st-option[disabled] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.st-slider {
+  width: 150px;
+  accent-color: #ffd166;
+}
+
+.st-value {
+  min-width: 48px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (width <= 560px) {
+  .st-row {
+    grid-template-columns: 1fr;
+  }
+
+  .st-control {
+    justify-content: flex-start;
+  }
+}
+
+/* ---- Tutorial: the card that asks for the next thing --------------------------------- */
+
+#tutorial {
+  position: fixed;
+  top: 92px;
+  left: 14px;
+  width: min(320px, calc(100vw - 28px));
+  padding: 10px 14px 11px;
+  border-left: 4px solid #58a6ff;
+  border-radius: 10px;
+  background: rgb(13 17 23 / 80%);
+  color: #e6edf3;
+  pointer-events: none;
+  user-select: none;
+}
+
+#tutorial[hidden] {
+  display: none;
+}
+
+#tutorial[data-step='closing'] {
+  border-left-color: #7ee787;
+}
+
+.tu-title {
+  margin: 0;
+  color: rgb(230 237 243 / 70%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tu-heading {
+  margin: 3px 0 2px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.tu-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tu-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+}
+
+.tu-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.tu-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgb(230 237 243 / 55%);
+  border-radius: 50%;
+}
+
+.tu-dot.is-done {
+  border-color: #7ee787;
+  background: #7ee787;
+}
+
+.tu-skip {
+  padding: 3px 10px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(230 237 243 / 85%);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  pointer-events: auto;
 }

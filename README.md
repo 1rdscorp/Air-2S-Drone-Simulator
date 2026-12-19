@@ -18,6 +18,10 @@ https://1rdscorp.github.io/Air-2S-Drone-Simulator/
 The site is rebuilt automatically from the `main` branch, so it shows the steps that
 have been merged.
 
+On a first visit a short **tutorial** leads through a first flight. **Esc** opens the
+**settings**. The simulator can be **installed as an app** and then flies without a
+network; see "Settings, tutorial and the installed app".
+
 ## Run it on your computer
 
 You need [Node.js](https://nodejs.org) 22 or newer.
@@ -364,6 +368,39 @@ the bottom shows the time and the numbers of the moment, and the map shows the w
 A replay has no sound, and nothing can be flown while it runs. Afterwards the place, the
 hour and the weather are what they were before, with the aircraft at the start.
 
+**Settings, tutorial and the installed app:** press **Esc** (or click "Settings" in the
+corner) for the settings screen. It has everything that can be set, in five groups:
+
+- **Controls:** stick mode 1, 2 or 3, how softly the sticks answer round the middle, the
+  stick monitor, and the setup of a flight stick.
+- **Sound:** sound on or off, its volume, spoken messages, and how loud the surroundings
+  are.
+- **Flight:** obstacle sensing, the height limit, the height a return to home climbs to,
+  what the aircraft does when the signal is lost, and whether the camera may tilt above
+  level.
+- **Display:** the map, the grid lines, and the way to the graphics settings.
+- **App:** the tutorial, installing the app, and putting every setting back as it began.
+
+Click a setting, or use the keyboard: ↑ ↓ choose a line, ← → change it, Enter presses a
+button, Esc closes. Every change counts at once and is kept in the browser. The keys that
+change a setting while flying (M, the comma, I, O, Q, Y, Tab) change the same settings.
+A setting named in the address (`?stickmode=1`, for example) counts for that visit only
+and is not kept.
+
+The **tutorial** starts by itself the first time the simulator is opened: a card on the
+left asks for one thing at a time (take off, climb to 10 m, turn, fly 30 m away, tilt the
+camera down, come home, land) and ticks it off when the aircraft has done it. It names the
+keys of the device you fly with. It never stops you from flying anything else, and "Skip
+the tutorial" puts it away. Settings → Tutorial starts it again; `?tutorial=1` starts it
+and `?tutorial=0` keeps it away.
+
+**Installing:** the simulator is a web app that can be installed. In Chrome or Edge, use
+the install symbol at the end of the address bar, or Settings → "Install as an app" when
+the browser offers it. It then has its own window and its own icon. Installed or not, the
+browser keeps the simulator's files after the first visit, so it starts and flies without
+a network; the settings screen says when that is ready. With a network, a new version is
+there the next time the simulator is opened.
+
 **The camera:** the aircraft's camera takes photos and records video, and both are saved
 as files by your browser (in its Downloads folder).
 
@@ -446,6 +483,7 @@ The keyboard acts as two sticks. In stick mode 2, the usual default:
 | U                  | Clean view: hide or show everything on top of the picture                                                                                                                      |
 | Tab                | The map: small, large, none                                                                                                                                                    |
 | /                  | The flight log: the list of flights, to replay or to save (see "Flight log and replay")                                                                                        |
+| Esc                | Settings (see "Settings, tutorial and the installed app")                                                                                                                      |
 
 There are two ways to take off and to land, as on the real aircraft:
 
@@ -552,6 +590,7 @@ or `land`, as described above.
 The camera: `?zoom=4`, `?ev=-1`, `?grid=thirds` and `?clean=1`.
 A training mission: `?mission=gates` (see "Training missions").
 The map: `?map=small`, `large` or `off`.
+The tutorial: `?tutorial=1` starts it, `?tutorial=0` keeps it away.
 Everywhere but on the test field the debug overlay also says how many tiles
 of land are drawn and whether more are on their way.
 

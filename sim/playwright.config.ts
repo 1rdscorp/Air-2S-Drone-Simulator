@@ -27,6 +27,20 @@ export default defineConfig({
   },
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // The tests begin as a pilot who has seen the tutorial; without that every test would
+    // start with its card on the picture. The tests of the tutorial ask for it.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${PORT}`,
+          localStorage: [{ name: 'air2s-sim.tutorial', value: 'seen' }],
+        },
+      ],
+    },
+    // The service worker would answer with files of an earlier build while a test looks
+    // at this one. The test of flying without a network allows it for itself.
+    serviceWorkers: 'block',
     trace: 'off',
     screenshot: 'only-on-failure',
   },

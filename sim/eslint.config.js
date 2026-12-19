@@ -26,6 +26,11 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    // The service worker of the installed app.
+    files: ['offline/**/*.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // Tools run with Node; parts of them run inside a browser page they open.
     files: ['scripts/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
