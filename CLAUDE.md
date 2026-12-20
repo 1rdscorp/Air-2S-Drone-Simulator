@@ -12,7 +12,7 @@ work. Reusable prompts are in `docs/PROMPTS.md`.
 
 ## Status
 
-Version 1.0.0 (Step 35, 2026-12-20): every step up to 35 is done but 09a, which waits
+Version 1.1.0 (1.0.0 was Step 35, 2026-12-20; 1.1.0 added free flight the same day): every step up to 35 is done but 09a, which waits
 for the owner's flight stick. Steps 36 to 39 (more aircraft) come after. Progress is the
 checklist in `docs/PLAN.md` section 6. Decisions taken along the way are in its decision
 log (section 9).
@@ -125,7 +125,8 @@ Notes for headless and cloud sessions:
   in its place, whatever `?env=` says), `?map=small|large|off` (the map, whatever was
   chosen with the Tab key), `?tutorial=1|0` (the tutorial starts, or stays away, whatever
   this browser has seen), `?hints=1|0` (the labels in the corner that name the keys),
-  `?welcome=1|0` (the welcome screen at the start, or straight to the landing pad).
+  `?welcome=1|0` (the welcome screen at the start, or straight to the landing pad),
+  `?free=1|0` (free flight, whatever is chosen in the settings).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
   setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
@@ -315,6 +316,24 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Not there yet: roofs with a slope; rooms inside buildings. Rays (`raycast`) see
   undersides of boxes only, not crowns of trees, but nothing flies by rays: see
   "Obstacle sensing".
+
+## Free flight
+
+- The app starts in free flight (the setting `freeFlight`, Settings → Flight, `?free=1|0`;
+  added 2026-12-20 on the owner's word): battery drain 0, signal range Infinity, obstacle
+  sensors off. `core/freeFlight.ts` is the plain numbers: `flightRules(free, real, named)`
+  gives the three rules in use; one named in the address (`?drain=`, `?range=`,
+  `?avoid=`) stays as the address says.
+- In `main.ts`, `realRules` is the three as they are with free flight off, `rulesInUse()`
+  what is flown by, and `applyRules()` (called by `applySettings`) takes a change into
+  use: it fills the battery when free flight comes on and says which it is. While
+  `sensorsHeldOff()`, the O key and the settings row only say why; the pilot's choice is
+  kept in `realRules.avoidance`.
+- **Browser tests begin with free flight off** (`playwright.config.ts`), because they
+  test battery, signal and sensors. A test with a storage of its own must say
+  `"freeFlight":false` in `air2s-sim.settings` unless it is about free flight
+  (`sim/e2e/freeFlight.spec.ts`). The flight model's own defaults are unchanged.
+- The height limit, wind, crashes and the return to home are not part of it.
 
 ## Battery and Return to Home
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-20
+
+- **Free flight**, a new setting (Settings → Flight) that a new pilot begins with: the
+  battery stays full, the controller's signal is never lost and the obstacle sensors are
+  off. Switched off, the aircraft has its real rules as in 1.0. A browser that already
+  has settings from 1.0 gets free flight too, until it is switched off there.
+
 ## 1.0.0 — 2026-12-20
 
 The first release: everything planned for the Air 2S is built.

@@ -9,6 +9,7 @@ import {
   SETTINGS_STORAGE_KEY,
   settingsFromAddress,
   settingsInUse,
+  SETTING_ADDRESS,
 } from './pilotSettings';
 
 describe('the settings kept in the browser', () => {
@@ -94,5 +95,13 @@ describe('the settings a visit begins with', () => {
       'failsafe',
       'grid',
     ]);
+  });
+
+  it('begin with free flight, and keep it switched off once the pilot has done so', () => {
+    expect(DEFAULT_PILOT_SETTINGS.freeFlight).toBe(true);
+    expect(parsePilotSettings({}).freeFlight).toBe(true);
+    expect(parsePilotSettings({ freeFlight: false }).freeFlight).toBe(false);
+    expect(parsePilotSettings({ freeFlight: 'no' }).freeFlight).toBe(true);
+    expect(SETTING_ADDRESS.freeFlight.name).toBe('free');
   });
 });

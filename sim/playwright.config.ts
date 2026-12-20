@@ -38,7 +38,12 @@ export default defineConfig({
             { name: 'air2s-sim.tutorial', value: 'seen' },
             // The labels in the corner are read and clicked by many tests.
             // The welcome screen would lie over every test; its own tests ask for it.
-            { name: 'air2s-sim.settings', value: '{"keyHints":true,"welcome":false}' },
+            // The tests fly by the real aircraft's rules: battery, signal and sensors.
+            // Free flight, which a new pilot begins with, has its own tests.
+            {
+              name: 'air2s-sim.settings',
+              value: '{"keyHints":true,"welcome":false,"freeFlight":false}',
+            },
           ],
         },
       ],

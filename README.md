@@ -46,6 +46,12 @@ Then open http://localhost:5173 in Chrome.
 
 ## Controls
 
+**Free flight.** The simulator starts in free flight: the battery stays full, the
+controller's signal is never lost, and the obstacle sensors are off. Settings (**Esc**) →
+Flight → **Free flight → Off** gives the aircraft its real rules back (battery, signal
+range and loss, obstacle sensing), which the sections below describe. `?free=0` in the
+address does the same for one visit.
+
 The aircraft starts on the ground with the motors off. Press **T** to take off: it climbs
 to 1.2 m and hovers. Fly with the keys below and press **T** again to land. The line at
 the bottom of the screen always says what the aircraft is doing and which key comes next.

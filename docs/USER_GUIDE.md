@@ -1,6 +1,6 @@
 # Air 2S Drone Simulator — User guide
 
-Version 1.0
+Version 1.1
 
 This guide is for the pilot. It leads from the first start to the things that take
 practice. Every key is also listed in the [README](../README.md); here they come in the
@@ -167,6 +167,18 @@ Things worth knowing:
 
 ## 5. What the aircraft does by itself
 
+### Free flight and real flight
+
+The simulator starts in **free flight**: the battery stays full, the controller's signal
+is never lost however far you fly, and the obstacle sensors are off. Nothing ends a
+flight but you (or a crash).
+
+Settings (**Esc**) → Flight → **Free flight → Off** gives the aircraft its real rules:
+the battery, the signal and the sensors described below. Fly that way once the sticks
+feel natural: it is what the real aircraft does. The choice is remembered.
+
+Everything else is the same in both: the height limit, wind, crashes, return to home.
+
 ### Battery
 
 A full battery lasts about 30 minutes, less when you fly fast, climb or fight the wind.
@@ -199,9 +211,9 @@ The aircraft does not climb higher than 120 m above the home point. **Q** change
 ### Obstacle sensing
 
 The aircraft sees ahead, behind, above and below, **not to the sides**. **O** chooses what
-it does:
+it does (with free flight off):
 
-- **Brake:** it stops in front of what is in the way. This is how the simulator starts.
+- **Brake:** it stops in front of what is in the way. This is how real flight starts.
 - **Bypass:** it flies round or over it while you hold the stick forward.
 - **Off:** it does nothing.
 
