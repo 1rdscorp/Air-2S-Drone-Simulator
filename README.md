@@ -388,6 +388,32 @@ change a setting while flying (M, the comma, I, O, Q, Y, Tab) change the same se
 A setting named in the address (`?stickmode=1`, for example) counts for that visit only
 and is not kept.
 
+### The welcome screen and the film "How to fly"
+
+The simulator opens with a **welcome screen**: its name and a menu, with the place you
+will fly in behind it. Choose a line with ↑ ↓ and Enter, with its number, or with a
+click.
+
+| No. | Line              | What it does                                                     |
+| --- | ----------------- | ---------------------------------------------------------------- |
+| 1   | Fly               | Closes the menu: you stand on the landing pad, ready to take off |
+| 2   | How to fly        | A film of three minutes                                          |
+| 3   | Training missions | The list of the six missions                                     |
+| 4   | Places            | The list of the six places                                       |
+| 5   | Flight log        | Your earlier flights, to watch again                             |
+| 6   | Settings          | The settings screen                                              |
+
+Nothing flies while the menu is open. To see it again later, press **Esc** and choose
+"Welcome screen → Open". If you would rather start on the landing pad every time, switch
+"Welcome screen at the start" off in the same place, or add `?welcome=0` to the address.
+
+**How to fly** is a short film in nine chapters, with a narrator and captions: what you
+can fly with, how to connect the DJI controller by cable, what the two sticks do, taking
+off, flying and the three flight modes, the camera, coming home, and what else there is.
+**Space** plays and pauses, **←** and **→** go from chapter to chapter, a click on the bar
+goes to that spot, and **Esc** goes back to the menu. With the sound switched off it
+runs silent with its captions. The narrator is the voice "Roger" of ElevenLabs.
+
 The top-right corner of the picture is empty. Settings → "Key hints in the corner" (or
 `?hints=1`) shows a column of labels there that name the keys and what is chosen; each
 can be clicked. Whatever this page says about a label in the corner needs that switch on.

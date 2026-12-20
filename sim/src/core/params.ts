@@ -82,6 +82,8 @@ export interface SimParams {
   sticks: boolean;
   /** The labels in the corner that name the keys. */
   hints: boolean;
+  /** The welcome screen with its menu, before the first flight (`?welcome=1|0`). */
+  welcome: boolean;
   /** View at start: chase, fpv (the drone's own camera) or free. */
   camera: CameraMode;
   /** Lets the camera gimbal tilt above level, up to +24°. Address name: `gimbalup`. */
@@ -154,6 +156,7 @@ export const DEFAULT_PARAMS: Readonly<SimParams> = {
   expo: DEFAULT_INPUT_SETTINGS.expo,
   sticks: true,
   hints: false,
+  welcome: true,
   camera: 'chase',
   gimbalUpward: false,
   zoom: 1,
@@ -287,6 +290,7 @@ export function parseParams(search: string): ParsedParams {
   params.expo = numberBetween('expo', 0, 1) ?? DEFAULT_PARAMS.expo;
   params.sticks = flag('sticks', DEFAULT_PARAMS.sticks);
   params.hints = flag('hints', DEFAULT_PARAMS.hints);
+  params.welcome = flag('welcome', DEFAULT_PARAMS.welcome);
   params.camera = oneOf('camera', CAMERA_MODES) ?? DEFAULT_PARAMS.camera;
   params.gimbalUpward = flag('gimbalup', DEFAULT_PARAMS.gimbalUpward);
   params.zoom = numberBetween('zoom', 1, AIR_2S_SPECS.camera.maxDigitalZoom) ?? DEFAULT_PARAMS.zoom;

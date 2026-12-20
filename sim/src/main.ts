@@ -192,6 +192,8 @@ import {
 } from './tutorial/tutorial';
 import { loadingTip } from './ui/loadingTips';
 import { SettingsMenu } from './ui/settingsMenu';
+import { HowToFilm } from './ui/howToFilm';
+import { WelcomeScreen } from './ui/welcomeScreen';
 import { formatShare, ON_OFF, type SettingsRow } from './ui/settingsRows';
 import { TutorialCard, type TutorialCardView } from './ui/tutorialCard';
 import { beepLevel, ObstacleBeeper } from './audio/obstacleBeeps';
@@ -1051,8 +1053,9 @@ function start(): void {
           : null,
       );
       refreshAutoLabel();
-      audio.setPaused(loop.paused);
-      speaker.setSilenced(audio.muted || loop.paused || document.hidden);
+      // The film has a voice of its own: nothing else is heard while it is open.
+      audio.setPaused(loop.paused || film.isOpen);
+      speaker.setSilenced(audio.muted || loop.paused || film.isOpen || document.hidden);
       const around = surroundings();
       audio.update(soundFrame(sim.state, listener(pose)), undefined, around);
       if (!loop.paused) {
@@ -1349,6 +1352,7 @@ function start(): void {
   };
   /** Loads a place the pilot or a test asked for: that is free flight, so a mission ends. */
   const loadWorld = (id: EnvId): Promise<boolean> => {
+    welcome.close();
     stopReplay();
     leaveMission();
     return loadPlace(id);
@@ -1551,6 +1555,7 @@ function start(): void {
         return;
       }
       const taken =
+        film.handleKey(event.code) ||
         joystickSetup.handleKey(event.code, performance.now()) ||
         worldMenu.handleKey(event.code) ||
         missionMenu.handleKey(event.code) ||
@@ -1558,6 +1563,7 @@ function start(): void {
         timeMenu.handleKey(event.code) ||
         qualityMenu.handleKey(event.code) ||
         settingsMenu.handleKey(event.code) ||
+        welcome.handleKey(event.code) ||
         worlds.loading ||
         replayKey(event.code) ||
         resultKey(event.code);
@@ -1827,6 +1833,7 @@ function start(): void {
    * mission for free flight. Resolves with whether the mission is being flown.
    */
   const startMission = async (id: MissionId | null): Promise<boolean> => {
+    welcome.close();
     if (id === null) {
       if (session.mission) {
         leaveMission();
@@ -1943,6 +1950,7 @@ function start(): void {
     if (!recording || worlds.loading) {
       return false;
     }
+    welcome.close();
     const { place, seed } = recording.summary;
     if (!worlds.isAvailable(place)) {
       return false;
@@ -2155,7 +2163,7 @@ function start(): void {
     id: string,
     group: string,
     label: string,
-    key: 'stickMonitor' | 'keyHints' | 'sound' | 'voice' | 'gimbalUpward',
+    key: 'stickMonitor' | 'keyHints' | 'welcome' | 'sound' | 'voice' | 'gimbalUpward',
     note = '',
   ): SettingsRow => ({
     kind: 'choice',
@@ -2381,6 +2389,38 @@ function start(): void {
     },
     {
       kind: 'action',
+      id: 'main-menu',
+      group: 'App',
+      label: 'Welcome screen',
+      note: () => 'The menu the simulator begins with · the flight waits meanwhile',
+      button: () => 'Open',
+      run: () => {
+        openWelcome();
+      },
+      closes: true,
+    },
+    onOff(
+      'welcome',
+      'App',
+      'Welcome screen at the start',
+      'welcome',
+      'Off: a visit begins on the landing pad, ready to fly',
+    ),
+    {
+      kind: 'action',
+      id: 'film',
+      group: 'App',
+      label: 'How to fly',
+      note: () => 'A film of three minutes: set up, take off, fly, come home',
+      button: () => 'Watch',
+      run: () => {
+        openWelcome();
+        film.show();
+      },
+      closes: true,
+    },
+    {
+      kind: 'action',
       id: 'tutorial',
       group: 'App',
       label: 'Tutorial',
@@ -2470,6 +2510,8 @@ function start(): void {
   const tutorialCard = new TutorialCard(requireElement('#tutorial'), endTutorial);
   const startTutorial = (): void => {
     void (async () => {
+      tutorialDue = false;
+      welcome.close();
       if (replay.active) {
         await endReplay();
       }
@@ -2524,6 +2566,93 @@ function start(): void {
     if (was === 'running' && tutorial.status === 'finished') {
       markTutorialSeen(storage);
       audio.playTone(missionTone('complete'));
+    }
+  };
+
+  // The welcome screen: the menu a visit begins with, over the place that is ready. The
+  // flight waits while it is open; the lists it opens lie on top of it and close it when
+  // something is chosen in them.
+  /** The tutorial waits for the welcome screen to close. */
+  let tutorialDue = false;
+  const film = new HowToFilm(requireElement('#howto-film'), {
+    onOpenChange: (open) => {
+      document.body.classList.toggle('film-open', open);
+      if (!open) {
+        // Back on the menu, Enter flies.
+        welcome.choose(0);
+      }
+    },
+  });
+  const welcome = new WelcomeScreen(requireElement('#welcome'), {
+    items: [
+      {
+        id: 'fly',
+        label: 'Fly',
+        note: 'Free flight · T takes off',
+        run: () => {
+          welcome.close();
+        },
+      },
+      {
+        id: 'film',
+        label: 'How to fly',
+        note: 'A film of three minutes: set up, take off, fly, come home',
+        run: () => {
+          film.show();
+        },
+      },
+      {
+        id: 'missions',
+        label: 'Training missions',
+        note: 'Six exercises with a clock and a score',
+        run: openMissionMenu,
+      },
+      {
+        id: 'places',
+        label: 'Places',
+        note: 'Test field, hills, mountains, ocean, beach, city',
+        run: openWorldMenu,
+      },
+      {
+        id: 'log',
+        label: 'Flight log',
+        note: 'Your flights, to watch again',
+        run: openFlightLog,
+      },
+      {
+        id: 'settings',
+        label: 'Settings',
+        note: 'Controls, sound, flight, display',
+        run: openSettings,
+      },
+    ],
+    subtitle: () => `Ready to fly · ${environmentInfo(worlds.current?.id ?? 'test').name}`,
+    footer: `v${__APP_VERSION__}`,
+    onOpenChange: (open) => {
+      document.body.classList.toggle('welcome-open', open);
+      if (!open) {
+        film.close();
+        if (tutorialDue) {
+          tutorialDue = false;
+          tutorial.start();
+        }
+      }
+      refreshStatus();
+    },
+  });
+  /** Back to the welcome screen, from a flight. */
+  const openWelcome = (): void => {
+    if (
+      !joystickSetup.isOpen &&
+      !worldMenu.isOpen &&
+      !missionMenu.isOpen &&
+      !flightLogMenu.isOpen &&
+      !timeMenu.isOpen &&
+      !qualityMenu.isOpen &&
+      !worlds.loading &&
+      !replay.active
+    ) {
+      welcome.show();
     }
   };
 
@@ -2613,6 +2742,7 @@ function start(): void {
       timeMenu.isOpen ||
       qualityMenu.isOpen ||
       settingsMenu.isOpen ||
+      welcome.isOpen ||
       worlds.loading;
     if (!busy) {
       if (shutter && !cameraButtons.shutter) {
@@ -3008,6 +3138,29 @@ function start(): void {
     }),
     startTutorial,
     stopTutorial: endTutorial,
+    getWelcome: () => ({ open: welcome.isOpen, item: welcome.item, film: film.snapshot() }),
+    openWelcome,
+    closeWelcome: () => {
+      welcome.close();
+    },
+    setFilm: (change) => {
+      if (change.open === true) {
+        openWelcome();
+        film.show();
+      } else if (change.open === false) {
+        film.close();
+      }
+      if (change.playing === false) {
+        film.pause();
+      }
+      if (change.chapter !== undefined || change.time !== undefined) {
+        film.seek(change.chapter ?? film.snapshot().chapter, change.time ?? 0);
+      }
+      if (change.playing === true) {
+        film.play();
+      }
+      film.refresh();
+    },
     getOffline: () => ({
       state: offline.state,
       canInstall: offline.canInstall,
@@ -3094,8 +3247,11 @@ function start(): void {
     if (replay.active && !flightLogMenu.isOpen && !timeMenu.isOpen && !worlds.loading) {
       replay.advance(Math.min(elapsed, MAX_FRAME_SECONDS));
     }
-    // Nothing flies while a place is being built; the view is still drawn.
-    loop.frame(worlds.loading ? 0 : elapsed);
+    // Nothing flies while a place is being built or the welcome screen is open; the
+    // view is still drawn.
+    loop.frame(worlds.loading || welcome.isOpen ? 0 : elapsed);
+    film.setSound(settings.sound, settings.volume);
+    film.update(Math.min(elapsed, 1));
     readCameraButtons();
     recorder.update(timeMs);
     stickMonitor.update(input);
@@ -3122,7 +3278,12 @@ function start(): void {
       startMission(params.mission).then((flown) => flown || loadWorld('test'))
     : loadWorld(worlds.isAvailable(wanted) ? wanted : 'test');
   void firstLoad.then(() => {
-    if (tutorialAtStart(params.tutorial, tutorialSeen(storage), params.mission !== null)) {
+    const guide = tutorialAtStart(params.tutorial, tutorialSeen(storage), params.mission !== null);
+    if (settings.welcome && !params.mission) {
+      // The tutorial begins when the pilot has chosen to fly.
+      tutorialDue = guide;
+      welcome.show();
+    } else if (guide) {
       tutorial.start();
     }
     if (params.mission) {

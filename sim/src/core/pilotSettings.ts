@@ -20,6 +20,8 @@ export interface PilotSettings {
   stickMonitor: boolean;
   /** The labels in the corner that name the keys. */
   keyHints: boolean;
+  /** The welcome screen with its menu, at the start of a visit. */
+  welcome: boolean;
   sound: boolean;
   /** Overall loudness, 0 to 1. */
   volume: number;
@@ -42,6 +44,7 @@ export const DEFAULT_PILOT_SETTINGS: Readonly<PilotSettings> = {
   expo: DEFAULT_PARAMS.expo,
   stickMonitor: DEFAULT_PARAMS.sticks,
   keyHints: DEFAULT_PARAMS.hints,
+  welcome: DEFAULT_PARAMS.welcome,
   sound: DEFAULT_PARAMS.sound,
   volume: DEFAULT_PARAMS.volume,
   voice: DEFAULT_PARAMS.voice,
@@ -63,6 +66,7 @@ export const SETTING_ADDRESS: Readonly<
   expo: { name: 'expo', param: 'expo' },
   stickMonitor: { name: 'sticks', param: 'sticks' },
   keyHints: { name: 'hints', param: 'hints' },
+  welcome: { name: 'welcome', param: 'welcome' },
   sound: { name: 'sound', param: 'sound' },
   volume: { name: 'volume', param: 'volume' },
   voice: { name: 'voice', param: 'voice' },
@@ -92,6 +96,7 @@ export function parsePilotSettings(stored: unknown): PilotSettings {
     expo: share(given.expo, base.expo),
     stickMonitor: flag(given.stickMonitor, base.stickMonitor),
     keyHints: flag(given.keyHints, base.keyHints),
+    welcome: flag(given.welcome, base.welcome),
     sound: flag(given.sound, base.sound),
     volume: share(given.volume, base.volume),
     voice: flag(given.voice, base.voice),

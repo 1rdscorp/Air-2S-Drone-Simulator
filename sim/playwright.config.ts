@@ -37,7 +37,8 @@ export default defineConfig({
           localStorage: [
             { name: 'air2s-sim.tutorial', value: 'seen' },
             // The labels in the corner are read and clicked by many tests.
-            { name: 'air2s-sim.settings', value: '{"keyHints":true}' },
+            // The welcome screen would lie over every test; its own tests ask for it.
+            { name: 'air2s-sim.settings', value: '{"keyHints":true,"welcome":false}' },
           ],
         },
       ],

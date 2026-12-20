@@ -34,6 +34,8 @@ in its decision log (section 9).
     six missions, the score, the markers drawn in the world.
   - `sim/src/map/` — the map: what it shows and its picture of the land, as plain numbers.
   - `sim/src/tutorial/` — the tutorial: its steps and words, as plain numbers.
+  - `sim/src/howto/` — the film "How to fly": its chapters and words, and its clock, as
+    plain numbers. `sim/public/howto/` holds the nine sound files of its voice.
   - `sim/src/offline/` — the installed app: the list of files to keep, and the part that
     asks the browser to keep them. `sim/offline/sw.js` is the service worker itself.
   - `sim/src/log/` — the flight log: writing a flight down, the log kept in the browser,
@@ -119,7 +121,8 @@ Notes for headless and cloud sessions:
   `?mission=first|gates|pier|wind|lighthouse|night` (starts with that training mission,
   in its place, whatever `?env=` says), `?map=small|large|off` (the map, whatever was
   chosen with the Tab key), `?tutorial=1|0` (the tutorial starts, or stays away, whatever
-  this browser has seen), `?hints=1|0` (the labels in the corner that name the keys).
+  this browser has seen), `?hints=1|0` (the labels in the corner that name the keys),
+  `?welcome=1|0` (the welcome screen at the start, or straight to the landing pad).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
   setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
@@ -618,6 +621,50 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Not there yet: roads and a place's own colours on the map, the way flown drawn in
   the world, sound and messages in a replay, an hour that moves on in a replay.
   Nothing here was seen on a real graphics card.
+
+## Welcome screen and the film
+
+- A visit begins with the welcome screen (`ui/welcomeScreen.ts`, `#welcome`): the name
+  and a menu (Fly, How to fly, Training missions, Places, Flight log, Settings) over the
+  place that is ready. Added 2026-12-20 on the owner's word, outside the numbered steps.
+  It is the setting `welcome` (`?welcome=1|0`, Settings → App); a mission named in the
+  address begins without it. Lines are `.wl-item[data-welcome]`; `welcomeKey` is what a
+  key means there.
+- While it is open nothing flies: the loop is given no time (`loop.frame(0)`, as while a
+  place loads), not paused, so the lists that open on top of it (and pause by
+  `onScreenOpenChange`) cannot leave the flight paused. The body has the class
+  `welcome-open`, which takes the flight display off the picture. `loadWorld`,
+  `startMission`, `startReplay` and `startTutorial` close it.
+- The tutorial of a first visit waits for it to close (`tutorialDue` in `main.ts`).
+- Browser tests begin with the welcome screen off (`playwright.config.ts`). A test with
+  a storage of its own must say `"welcome":false` in `air2s-sim.settings`, or it starts
+  behind the menu; the tests of the screen itself use an empty storage
+  (`sim/e2e/welcome.spec.ts`).
+- The film "How to fly" (`#howto-film`, `ui/howToFilm.ts`) is not a video file: its
+  pictures are drawn on a 2D canvas from the chapter and the second in it
+  (`ui/howToDraw.ts`, on a sheet of 1280 × 720) and from nothing else, so the same
+  moment always looks the same. `howto/film.ts` has the chapters (`FILM`: the length of
+  each sound file and when each sentence begins, which are the captions) and `FilmClock`.
+- Its voice is nine sound files, `sim/public/howto/<chapter>.mp3`, spoken by the
+  premade voice "Roger" of ElevenLabs (voice id `CwhRBWXzGAHq8TQ4Fs17`, model
+  `eleven_v4`), made mono at 64 kbit/s with ffmpeg. They are the only recorded sound in
+  the simulator. To change what is said: record that chapter again with the same voice,
+  measure its length (`ffprobe`) and the starts of its sentences, and put both into
+  `FILM`; the drawing of that chapter is timed by the same seconds.
+- The clock runs by real time and follows the sound file where the two come apart
+  (`FilmClock.follow`). Without the file, without a network on a first visit, or with
+  the sound switched off the film runs silent with its captions (`data-voice`:
+  `silent`, `playing`, `failed`). While the film is open the simulator's own sound and
+  spoken messages are silent.
+- Test hook: `getWelcome()` (`open`, `item`, and `film`: `open`, `chapter`, `chapterId`,
+  `time`, `position`, `duration`, `playing`, `ended`, `caption`, `voice`),
+  `openWelcome()`, `closeWelcome()`, `setFilm({ open?, chapter?, time?, playing? })`
+  (draws the moment).
+- What the film says must stay true: when a key, a button or the steps for the DJI
+  controller change, change the chapter that names them (words, drawing and sound file).
+- Not there yet: a gamepad that works the menu, a film for the camera's features and the
+  automatic flights, captions in other languages. Nobody here has heard the film: the
+  files were made and measured, not listened to.
 
 ## Settings, tutorial and the installed app
 
@@ -1187,7 +1234,8 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 
 ## Sound
 
-- All sound is generated in code; there are no sound files. `sim/src/audio/soundModel.ts`
+- All sound of the flight is generated in code; there are no sound files for it. (The
+  one exception is the voice of the film "How to fly"; see "Welcome screen and the film".) `sim/src/audio/soundModel.ts`
   works out from the simulation state what should be heard (motor notes, loudness, rushing
   air, tones for flight events) and is plain, unit-tested code. `audioEngine.ts` plays it
   with Web Audio and only adds the smooth changes. Sound never changes the simulation.
@@ -1247,7 +1295,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
   the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label`,
-  `#limit-label`, `#auto-label`, `#mission-label`, `#mission-overlay`, `#mission-menu`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log`, `#tutorial`, `#settings-label`, `#settings-menu` and `#camera-overlay` among them; a new overlay has to be
+  `#limit-label`, `#auto-label`, `#mission-label`, `#mission-overlay`, `#mission-menu`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log`, `#tutorial`, `#settings-label`, `#settings-menu`, `#welcome`, `#howto-film` and `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with

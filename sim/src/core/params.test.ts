@@ -380,3 +380,11 @@ describe('the key hints in the address', () => {
     expect(parseParams('?hints=1').params.hints).toBe(true);
   });
 });
+
+describe('the welcome screen in the address', () => {
+  it('is there unless the address says otherwise', () => {
+    expect(parseParams('').params.welcome).toBe(true);
+    expect(parseParams('?welcome=0').params.welcome).toBe(false);
+    expect(parseParams('?welcome=1').params.welcome).toBe(true);
+  });
+});

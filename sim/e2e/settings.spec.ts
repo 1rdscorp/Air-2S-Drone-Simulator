@@ -185,7 +185,10 @@ test.describe('key hints', () => {
       origins: [
         {
           origin: 'http://localhost:4173',
-          localStorage: [{ name: 'air2s-sim.tutorial', value: 'seen' }],
+          localStorage: [
+            { name: 'air2s-sim.tutorial', value: 'seen' },
+            { name: 'air2s-sim.settings', value: '{"welcome":false}' },
+          ],
         },
       ],
     },
@@ -231,8 +234,18 @@ test.describe('loading screen', () => {
 });
 
 test.describe('tutorial', () => {
-  // A pilot who has never been here.
-  test.use({ storageState: { cookies: [], origins: [] } });
+  // A pilot who has not seen the tutorial. (The welcome screen has tests of its own.)
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: 'http://localhost:4173',
+          localStorage: [{ name: 'air2s-sim.settings', value: '{"welcome":false}' }],
+        },
+      ],
+    },
+  });
 
   test('begins by itself on a first visit and is ticked off by the flight', async ({ page }) => {
     await open(page, '?paused=1&wind=0');

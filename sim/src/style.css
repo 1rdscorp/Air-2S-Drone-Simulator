@@ -2094,3 +2094,243 @@ body.replaying #camera-strip {
   cursor: pointer;
   pointer-events: auto;
 }
+
+/* ---- The welcome screen and the film "How to fly" ------------------------------------ */
+
+#welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  background: linear-gradient(
+    90deg,
+    rgb(13 17 23 / 94%) 0,
+    rgb(13 17 23 / 82%) 34%,
+    rgb(13 17 23 / 22%) 72%,
+    rgb(13 17 23 / 0%) 100%
+  );
+  color: #e6edf3;
+}
+
+#welcome[hidden],
+#howto-film[hidden] {
+  display: none;
+}
+
+/* Nothing of the flight display lies on the picture behind the menu. */
+body.welcome-open #hud,
+body.welcome-open #flight-status,
+body.welcome-open #camera-overlay,
+body.welcome-open #mission-overlay,
+body.welcome-open #tutorial,
+body.welcome-open #minimap,
+body.welcome-open #corner-labels,
+body.welcome-open #stick-monitor,
+body.welcome-open #build-label {
+  display: none !important;
+}
+
+.wl-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(520px, 100%);
+  max-height: 100vh;
+  overflow: auto;
+  padding: 32px 24px 32px clamp(24px, 6vw, 84px);
+}
+
+.wl-kicker {
+  margin: 0 0 6px;
+  color: #ffd166;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.wl-title {
+  margin: 0;
+  font-size: clamp(30px, 4.4vw, 46px);
+  font-weight: 800;
+  line-height: 1.08;
+}
+
+.wl-subtitle {
+  margin: 10px 0 26px;
+  color: rgb(230 237 243 / 70%);
+  font-size: 15px;
+}
+
+.wl-menu {
+  display: grid;
+  gap: 6px;
+}
+
+.wl-item {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 0 12px;
+  align-items: baseline;
+  padding: 11px 14px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0 10px 10px 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wl-item.highlighted {
+  border-left-color: #ffd166;
+  background: rgb(255 255 255 / 9%);
+}
+
+.wl-key {
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgb(230 237 243 / 30%);
+  border-radius: 6px;
+  color: rgb(230 237 243 / 70%);
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.wl-item.highlighted .wl-key {
+  border-color: #ffd166;
+  color: #ffd166;
+}
+
+.wl-label {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.wl-item:first-child .wl-label {
+  font-size: 26px;
+}
+
+.wl-note {
+  grid-column: 2;
+  color: rgb(230 237 243 / 62%);
+  font-size: 13px;
+}
+
+.wl-hint,
+.wl-footer {
+  margin: 22px 0 0;
+  color: rgb(230 237 243 / 55%);
+  font-size: 12px;
+}
+
+.wl-footer {
+  margin-top: 6px;
+}
+
+#howto-film {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #080b10;
+  color: #e6edf3;
+}
+
+.hf-frame {
+  width: min(1120px, 100%, calc((100vh - 190px) * 16 / 9));
+}
+
+.hf-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #0b0f15;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+  cursor: pointer;
+}
+
+.hf-caption {
+  min-height: 2.9em;
+  margin: 12px 4px 8px;
+  font-size: 17px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.hf-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.hf-button {
+  min-width: 40px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgb(230 237 243 / 22%);
+  border-radius: 8px;
+  background: #161b22;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.hf-button:hover {
+  border-color: #ffd166;
+}
+
+.hf-close {
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.hf-track {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  align-items: center;
+  height: 36px;
+}
+
+.hf-part {
+  flex: 1 1 0;
+  height: 8px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 16%);
+  cursor: pointer;
+}
+
+.hf-part:hover {
+  height: 12px;
+}
+
+.hf-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #ffd166;
+}
+
+.hf-time {
+  min-width: 92px;
+  color: rgb(230 237 243 / 70%);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.hf-hint {
+  text-align: center;
+}
