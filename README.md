@@ -378,7 +378,8 @@ corner) for the settings screen. It has everything that can be set, in five grou
 - **Flight:** obstacle sensing, the height limit, the height a return to home climbs to,
   what the aircraft does when the signal is lost, and whether the camera may tilt above
   level.
-- **Display:** the map, the grid lines, and the way to the graphics settings.
+- **Display:** the map, the grid lines, the key hints in the corner, and the way to the
+  graphics settings.
 - **App:** the tutorial, installing the app, and putting every setting back as it began.
 
 Click a setting, or use the keyboard: ↑ ↓ choose a line, ← → change it, Enter presses a
@@ -386,6 +387,10 @@ button, Esc closes. Every change counts at once and is kept in the browser. The 
 change a setting while flying (M, the comma, I, O, Q, Y, Tab) change the same settings.
 A setting named in the address (`?stickmode=1`, for example) counts for that visit only
 and is not kept.
+
+The top-right corner of the picture is empty. Settings → "Key hints in the corner" (or
+`?hints=1`) shows a column of labels there that name the keys and what is chosen; each
+can be clicked. Whatever this page says about a label in the corner needs that switch on.
 
 The **tutorial** starts by itself the first time the simulator is opened: a card on the
 left asks for one thing at a time (take off, climb to 10 m, turn, fly 30 m away, tilt the

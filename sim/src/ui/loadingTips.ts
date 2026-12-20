@@ -5,7 +5,7 @@
  */
 export const LOADING_TIPS: readonly string[] = [
   'T takes off and lands. H brings the aircraft home.',
-  'Esc opens the settings: controls, sound, flight and the app.',
+  'Esc opens the settings: controls, sound, flight and the app. Each line names its key.',
   'E lists the places to fly. L sets the time of day and the weather.',
   '1, 2 and 3 are Cine, Normal and Sport mode. In Sport the obstacle sensors are off.',
   'V changes the view: behind the aircraft, its own camera, or a free camera.',

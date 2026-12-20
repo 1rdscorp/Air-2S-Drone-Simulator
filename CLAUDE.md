@@ -119,7 +119,7 @@ Notes for headless and cloud sessions:
   `?mission=first|gates|pier|wind|lighthouse|night` (starts with that training mission,
   in its place, whatever `?env=` says), `?map=small|large|off` (the map, whatever was
   chosen with the Tab key), `?tutorial=1|0` (the tutorial starts, or stays away, whatever
-  this browser has seen).
+  this browser has seen), `?hints=1|0` (the labels in the corner that name the keys).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
   setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
@@ -629,6 +629,10 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   `changeSettings(patch)` changes both, applies them (`applySettings`) and saves. A key
   that changes one of these settings must go through it. Obstacle sensing, the height
   limit, the map and the graphics keep their own files and keys.
+- The labels in the corner (`#corner-labels`) are hidden unless the body has the class
+  `key-hints` (the setting `keyHints`, `?hints=1`); `#status-badge` and a stick label
+  with `needs-setup` always show. Browser tests begin with the setting on
+  (`playwright.config.ts`), so a test may read and click a label.
 - A new setting: add it to `PilotSettings` (with its address name in `SETTING_ADDRESS`),
   apply it in `applySettings`, and give it a row in `settingsRows` in `main.ts`.
 - The screen is `ui/settingsMenu.ts` (`#settings-menu`, key Esc, label
