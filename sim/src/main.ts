@@ -235,6 +235,9 @@ import { TEST_FIELD_LIGHTING } from './world/testField';
 import { WorldManager } from './world/worldManager';
 
 /** The view reaches at least this far, in metres; further in a place with far haze. */
+/** The user guide, as GitHub shows it. */
+const USER_GUIDE_URL =
+  'https://github.com/1rdscorp/Air-2S-Drone-Simulator/blob/main/docs/USER_GUIDE.md';
 const MIN_VIEW_DISTANCE_M = 5000;
 /** In haze or fog it reaches only as far as anything can be seen, but at least this far. */
 const MIN_FOG_VIEW_DISTANCE_M = 200;
@@ -1298,6 +1301,8 @@ function start(): void {
   const bootScreen = requireElement('#boot-screen');
   /** How many loading screens there have been; each has the next tip. */
   let loadings = 0;
+  /** Why a place did not come, kept to be said once the place to fall back on is there. */
+  let placeFailure: string | null = null;
   const worlds = new WorldManager(scene, ENVIRONMENTS, {
     onLoading: (name, progress) => {
       if (loadingScreen.hidden) {
@@ -1331,6 +1336,11 @@ function start(): void {
         },
       });
       toasts.clear();
+      if (placeFailure) {
+        // A new place wipes the messages of the old flight; this one is about now.
+        toasts.push({ key: 'world', text: placeFailure, kind: 'warning' }, loop.simTime);
+        placeFailure = null;
+      }
       worldLabel.textContent = worldLabelText(environment.name);
       loadingScreen.hidden = true;
       drawNow();
@@ -1341,6 +1351,7 @@ function start(): void {
       toasts.push({ key: 'world', text: `${name}: ${message}`, kind: 'warning' }, loop.simTime);
       // A place that broke while it was being built leaves nothing to fly in.
       if (worlds.status === 'failed' && name !== environmentInfo('test').name) {
+        placeFailure = `${name}: ${message}`;
         leaveMission();
         void worlds.load('test', params.seed, quality.detail);
       }
@@ -2627,7 +2638,8 @@ function start(): void {
       },
     ],
     subtitle: () => `Ready to fly · ${environmentInfo(worlds.current?.id ?? 'test').name}`,
-    footer: `v${__APP_VERSION__}`,
+    footer: `Version ${__APP_VERSION__}`,
+    guide: { label: 'User guide', url: USER_GUIDE_URL },
     onOpenChange: (open) => {
       document.body.classList.toggle('welcome-open', open);
       if (!open) {

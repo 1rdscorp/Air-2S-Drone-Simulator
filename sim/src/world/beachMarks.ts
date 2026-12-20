@@ -228,6 +228,9 @@ export function umbrellaTop(distance: number, margin = 0): number | null {
   return UMBRELLA.tip - (UMBRELLA.tip - UMBRELLA.edge) * share;
 }
 
+/** Side of a square of the umbrellas' lookup grid, in metres. */
+const UMBRELLA_CELL_M = 6;
+
 export interface BeachMarksLayout {
   /** Where the pier leaves the land, and the way it runs. */
   pier: { x: number; z: number; headingDeg: number };
@@ -269,6 +272,14 @@ export class BeachMarks {
   private readonly towerFrame: Frame;
   /** The stretch of sand the umbrellas stand on, with room for their canopies. */
   private readonly umbrellaField: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /**
+   * The umbrellas sorted into squares of the field, each under every square its canopy
+   * reaches into: a spot is then compared with the few umbrellas near it, not with all.
+   * The flight asks many times a step, and the start of the place is in this field.
+   */
+  private readonly umbrellaCells: (readonly BeachMarksLayout['umbrellas'][number][])[] = [];
+  private umbrellaColumns = 0;
+  private umbrellaRows = 0;
 
   /**
    * @param level height of the still sea
@@ -290,6 +301,37 @@ export class BeachMarks {
       field.maxZ = Math.max(field.maxZ, umbrella.z + reach);
     }
     this.umbrellaField = field;
+    if (layout.umbrellas.length === 0) {
+      return;
+    }
+    this.umbrellaColumns = Math.ceil((field.maxX - field.minX) / UMBRELLA_CELL_M) || 1;
+    this.umbrellaRows = Math.ceil((field.maxZ - field.minZ) / UMBRELLA_CELL_M) || 1;
+    const cells: BeachMarksLayout['umbrellas'][number][][] = [];
+    for (let i = 0; i < this.umbrellaColumns * this.umbrellaRows; i += 1) {
+      cells.push([]);
+    }
+    for (const umbrella of layout.umbrellas) {
+      const fromColumn = this.umbrellaColumn(umbrella.x - reach);
+      const toColumn = this.umbrellaColumn(umbrella.x + reach);
+      const fromRow = this.umbrellaRow(umbrella.z - reach);
+      const toRow = this.umbrellaRow(umbrella.z + reach);
+      for (let row = fromRow; row <= toRow; row += 1) {
+        for (let column = fromColumn; column <= toColumn; column += 1) {
+          cells[row * this.umbrellaColumns + column]?.push(umbrella);
+        }
+      }
+    }
+    this.umbrellaCells = cells;
+  }
+
+  private umbrellaColumn(x: number): number {
+    const column = Math.floor((x - this.umbrellaField.minX) / UMBRELLA_CELL_M);
+    return Math.min(Math.max(column, 0), this.umbrellaColumns - 1);
+  }
+
+  private umbrellaRow(z: number): number {
+    const row = Math.floor((z - this.umbrellaField.minZ) / UMBRELLA_CELL_M);
+    return Math.min(Math.max(row, 0), this.umbrellaRows - 1);
   }
 
   /** The landing mark on the head of the pier, in the world: where it is and how high. */
@@ -350,7 +392,12 @@ export class BeachMarks {
       return null;
     }
     let highest: number | null = null;
-    for (const umbrella of this.layout.umbrellas) {
+    const near =
+      this.umbrellaCells[this.umbrellaRow(z) * this.umbrellaColumns + this.umbrellaColumn(x)];
+    if (!near) {
+      return null;
+    }
+    for (const umbrella of near) {
       const top = umbrellaTop(Math.hypot(x - umbrella.x, z - umbrella.z), this.margin);
       if (top !== null) {
         highest = Math.max(highest ?? -Infinity, umbrella.ground + top);

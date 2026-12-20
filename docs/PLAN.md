@@ -591,8 +591,16 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       without a network. A first screen shows while the program arrives, and the
       loading screen of a place says what the place is and gives a tip. Installing was
       not tried in a real Chrome; see the decision log._
-- [ ] **35 — Performance pass and release 1.0** — profiling per environment, lazy
+- [x] **35 — Performance pass and release 1.0** — profiling per environment, lazy
       loading per environment, user guide, version 1.0.
+      _Done 2026-12-20. Every place was measured (`docs/PERFORMANCE.md`, made by
+      `sim/scripts/profile-places.mjs`): the simulation costs at most 1.3 % of a
+      processor core anywhere, and the one hot spot found, the Beach's umbrellas, was
+      fixed. Places are fetched when they are first flown in, so a visit begins with
+      896 kB of code instead of 1,040 kB. The user guide is `docs/USER_GUIDE.md`,
+      linked from the welcome screen. The version is 1.0.0 (`CHANGELOG.md`). Nothing
+      was measured on a real graphics card; the report ends with a checklist for the
+      owner's machine._
 
 ### Milestone 7 — More aircraft (after release 1.0)
 
@@ -999,6 +1007,13 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-20 — after step 34 — The film's voice is nine recorded sound files (about 1.3 MB together), spoken by the voice "Roger" of ElevenLabs, as the owner asked. — They are the only sound in the simulator that is not made in code. The flight's own sounds stay generated.
 - 2026-12-20 — step 34 — The labels in the top-right corner are off unless the pilot switches them on (Settings → Key hints in the corner, `?hints=1`). Only "Paused" and a flight stick that needs its setup still show there. — The owner asked for them off the picture; the settings screen names every key on its lines, and the tutorial's last card names Esc. Browser tests begin with them on, because many read and click them.
 - 2026-12-19 — step 34 — Not done: touch controls for a phone, settings for the weather and the place (they have their own screens), a tutorial for the camera and the automatic flights, a sign that a newer version is waiting, a choice of language. Not verified: installing in a real Chrome and the browser's install offer (headless Chromium never makes it), the app on a phone, the look of anything on a real graphics card.
+- 2026-12-20 — step 35 — Every place but the test field is a file of its own, fetched when it is first flown in (`create` in `world/catalogue.ts` may give a promise); Three.js is a file of its own too. — Measured: a visit fetches 896 kB of code instead of 1,040 kB, and a place adds 34 to 116 kB. The test field stays in the first file because it is small and is the place to fall back on. The gain is modest because most of the code is Three.js and the simulator itself, not the places.
+- 2026-12-20 — step 35 — A place whose code does not arrive (no network on a first visit to it) is reported in words and the test field is loaded instead. The installed app keeps every file, so there all six places fly without a network. — The service worker's list is every file of the build, the places' files included.
+- 2026-12-20 — step 35 — Performance is reported per place in `docs/PERFORMANCE.md`: counts, code fetched, memory and the cost of a step of the simulation. The time of a picture there is the software renderer's and is only for comparing places and releases. — No graphics card in a cloud session; a made-up frame rate would be worse than none. The owner's machine has a checklist at the end of the report.
+- 2026-12-20 — step 35 — The only change to the simulation's speed: the Beach's umbrellas are sorted into a grid of 6 m squares (`BeachMarks`). — The profile showed one function with a third of the Beach's step time: every question about what is solid over the sand compared the spot with every umbrella. A hover at the start went from 150 µs to 79 µs a step. Trees are the next largest cost, a fifth of a step, and were left.
+- 2026-12-20 — step 35 — The user guide is a Markdown file in the repository (`docs/USER_GUIDE.md`), linked from the welcome screen's corner; it opens on GitHub in a tab of its own. — GitHub shows Markdown with a table of contents, and nothing new has to be built or kept in step with the app's look. It needs a network; the film "How to fly" is what works without one.
+- 2026-12-20 — step 35 — Version 1.0.0: `sim/package.json`, shown on the welcome screen and in the debug overlay, and part of the service worker's version. `CHANGELOG.md` says what 1.0 is and what it is not. A tag and a GitHub release are the owner's to make: sessions here push to their own branch only.
+- 2026-12-20 — step 35 — Not done: a frame rate measured on a real graphics card, leaving unused parts of Three.js out of the first file, a cache for trees, the user guide inside the app or in other languages. Step 09a (the owner's WINWING stick) is still open and is not part of 1.0.
 
 ## Sources
 

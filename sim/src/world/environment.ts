@@ -109,6 +109,10 @@ export interface EnvironmentInfo {
   name: string;
   /** One line about the place. */
   summary: string;
-  /** Makes the place, or null when it has not been built yet (a later step). */
-  create: (() => Environment) | null;
+  /**
+   * Makes the place, or null when it has not been built yet. A place may arrive later:
+   * its code is fetched only when it is first flown in, so a visit does not wait for
+   * places it never opens.
+   */
+  create: (() => Environment | Promise<Environment>) | null;
 }

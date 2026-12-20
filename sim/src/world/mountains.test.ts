@@ -16,9 +16,9 @@ async function loaded(seed = 1) {
 }
 
 describe('Mountains', () => {
-  it('is in the list of places, after the hills, and can be built', () => {
+  it('is in the list of places, after the hills, and can be built', async () => {
     expect(ENVIRONMENTS[2]?.id).toBe('mountains');
-    expect(environmentInfo('mountains').create?.()).toBeInstanceOf(Mountains);
+    expect(await environmentInfo('mountains').create?.()).toBeInstanceOf(Mountains);
   });
 
   it('is level ground before it is loaded', () => {

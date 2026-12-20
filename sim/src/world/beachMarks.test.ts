@@ -205,6 +205,34 @@ describe('the marks of a beach', () => {
     expect(wide.topAt(70 + UMBRELLA.radius + 0.2, 4)).not.toBeNull();
   });
 
+  it('finds among many umbrellas the same top as looking at every one', () => {
+    // Rows of umbrellas close enough for canopies to overlap, on sand that rises.
+    const many: BeachMarksLayout['umbrellas'][number][] = [];
+    for (let i = 0; i < 90; i += 1) {
+      const x = -180 + (i % 30) * 3.1 + ((i * 7) % 5) * 0.3;
+      const z = -4 + Math.floor(i / 30) * 4.3 + ((i * 3) % 4) * 0.4;
+      many.push({ x, z, ground: 1 + z * 0.05, colour: 0 });
+    }
+    const margin = 0.25;
+    const crowded = new BeachMarks({ ...layout, umbrellas: many }, 0, margin);
+
+    let covered = 0;
+    for (let x = -186; x <= -84; x += 0.37) {
+      for (let z = -9; z <= 11; z += 0.41) {
+        let expected: number | null = null;
+        for (const umbrella of many) {
+          const top = umbrellaTop(Math.hypot(x - umbrella.x, z - umbrella.z), margin);
+          if (top !== null) {
+            expected = Math.max(expected ?? -Infinity, umbrella.ground + top);
+          }
+        }
+        expect(crowded.topAt(x, z)).toBe(expected);
+        covered += expected === null ? 0 : 1;
+      }
+    }
+    expect(covered).toBeGreaterThan(2000);
+  });
+
   it('copes with a beach without umbrellas', () => {
     const bare = new BeachMarks({ ...layout, umbrellas: [] }, 0);
 
