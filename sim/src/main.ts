@@ -229,6 +229,13 @@ import { timeLabelText, TimeMenu } from './ui/timeMenu';
 import { ToastList } from './ui/toasts';
 import { WorldMenu, worldLabelText } from './ui/worldMenu';
 import type { Gap } from './world/collision';
+import {
+  flightRules,
+  type FlightRules,
+  FREE_FLIGHT_AVOID_LABEL,
+  FREE_FLIGHT_AVOID_MESSAGE,
+  freeFlightMessage,
+} from './core/freeFlight';
 import { ENVIRONMENTS, environmentInfo } from './world/catalogue';
 import type { EnvId } from './world/environment';
 import { TEST_FIELD_LIGHTING } from './world/testField';
@@ -708,19 +715,33 @@ function start(): void {
   };
 
   // Simulation and loop. The simulation only changes in `step`; `render` only reads it.
+  // The rules of the real aircraft that free flight takes away. `realRules` is what they
+  // are with free flight off: the obstacle sensors as the address asks for, else as the
+  // pilot chose on an earlier visit, else they brake.
+  const realRules: FlightRules = {
+    drain: params.drain,
+    signalRange: params.signalRange ?? AIR_2S_SPECS.transmission.maxDistanceFccM,
+    avoidance: params.avoidance ?? loadAvoidance(storage),
+  };
+  const rulesNamed = {
+    drain: namedInAddress('drain'),
+    signalRange: namedInAddress('range'),
+    avoidance: namedInAddress('avoid'),
+  };
+  const rulesInUse = (): FlightRules => flightRules(settings.freeFlight, realRules, rulesNamed);
+  /** Whether free flight keeps the obstacle sensors off, whatever the pilot chose. */
+  const sensorsHeldOff = (): boolean => settings.freeFlight && !rulesNamed.avoidance;
   const sim = new Simulation({
     gimbalUpward: settings.gimbalUpward,
-    drain: params.drain,
+    drain: rulesInUse().drain,
     startBattery: params.battery,
     returnAltitude: settings.returnAltitude,
-    // The obstacle sensors: what the address asks for, else what the pilot chose on an
-    // earlier visit, else they brake.
-    avoidance: params.avoidance ?? loadAvoidance(storage),
+    avoidance: rulesInUse().avoidance,
     // The height limit: what the address asks for, else what the pilot chose with the
     // Q key, else the 120 m of a new aircraft. No distance limit unless one is asked for.
     maxHeight: params.maxHeight ?? loadHeightLimit(storage),
     maxDistance: params.maxDistance ?? Infinity,
-    signalRange: params.signalRange ?? AIR_2S_SPECS.transmission.maxDistanceFccM,
+    signalRange: rulesInUse().signalRange,
     failsafe: settings.failsafe,
   });
   const beeper = new ObstacleBeeper();
@@ -1684,13 +1705,23 @@ function start(): void {
   const avoidLabel = requireElement('#avoid-label');
   let shownAvoidLabel = '';
   const refreshAvoidLabel = (): void => {
-    const text = avoidanceLabelText(sim.flightOptions.avoidance, currentControls().mode);
+    const text = sensorsHeldOff()
+      ? FREE_FLIGHT_AVOID_LABEL
+      : avoidanceLabelText(sim.flightOptions.avoidance, currentControls().mode);
     if (text !== shownAvoidLabel) {
       shownAvoidLabel = text;
       avoidLabel.textContent = text;
     }
   };
   const chooseAvoidance = (mode: AvoidanceMode): void => {
+    if (sensorsHeldOff()) {
+      toasts.push(
+        { key: 'avoidance', text: FREE_FLIGHT_AVOID_MESSAGE, kind: 'info' },
+        loop.simTime,
+      );
+      return;
+    }
+    realRules.avoidance = mode;
     sim.setAvoidance(mode);
     saveAvoidance(storage, mode);
     toasts.push(
@@ -1701,6 +1732,36 @@ function start(): void {
   };
   const nextAvoidanceMode = (): void => {
     chooseAvoidance(nextAvoidance(sim.flightOptions.avoidance));
+  };
+  /**
+   * Takes the rules into use after free flight was switched on or off. A mission that
+   * flies with a clear signal keeps it; what it gives back afterwards is the new range.
+   */
+  let rulesFree = settings.freeFlight;
+  const applyRules = (): void => {
+    const rules = rulesInUse();
+    sim.setDrain(rules.drain);
+    sim.setAvoidance(rules.avoidance);
+    if (beforeMission) {
+      beforeMission.signalRange = rules.signalRange;
+      if (!session.mission?.setup.clearSignal) {
+        sim.setSignalRange(rules.signalRange);
+      }
+    } else {
+      sim.setSignalRange(rules.signalRange);
+    }
+    if (settings.freeFlight !== rulesFree) {
+      rulesFree = settings.freeFlight;
+      if (rulesFree && rules.drain === 0) {
+        // A battery that was nearly empty would still bring the aircraft down.
+        sim.setBattery(params.battery);
+      }
+      toasts.push(
+        { key: 'free-flight', text: freeFlightMessage(rulesFree), kind: 'info' },
+        loop.simTime,
+      );
+    }
+    refreshAvoidLabel();
   };
   avoidLabel.addEventListener('click', nextAvoidanceMode);
 
@@ -2153,6 +2214,7 @@ function start(): void {
     sim.setFailsafe(settings.failsafe);
     sim.setGimbalUpward(settings.gimbalUpward);
     cam.grid = settings.grid;
+    applyRules();
     refreshSoundLabel();
   };
   /** Takes a change of settings into use and keeps it. Returns false if it was not kept. */
@@ -2174,7 +2236,8 @@ function start(): void {
     id: string,
     group: string,
     label: string,
-    key: 'stickMonitor' | 'keyHints' | 'welcome' | 'sound' | 'voice' | 'gimbalUpward',
+    key:
+      'stickMonitor' | 'keyHints' | 'welcome' | 'sound' | 'voice' | 'gimbalUpward' | 'freeFlight',
     note = '',
   ): SettingsRow => ({
     kind: 'choice',
@@ -2255,15 +2318,24 @@ function start(): void {
     share('volume', 'Sound', 'Volume', 'volume'),
     onOff('voice', 'Sound', 'Spoken messages', 'voice', 'The comma key'),
     share('ambience', 'Sound', 'Surroundings', 'ambience', 'Wind, water, birds and the town'),
+    onOff(
+      'free-flight',
+      'Flight',
+      'Free flight',
+      'freeFlight',
+      'On: the battery stays full, the signal is never lost, the obstacle sensors are off. Off: as the real aircraft',
+    ),
     {
       kind: 'choice',
       id: 'avoidance',
       group: 'Flight',
       label: 'Obstacle sensing',
       note: () =>
-        params.avoidance
-          ? 'Set by the address of this page (avoid); a change here takes its place'
-          : 'Key O · never in Sport mode',
+        sensorsHeldOff()
+          ? 'Off in free flight · switch free flight off to choose'
+          : params.avoidance
+            ? 'Set by the address of this page (avoid); a change here takes its place'
+            : 'Key O · never in Sport mode',
       options: AVOIDANCE_MODES.map((mode) => ({
         value: mode,
         label: mode === 'off' ? 'Off' : mode === 'brake' ? 'Brake' : 'Bypass',

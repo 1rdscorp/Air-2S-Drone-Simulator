@@ -87,6 +87,14 @@ export class Simulation {
   }
 
   /**
+   * How many times faster than the real one the battery runs down from now on; 0: it
+   * never does.
+   */
+  setDrain(times: number): void {
+    this.options.drain = checkedFlightOptions({ drain: times }).drain;
+  }
+
+  /**
    * How high above home the aircraft may be flown from now on, in metres; Infinity: no
    * limit. A return to home plans no higher than that.
    */

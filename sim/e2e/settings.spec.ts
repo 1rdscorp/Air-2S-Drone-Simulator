@@ -187,7 +187,7 @@ test.describe('key hints', () => {
           origin: 'http://localhost:4173',
           localStorage: [
             { name: 'air2s-sim.tutorial', value: 'seen' },
-            { name: 'air2s-sim.settings', value: '{"welcome":false}' },
+            { name: 'air2s-sim.settings', value: '{"welcome":false,"freeFlight":false}' },
           ],
         },
       ],
@@ -241,7 +241,9 @@ test.describe('tutorial', () => {
       origins: [
         {
           origin: 'http://localhost:4173',
-          localStorage: [{ name: 'air2s-sim.settings', value: '{"welcome":false}' }],
+          localStorage: [
+            { name: 'air2s-sim.settings', value: '{"welcome":false,"freeFlight":false}' },
+          ],
         },
       ],
     },

@@ -37,6 +37,11 @@ export interface PilotSettings {
   gimbalUpward: boolean;
   /** Grid lines over the drone camera's picture. */
   grid: GridId;
+  /**
+   * Free flight: no battery that runs down, no signal that is lost, no obstacle sensors
+   * (see `freeFlight.ts`). A new pilot begins with it.
+   */
+  freeFlight: boolean;
 }
 
 export const DEFAULT_PILOT_SETTINGS: Readonly<PilotSettings> = {
@@ -53,6 +58,7 @@ export const DEFAULT_PILOT_SETTINGS: Readonly<PilotSettings> = {
   failsafe: DEFAULT_PARAMS.failsafe,
   gimbalUpward: DEFAULT_PARAMS.gimbalUpward,
   grid: DEFAULT_PARAMS.grid,
+  freeFlight: DEFAULT_PARAMS.freeFlight,
 };
 
 /** Where the settings are kept in the browser's storage. */
@@ -75,6 +81,7 @@ export const SETTING_ADDRESS: Readonly<
   failsafe: { name: 'signallost', param: 'failsafe' },
   gimbalUpward: { name: 'gimbalup', param: 'gimbalUpward' },
   grid: { name: 'grid', param: 'grid' },
+  freeFlight: { name: 'free', param: 'freeFlight' },
 };
 
 const share = (value: unknown, fallback: number): number =>
@@ -108,6 +115,7 @@ export function parsePilotSettings(stored: unknown): PilotSettings {
     failsafe: FAILSAFE_ACTIONS.find((action) => action === given.failsafe) ?? base.failsafe,
     gimbalUpward: flag(given.gimbalUpward, base.gimbalUpward),
     grid: GRIDS.find((grid) => grid === given.grid) ?? base.grid,
+    freeFlight: flag(given.freeFlight, base.freeFlight),
   };
 }
 
