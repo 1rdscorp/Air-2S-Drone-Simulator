@@ -4,15 +4,87 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d1117" />
+    <meta
+      name="description"
+      content="A 3D drone flight simulator for the keyboard, a gamepad, a flight stick or a DJI RC-N1 by USB cable."
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
     <title>Air 2S Drone Simulator</title>
+    <!-- The first screen, shown before the simulator's own files have arrived. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0d1117;
+      }
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        display: grid;
+        place-items: center;
+        background: #0d1117;
+        color: #e6edf3;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+      }
+      #boot-screen[hidden] {
+        display: none;
+      }
+      .boot-name {
+        margin: 0 0 6px;
+        font-size: 26px;
+        font-weight: 700;
+      }
+      .boot-text {
+        margin: 0 0 16px;
+        color: rgb(230 237 243 / 70%);
+        font-size: 15px;
+      }
+      .boot-track {
+        width: min(360px, calc(100vw - 48px));
+        height: 6px;
+        overflow: hidden;
+        border-radius: 3px;
+        background: rgb(255 255 255 / 14%);
+      }
+      .boot-track i {
+        display: block;
+        width: 30%;
+        height: 100%;
+        border-radius: 3px;
+        background: #ffd166;
+        animation: boot-run 1.4s ease-in-out infinite alternate;
+      }
+      @keyframes boot-run {
+        from {
+          transform: translateX(0);
+        }
+        to {
+          transform: translateX(233%);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-screen" role="status">
+      <div>
+        <p class="boot-name">Air 2S Drone Simulator</p>
+        <p class="boot-text">Starting the simulator…</p>
+        <div class="boot-track"><i></i></div>
+        <noscript><p class="boot-text">The simulator needs JavaScript.</p></noscript>
+      </div>
+    </div>
     <canvas id="view" aria-label="3D view"></canvas>
     <div id="hud" aria-label="Flight display"></div>
     <pre id="debug-overlay" hidden></pre>
     <p id="flight-status" role="status"></p>
     <div id="camera-overlay"></div>
     <div id="mission-overlay"></div>
+    <div id="tutorial" hidden></div>
     <canvas id="minimap" aria-label="Map" hidden></canvas>
     <div id="replay-bar" hidden></div>
     <div id="corner-labels">
@@ -25,6 +97,7 @@
       <p id="mission-label"></p>
       <p id="map-label"></p>
       <p id="camera-label"></p>
+      <p id="settings-label"></p>
       <p id="sound-label"></p>
       <p id="stick-label"></p>
       <p id="rc-label" hidden></p>
@@ -36,10 +109,13 @@
     <section id="quality-menu" hidden></section>
     <section id="mission-menu" hidden></section>
     <section id="flight-log" hidden></section>
+    <section id="settings-menu" hidden></section>
     <div id="loading-screen" role="status" hidden>
       <div class="ld-box">
         <p id="loading-text"></p>
+        <p id="loading-summary"></p>
         <div class="ld-track"><i id="loading-bar"></i></div>
+        <p id="loading-tip"></p>
       </div>
     </div>
     <section id="stick-monitor" aria-label="Stick monitor" hidden></section>

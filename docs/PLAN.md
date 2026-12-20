@@ -581,8 +581,16 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
       hour and in its weather with the free camera (stop, skip, 0.25× to 8×), saved as
       a flight file or as a table (CSV), removed, or opened from a file. The colours of
       the map and the numbers of the log are chosen; see the decision log._
-- [ ] **34 — Settings, onboarding, offline app** — full settings screen, first-run
+- [x] **34 — Settings, onboarding, offline app** — full settings screen, first-run
       tutorial, installable offline web app, loading screens.
+      _Done on 2026-12-19: Esc opens a settings screen with everything that can be set
+      (controls, sound, flight, display, app); every change counts at once and is kept
+      in the browser. On a first visit a tutorial leads through a first flight in seven
+      steps that are ticked off by what the aircraft does. The simulator can be
+      installed as an app, and the browser keeps its files, so it starts and flies
+      without a network. A first screen shows while the program arrives, and the
+      loading screen of a place says what the place is and gives a tip. Installing was
+      not tried in a real Chrome; see the decision log._
 - [ ] **35 — Performance pass and release 1.0** — profiling per environment, lazy
       loading per environment, user guide, version 1.0.
 
@@ -977,6 +985,16 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-18 — step 33 — A replay plays the recorded poses; it does not fly the flight again from recorded sticks. The simulation stands still while it runs, and the replay's time is real time. — Recorded sticks would only give the same flight in exactly the same version of the flight code; poses stay true for ever and can be skipped through. The flight under way ends (and is logged) when a replay begins, and a mission is left.
 - 2026-12-18 — step 33 — A replay loads the place with the seed, and sets the hour and the weather, of the recording, and gives back the place, hour, weather, view and pause of before. The flight display is hidden; a bar shows the replay's own numbers. — The display reads the simulation's state, which is not what is shown. What moves by simulated time (waves, the ship, lamps that flash, clouds) is drawn at the recording's own time, so it is where it was. The wind is not recorded.
 - 2026-12-18 — step 33 — Not done: roads and a place's own colours on the map, a map that turns with the aircraft, the way flown drawn in the 3D world, sound in a replay, the sticks and messages of the flight in a replay, photos and missions' results in the log, an hour that moves on in a replay as it did in the flight (the hour of the flight's beginning stays). Nothing of this step was seen on a real graphics card.
+- 2026-12-19 — step 34 — The settings screen opens with Esc and with a click on "Settings" in the corner. — Every letter and digit is taken. Esc only reaches it when no list, replay or result is open, since each of those takes Esc first to close itself.
+- 2026-12-19 — step 34 — Kept under one new key (`air2s-sim.settings`): stick mode, soft sticks, stick monitor, sound, volume, spoken messages, surroundings, return-to-home height, what happens when the signal is lost, camera above level, grid lines. Obstacle sensing, the height limit, the map and the graphics keep their own keys of earlier steps, and the settings screen changes those. — Nothing a pilot had chosen before is lost. The keys M, comma, I and Y now keep what they change too; before this step they held only until the page was closed.
+- 2026-12-19 — step 34 — A setting named in the address counts for that visit and is not kept; the settings screen says so on its line, and a change made there takes its place and is kept. — A link with `?sound=0` must not change what the pilot has set for good.
+- 2026-12-19 — step 34 — "All settings as they began" leaves the graphics, the flight stick setup, the flight log and the best flights of the missions alone. — Those are work or measurements of the pilot's, not preferences.
+- 2026-12-19 — step 34 — The tutorial only watches the flight: seven steps (take off, climb to 10 m, turn a quarter, fly 30 m away, camera 40° down, come home, land), each ticked off by the aircraft's state, in the place the pilot is in. It blocks nothing, never changes the flight, and is put away for good by its Skip button, by finishing it, by a mission or by a replay. It starts by itself once per browser, not next to a mission from the address. — A tutorial that takes the controls away teaches less than one that waits. Its numbers are `TUTORIAL_CHOSEN`. The words name the keys of the device that flies. Nobody has done it by hand.
+- 2026-12-19 — step 34 — The offline app is our own small service worker, written into the build by a few lines in `vite.config.ts`, not a plug-in. It keeps every file of the build. The page itself is asked of the network first (and taken from what is kept after 4 s or without a network); everything else comes from what is kept. — The build is four files with their contents in their names, so a list is all it needs, and one dependency less. Network first for the page means a new version shows the first time the simulator is opened with a connection, without a "new version" button. It is registered only in a production build.
+- 2026-12-19 — step 34 — Kept files are looked up without regard to the `Vary` header. — The preview server answers with `Vary: Origin`, and with it the browser found nothing in what was kept; the browser test of flying without a network caught it.
+- 2026-12-19 — step 34 — Browser tests block service workers and begin with the tutorial already seen (`playwright.config.ts`); the tests of the tutorial and of flying without a network ask for the opposite themselves. — A service worker would answer a test with files of an earlier build, and the tutorial's card would be in every picture.
+- 2026-12-19 — step 34 — The app's icon is our own drawing of a quadcopter from above. — No DJI artwork.
+- 2026-12-19 — step 34 — Not done: touch controls for a phone, settings for the weather and the place (they have their own screens), a tutorial for the camera and the automatic flights, a sign that a newer version is waiting, a choice of language. Not verified: installing in a real Chrome and the browser's install offer (headless Chromium never makes it), the app on a phone, the look of anything on a real graphics card.
 
 ## Sources
 

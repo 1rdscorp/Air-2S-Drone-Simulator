@@ -141,14 +141,14 @@ export class AudioEngine {
   private readonly played: string[] = [];
   private ambientCalls = 0;
   private lastAmbient = '';
-  private readonly ambience: number;
+  private ambience: number;
   private samples: Float32Array<ArrayBuffer> | null = null;
   private spectrum: Float32Array<ArrayBuffer> | null = null;
 
-  readonly volume: number;
+  private volumeValue: number;
 
   constructor(options: AudioEngineOptions) {
-    this.volume = Math.min(Math.max(options.volume, 0), 1);
+    this.volumeValue = Math.min(Math.max(options.volume, 0), 1);
     this.mutedValue = options.muted;
     this.ambience = Math.min(Math.max(options.ambience ?? 1, 0), 1);
     this.createContext = options.createContext ?? defaultContext;
@@ -159,6 +159,25 @@ export class AudioEngine {
       return 'unavailable';
     }
     return this.graph && this.graph.context.state === 'running' ? 'running' : 'waiting';
+  }
+
+  /** Overall loudness, 0 to 1. */
+  get volume(): number {
+    return this.volumeValue;
+  }
+
+  set volume(value: number) {
+    this.volumeValue = Math.min(Math.max(value, 0), 1);
+    this.applyMaster();
+  }
+
+  /** Loudness of the surroundings next to everything else, 0 (none) to 1. */
+  get surroundings(): number {
+    return this.ambience;
+  }
+
+  set surroundings(value: number) {
+    this.ambience = Math.min(Math.max(value, 0), 1);
   }
 
   get muted(): boolean {

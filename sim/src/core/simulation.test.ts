@@ -320,6 +320,21 @@ describe('limits and signal in the simulation', () => {
     expect(sim.flightOptions.maxHeight).toBe(20);
   });
 
+  it('changes the return height, the failsafe and the upward tilt of the camera in a flight', () => {
+    const sim = new Simulation({ maxHeight: 120 });
+    sim.setReturnAltitude(80);
+    expect(sim.flightOptions.returnAltitude).toBe(80);
+    // No higher than the height limit, but remembered for when the limit is raised.
+    sim.setReturnAltitude(300);
+    expect(sim.flightOptions.returnAltitude).toBe(120);
+    sim.setMaxHeight(500);
+    expect(sim.flightOptions.returnAltitude).toBe(300);
+    sim.setFailsafe('hover');
+    expect(sim.flightOptions.failsafe).toBe('hover');
+    sim.setGimbalUpward(true);
+    expect(sim.flightOptions.gimbalUpward).toBe(true);
+  });
+
   it('changes how far the signal reaches, within what the aircraft offers', () => {
     const sim = new Simulation({ signalRange: 12_000 });
     sim.setSignalRange(Infinity);

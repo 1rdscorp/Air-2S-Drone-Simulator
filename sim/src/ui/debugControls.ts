@@ -56,6 +56,7 @@ export interface DebugActions {
   nextMap(): void;
   /** Open the flight log. */
   openFlightLog(): void;
+  openSettings(): void;
   /** Connect a DJI remote controller that is plugged in by cable. */
   connectDjiRc(): void;
   /** The next choice for the obstacle sensors: brake, bypass, off. */
@@ -185,6 +186,11 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'NumpadDivide':
         if (!event.repeat) {
           actions.openFlightLog();
+        }
+        break;
+      case 'Escape':
+        if (!event.repeat) {
+          actions.openSettings();
         }
         break;
       case 'KeyO':

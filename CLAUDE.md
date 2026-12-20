@@ -33,6 +33,9 @@ in its decision log (section 9).
   - `sim/src/missions/` — the training missions: goals and how they are reached, the
     six missions, the score, the markers drawn in the world.
   - `sim/src/map/` — the map: what it shows and its picture of the land, as plain numbers.
+  - `sim/src/tutorial/` — the tutorial: its steps and words, as plain numbers.
+  - `sim/src/offline/` — the installed app: the list of files to keep, and the part that
+    asks the browser to keep them. `sim/offline/sw.js` is the service worker itself.
   - `sim/src/log/` — the flight log: writing a flight down, the log kept in the browser,
     flight files, and the replay.
   - `sim/e2e/` — Playwright browser tests; `*-snapshots/` folders hold reference pictures.
@@ -115,9 +118,10 @@ Notes for headless and cloud sessions:
   (what the aircraft does after 6 s without a signal),
   `?mission=first|gates|pier|wind|lighthouse|night` (starts with that training mission,
   in its place, whatever `?env=` says), `?map=small|large|off` (the map, whatever was
-  chosen with the Tab key).
+  chosen with the Tab key), `?tutorial=1|0` (the tutorial starts, or stays away, whatever
+  this browser has seen).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
@@ -614,6 +618,53 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Not there yet: roads and a place's own colours on the map, the way flown drawn in
   the world, sound and messages in a replay, an hour that moves on in a replay.
   Nothing here was seen on a real graphics card.
+
+## Settings, tutorial and the installed app
+
+- `core/pilotSettings.ts` is the settings of the settings screen that had no home before
+  (`PilotSettings`, key `air2s-sim.settings`): stick mode, expo, stick monitor, sound,
+  volume, voice, surroundings, return-to-home height, failsafe, camera above level, grid.
+  `main.ts` holds two copies: `keptSettings` (what is saved) and `settings` (what is in
+  use: the kept ones with whatever the address names in their place, `settingsInUse`).
+  `changeSettings(patch)` changes both, applies them (`applySettings`) and saves. A key
+  that changes one of these settings must go through it. Obstacle sensing, the height
+  limit, the map and the graphics keep their own files and keys.
+- A new setting: add it to `PilotSettings` (with its address name in `SETTING_ADDRESS`),
+  apply it in `applySettings`, and give it a row in `settingsRows` in `main.ts`.
+- The screen is `ui/settingsMenu.ts` (`#settings-menu`, key Esc, label
+  `#settings-label`), drawn from rows that are plain data (`ui/settingsRows.ts`:
+  `choice`, `range`, `action`). Rows are `.st-row[data-setting][data-value]`, their
+  options `.st-option[data-value]`. Esc is in `ui/debugControls.ts`, so it opens the
+  screen only when nothing else took the key.
+- `tutorial/tutorial.ts` is the tutorial as plain numbers: `Tutorial.watch(view, dt)`
+  is called after every step of the simulation and ticks steps off by the aircraft's
+  state; it never changes the flight. Its numbers are `TUTORIAL_CHOSEN`, its words
+  `tutorialWords` (by device and stick mode). `ui/tutorialCard.ts` is the card
+  (`#tutorial`, `data-step`, `data-done`, parts `data-tutorial`). Seen is kept under
+  `air2s-sim.tutorial`. `main.ts` ends it (`endTutorial`) for a mission and a replay.
+- Browser tests start with the tutorial seen and with service workers blocked
+  (`playwright.config.ts`). A test of the tutorial uses
+  `test.use({ storageState: { cookies: [], origins: [] } })`, one of the offline app
+  `test.use({ serviceWorkers: 'allow' })`; see `sim/e2e/settings.spec.ts`.
+- The offline app: `sim/offline/sw.js` is the service worker, a template with two marks
+  that the build fills in (`offlineApp()` in `vite.config.ts`, with `precache.ts`): the
+  list of every file of the build and a version made from their names. It is plain
+  JavaScript outside `src/`, linted with the service worker's globals. The page is
+  network first, everything else from what is kept. `offline/offlineApp.ts`
+  (`OfflineApp`) registers it, only in a production build, and holds the browser's offer
+  to install; it is tested with stand-ins. A new file in `public/` is kept by itself.
+- `public/manifest.webmanifest` and the icons (`icon.svg`, rendered to `icon-192.png`
+  and `icon-512.png`) make it installable. Paths in them are relative, because the site
+  lives in a folder.
+- The first screen (`#boot-screen` in `index.html`, with its styles inline) shows until
+  the first loading screen takes over. The loading screen's tip is `ui/loadingTips.ts`,
+  chosen by how many loading screens there have been, never by chance or the clock.
+- Test hook: `getSettings()` (`inUse`, `kept`, `fromAddress`, `menuOpen`),
+  `setSettings(patch)` (kept, as the screen does), `getTutorial()` (`status`, `step`,
+  `stepsDone`, `steps`, `shown`, `seen`), `startTutorial()`, `stopTutorial()`,
+  `getOffline()` (`state`, `canInstall`, `installed`).
+- Not there yet: touch controls, a sign that a newer version is waiting, a tutorial for
+  the camera and the automatic flights. Installing was never tried in a real Chrome.
 
 ## Camera features
 
@@ -1192,7 +1243,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
   the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label`,
-  `#limit-label`, `#auto-label`, `#mission-label`, `#mission-overlay`, `#mission-menu`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log` and `#camera-overlay` among them; a new overlay has to be
+  `#limit-label`, `#auto-label`, `#mission-label`, `#mission-overlay`, `#mission-menu`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log`, `#tutorial`, `#settings-label`, `#settings-menu` and `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with

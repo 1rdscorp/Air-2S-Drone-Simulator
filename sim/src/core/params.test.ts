@@ -362,3 +362,14 @@ describe('the map in the address', () => {
     expect(warnings).toHaveLength(1);
   });
 });
+
+describe('the tutorial in the address', () => {
+  it('is left to the browser when nothing is asked for', () => {
+    expect(parseParams('').params.tutorial).toBeNull();
+  });
+
+  it('is asked for or kept away', () => {
+    expect(parseParams('?tutorial=1').params.tutorial).toBe(true);
+    expect(parseParams('?tutorial=0').params.tutorial).toBe(false);
+  });
+});

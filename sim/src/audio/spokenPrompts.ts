@@ -204,7 +204,7 @@ const MAX_PROMPTS_REMEMBERED = 20;
  */
 export class Speaker {
   private readonly parts: SpeechParts | null;
-  private readonly volume: number;
+  private volume: number;
   private enabledValue: boolean;
   private unlocked = false;
   private silenced = false;
@@ -220,6 +220,11 @@ export class Speaker {
     this.parts = parts;
     this.enabledValue = options.enabled;
     this.volume = Math.min(Math.max(options.volume, 0), 1);
+  }
+
+  /** How loud the voice is, 0 to 1, from now on. */
+  setVolume(value: number): void {
+    this.volume = Math.min(Math.max(value, 0), 1);
   }
 
   get available(): boolean {
