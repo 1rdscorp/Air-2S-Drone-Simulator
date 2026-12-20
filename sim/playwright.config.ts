@@ -27,14 +27,18 @@ export default defineConfig({
   },
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // The tests begin as a pilot who has seen the tutorial; without that every test would
+    // The tests begin as a pilot who has seen the tutorial and has the key hints on; without that every test would
     // start with its card on the picture. The tests of the tutorial ask for it.
     storageState: {
       cookies: [],
       origins: [
         {
           origin: `http://localhost:${PORT}`,
-          localStorage: [{ name: 'air2s-sim.tutorial', value: 'seen' }],
+          localStorage: [
+            { name: 'air2s-sim.tutorial', value: 'seen' },
+            // The labels in the corner are read and clicked by many tests.
+            { name: 'air2s-sim.settings', value: '{"keyHints":true}' },
+          ],
         },
       ],
     },

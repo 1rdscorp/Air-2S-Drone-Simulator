@@ -373,3 +373,10 @@ describe('the tutorial in the address', () => {
     expect(parseParams('?tutorial=0').params.tutorial).toBe(false);
   });
 });
+
+describe('the key hints in the address', () => {
+  it('are off unless asked for', () => {
+    expect(parseParams('').params.hints).toBe(false);
+    expect(parseParams('?hints=1').params.hints).toBe(true);
+  });
+});

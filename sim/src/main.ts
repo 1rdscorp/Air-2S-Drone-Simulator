@@ -603,6 +603,7 @@ function start(): void {
   });
   const stickMonitor = new StickMonitor(requireElement('#stick-monitor'));
   stickMonitor.visible = settings.stickMonitor;
+  document.body.classList.toggle('key-hints', settings.keyHints);
 
   /** Controls set by a test through `window.__sim`; they replace the pilot's while set. */
   let scripted: ControlFrame | null = null;
@@ -2123,6 +2124,7 @@ function start(): void {
     input.settings.stickMode = settings.stickMode;
     input.settings.expo = settings.expo;
     stickMonitor.visible = settings.stickMonitor;
+    document.body.classList.toggle('key-hints', settings.keyHints);
     audio.muted = !settings.sound;
     audio.volume = settings.volume;
     audio.surroundings = settings.ambience;
@@ -2153,7 +2155,7 @@ function start(): void {
     id: string,
     group: string,
     label: string,
-    key: 'stickMonitor' | 'sound' | 'voice' | 'gimbalUpward',
+    key: 'stickMonitor' | 'keyHints' | 'sound' | 'voice' | 'gimbalUpward',
     note = '',
   ): SettingsRow => ({
     kind: 'choice',
@@ -2358,6 +2360,13 @@ function start(): void {
         }
       },
     },
+    onOff(
+      'key-hints',
+      'Display',
+      'Key hints in the corner',
+      'keyHints',
+      'The labels that name the keys: E places, L time, G graphics and the rest',
+    ),
     {
       kind: 'action',
       id: 'graphics',

@@ -177,6 +177,42 @@ test.describe('settings screen', () => {
   });
 });
 
+test.describe('key hints', () => {
+  // A pilot who has set nothing: the corner is empty.
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: 'http://localhost:4173',
+          localStorage: [{ name: 'air2s-sim.tutorial', value: 'seen' }],
+        },
+      ],
+    },
+  });
+
+  test('the corner is empty until the labels are asked for', async ({ page }) => {
+    await open(page, '?paused=1');
+    await expect(page.locator('#world-label')).toBeHidden();
+    await expect(page.locator('#settings-label')).toBeHidden();
+    await expect(page.locator('#sound-label')).toBeHidden();
+    // What says something about now stays.
+    await expect(page.locator('#status-badge')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(row(page, 'key-hints')).toHaveAttribute('data-value', 'off');
+    await option(page, 'key-hints', 'on').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#world-label')).toBeVisible();
+    await expect(page.locator('#settings-label')).toBeVisible();
+
+    await open(page, '?paused=1');
+    await expect(page.locator('#world-label')).toBeVisible();
+    await open(page, '?paused=1&hints=0');
+    await expect(page.locator('#world-label')).toBeHidden();
+  });
+});
+
 test.describe('loading screen', () => {
   test('names the place, says what it is and gives a tip', async ({ page }) => {
     await open(page, '?paused=1');

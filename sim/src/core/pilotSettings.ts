@@ -18,6 +18,8 @@ export interface PilotSettings {
   expo: number;
   /** The stick monitor in the corner. */
   stickMonitor: boolean;
+  /** The labels in the corner that name the keys. */
+  keyHints: boolean;
   sound: boolean;
   /** Overall loudness, 0 to 1. */
   volume: number;
@@ -39,6 +41,7 @@ export const DEFAULT_PILOT_SETTINGS: Readonly<PilotSettings> = {
   stickMode: DEFAULT_PARAMS.stickMode,
   expo: DEFAULT_PARAMS.expo,
   stickMonitor: DEFAULT_PARAMS.sticks,
+  keyHints: DEFAULT_PARAMS.hints,
   sound: DEFAULT_PARAMS.sound,
   volume: DEFAULT_PARAMS.volume,
   voice: DEFAULT_PARAMS.voice,
@@ -59,6 +62,7 @@ export const SETTING_ADDRESS: Readonly<
   stickMode: { name: 'stickmode', param: 'stickMode' },
   expo: { name: 'expo', param: 'expo' },
   stickMonitor: { name: 'sticks', param: 'sticks' },
+  keyHints: { name: 'hints', param: 'hints' },
   sound: { name: 'sound', param: 'sound' },
   volume: { name: 'volume', param: 'volume' },
   voice: { name: 'voice', param: 'voice' },
@@ -87,6 +91,7 @@ export function parsePilotSettings(stored: unknown): PilotSettings {
     stickMode: STICK_MODES.find((mode) => mode === given.stickMode) ?? base.stickMode,
     expo: share(given.expo, base.expo),
     stickMonitor: flag(given.stickMonitor, base.stickMonitor),
+    keyHints: flag(given.keyHints, base.keyHints),
     sound: flag(given.sound, base.sound),
     volume: share(given.volume, base.volume),
     voice: flag(given.voice, base.voice),

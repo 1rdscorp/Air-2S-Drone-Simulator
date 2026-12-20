@@ -112,6 +112,12 @@ body {
   display: none;
 }
 
+/* The labels that name the keys are shown only when the pilot asks for them (Settings).
+   What says something about now stays: paused, and a flight stick that needs its setup. */
+body:not(.key-hints) #corner-labels p:not(#status-badge, .needs-setup) {
+  display: none;
+}
+
 /* The flight stick label opens the setup when clicked, the place label the list of places. */
 #stick-label,
 #rc-label,
