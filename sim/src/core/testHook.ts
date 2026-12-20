@@ -1,3 +1,4 @@
+import type { FilmSnapshot } from '../ui/howToFilm';
 import type { AutoEnd, AutoKind, AutoMode, AutoRefusal, AutoStage } from '../drone/autoFlight';
 import type { Avoiding } from '../drone/droneState';
 import type { AvoidanceMode, ObstacleLevel } from '../drone/obstacleSensing';
@@ -50,6 +51,14 @@ export interface SettingsSnapshot {
   /** Which settings the address of the page has set for this visit. */
   fromAddress: (keyof PilotSettings)[];
   menuOpen: boolean;
+}
+
+/** The welcome screen and the film "How to fly", for tests. */
+export interface WelcomeSnapshot {
+  open: boolean;
+  /** The name of the line of the menu that is highlighted. */
+  item: string;
+  film: FilmSnapshot;
 }
 
 /** The app as something that is installed, for tests. */
@@ -500,6 +509,16 @@ export interface SimHook {
   startTutorial(): void;
   /** Ends the tutorial, as its Skip button does. */
   stopTutorial(): void;
+  /** The welcome screen and its film. */
+  getWelcome(): WelcomeSnapshot;
+  /** Opens the welcome screen, as the settings screen does. */
+  openWelcome(): void;
+  closeWelcome(): void;
+  /**
+   * Opens or closes the film, goes to a chapter and a second of it, plays or pauses.
+   * Draws the moment.
+   */
+  setFilm(change: { open?: boolean; chapter?: number; time?: number; playing?: boolean }): void;
   /** Whether the app flies without a network and can be installed. */
   getOffline(): OfflineSnapshot;
   /** The flight log. */
