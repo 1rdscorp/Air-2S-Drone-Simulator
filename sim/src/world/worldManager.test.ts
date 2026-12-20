@@ -251,6 +251,102 @@ describe('WorldManager', () => {
   });
 });
 
+describe('a place whose code is fetched first', () => {
+  function later(): {
+    manager: WorldManager;
+    scene: Scene;
+    log: string[];
+    arrive: () => FakePlace;
+    lose: (message: string) => void;
+    quick: FakePlace[];
+  } {
+    const scene = new Scene();
+    const log: string[] = [];
+    const quick: FakePlace[] = [];
+    let arrived: (place: Environment) => void = () => undefined;
+    let lost: (error: Error) => void = () => undefined;
+    const catalogue: EnvironmentInfo[] = [
+      {
+        id: 'test',
+        name: 'Test Field',
+        summary: '',
+        create: () => {
+          const place = new FakePlace('test');
+          quick.push(place);
+          return place;
+        },
+      },
+      {
+        id: 'city',
+        name: 'City',
+        summary: '',
+        create: () =>
+          new Promise<Environment>((resolve, reject) => {
+            arrived = resolve;
+            lost = reject;
+          }),
+      },
+    ];
+    const manager = new WorldManager(scene, catalogue, {
+      onLoading: (name, progress) => log.push(`loading ${name} ${progress}`),
+      onReady: (environment) => log.push(`ready ${environment.id}`),
+      onFailed: (name, message) => log.push(`failed ${name}: ${message}`),
+    });
+    return {
+      manager,
+      scene,
+      log,
+      quick,
+      arrive: () => {
+        const place = new FakePlace('city');
+        arrived(place);
+        return place;
+      },
+      lose: (message) => lost(new Error(message)),
+    };
+  }
+
+  it('is loading while the code is on its way, and is built when it has come', async () => {
+    const { manager, scene, log, arrive } = later();
+    const loading = manager.load('city', 3);
+
+    expect(manager.status).toBe('loading');
+    expect(log).toEqual(['loading City 0']);
+    expect(scene.children).toHaveLength(0);
+
+    const place = arrive();
+    expect(await loading).toBe(true);
+    expect(manager.current).toBe(place);
+    expect(place.context?.seed).toBe(3);
+    expect(log).toEqual(['loading City 0', 'ready city']);
+  });
+
+  it('says so when the code does not come, in words a pilot can act on', async () => {
+    const { manager, log, lose } = later();
+    const loading = manager.load('city', 3);
+    lose('Failed to fetch');
+
+    expect(await loading).toBe(false);
+    expect(manager.status).toBe('failed');
+    expect(manager.current).toBeNull();
+    expect(log[1]).toMatch(/^failed City: This place could not be fetched\. Check the connection/);
+    expect(log[1]).toContain('Failed to fetch');
+  });
+
+  it('throws a place away that comes after another was asked for', async () => {
+    const { manager, scene, arrive, quick } = later();
+    const slow = manager.load('city', 3);
+    expect(await manager.load('test', 4)).toBe(true);
+
+    const late = arrive();
+    expect(await slow).toBe(false);
+    expect(late.disposed).toBe(1);
+    expect(late.context).toBeNull();
+    expect(manager.current).toBe(quick[0]);
+    expect(scene.children).toHaveLength(1);
+  });
+});
+
 describe('disposeTree', () => {
   it('frees a shared geometry and material once, and empties the tree', () => {
     const scene = new Scene();

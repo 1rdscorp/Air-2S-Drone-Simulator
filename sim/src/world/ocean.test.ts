@@ -23,9 +23,9 @@ async function loaded(seed = 1) {
 }
 
 describe('Ocean', () => {
-  it('is in the list of places and can be built', () => {
+  it('is in the list of places and can be built', async () => {
     expect(ENVIRONMENTS.map((entry) => entry.id)).toContain('ocean');
-    expect(environmentInfo('ocean').create?.()).toBeInstanceOf(Ocean);
+    expect(await environmentInfo('ocean').create?.()).toBeInstanceOf(Ocean);
   });
 
   it('is level ground without water before it is loaded', () => {

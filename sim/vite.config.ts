@@ -52,9 +52,15 @@ export default defineConfig({
   plugins: [offlineApp()],
   build: {
     target: 'es2022',
-    // Three.js alone is larger than Vite's default 500 kB warning.
-    // TODO(step-35): split the bundle per environment.
-    chunkSizeWarningLimit: 1000,
+    // Three.js is a file of its own: it changes only when it is updated, so a browser
+    // keeps it across releases. Every place but the test field is a file of its own too,
+    // fetched when it is first flown in (`world/catalogue.ts`).
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks: (id: string) => (id.includes('node_modules/three/') ? 'three' : undefined),
+      },
+    },
   },
   test: {
     include: ['src/**/*.test.ts'],

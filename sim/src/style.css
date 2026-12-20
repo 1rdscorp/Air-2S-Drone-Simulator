@@ -2232,6 +2232,16 @@ body.welcome-open #build-label {
   margin-top: 6px;
 }
 
+.wl-guide {
+  color: rgb(230 237 243 / 85%);
+  pointer-events: auto;
+}
+
+.wl-guide:hover,
+.wl-guide:focus-visible {
+  color: #fff;
+}
+
 #howto-film {
   position: fixed;
   inset: 0;

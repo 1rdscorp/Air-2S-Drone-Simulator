@@ -19,6 +19,12 @@ export interface WorldEvents {
   onFailed?(name: string, message: string): void;
 }
 
+/** What to tell the pilot when a place's code did not arrive. */
+function fetchFailure(error: unknown): string {
+  const detail = error instanceof Error ? error.message : String(error);
+  return `This place could not be fetched. Check the connection and try again. (${detail})`;
+}
+
 /**
  * Keeps the one place that is flown in: builds it, puts it into the scene, and takes the
  * previous one out again down to the last geometry and texture.
@@ -73,7 +79,23 @@ export class WorldManager {
     this.state = 'loading';
     this.events.onLoading?.(info.name, 0);
 
-    const environment = info.create();
+    let environment: Environment;
+    try {
+      // The place's code may have to be fetched first. One that is there already is
+      // built in the same moment, as it always was.
+      const made = info.create();
+      environment = made instanceof Promise ? await made : made;
+    } catch (error) {
+      if (load === this.loads) {
+        this.state = 'failed';
+        this.events.onFailed?.(info.name, fetchFailure(error));
+      }
+      return false;
+    }
+    if (load !== this.loads) {
+      environment.dispose();
+      return false;
+    }
     const root = new Group();
     root.name = `environment-${id}`;
     try {

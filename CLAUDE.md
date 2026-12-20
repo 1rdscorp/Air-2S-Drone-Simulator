@@ -12,8 +12,10 @@ work. Reusable prompts are in `docs/PROMPTS.md`.
 
 ## Status
 
-Progress is the checklist in `docs/PLAN.md` section 6. Decisions taken along the way are
-in its decision log (section 9).
+Version 1.0.0 (Step 35, 2026-12-20): every step up to 35 is done but 09a, which waits
+for the owner's flight stick. Steps 36 to 39 (more aircraft) come after. Progress is the
+checklist in `docs/PLAN.md` section 6. Decisions taken along the way are in its decision
+log (section 9).
 
 ## Layout
 
@@ -45,7 +47,8 @@ in its decision log (section 9).
   builds: `plain` (no DJI software) and `dji` (DJI Mobile SDK 4.18). A throw-away test
   tool for the Smart Controller; no longer used, kept until the owner says to remove it.
   There will be no `rc-bridge/` app.
-- `docs/` — plan, prompts, protocol, setup guides.
+- `docs/` — plan, prompts, protocol, setup guides, the user guide (`USER_GUIDE.md`) and
+  the performance report (`PERFORMANCE.md`). `CHANGELOG.md` is at the top.
 - `.github/workflows/` — `ci.yml` (every push; the browser tests run in six parts side by
   side, one test at a time in each, because drawing in software is slow), `rc-probe.yml` (pushes that touch
   `rc-probe/`, and by hand) and `deploy.yml` (GitHub Pages, from `main`).
@@ -239,7 +242,12 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   how the place is lit (`lighting`), and answers `heightAt(x, z)` and `raycast`. It frees
   every geometry, material and texture in `dispose()`; `disposeTree` does that for a
   whole tree of objects. Nothing of a place is added to the scene outside its root.
-- `catalogue.ts` lists the places; all six are built. One with `create: null` would be
+- `catalogue.ts` lists the places; all six are built. Only the test field is in the
+  code a visit begins with; every other place is fetched when it is first flown in
+  (`create` gives a promise of the place, by `import()`), so nothing outside
+  `sim/src/world/` may import a place's file, or it is back in the first file.
+  `sim/e2e/lazyPlaces.spec.ts` checks which files a visit fetches. A place that does
+  not arrive is reported and the test field loaded instead. One with `create: null` would be
   "not built yet": shown in the list, not to be chosen, and `?env=` would give the test
   field and a note. To add a place, write its file and give its catalogue entry a `create`.
 - `WorldManager` loads one place at a time: it frees the old one first, shows the loading
@@ -1282,6 +1290,20 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   browser can speak (`soundLabelText`).
 - Not there yet: cars, people and the ship as sounds; echoes; wind in trees; sound from
   a direction (only the calls are placed left or right); the voice in a video.
+
+## Performance and releases
+
+- `node scripts/profile-places.mjs [medium|high]` (inside `sim/`, against
+  `npx vite preview --port 4180`) measures every place: code fetched, time until ready,
+  draw calls, triangles, memory and the cost of one step of the simulation. Its table is
+  `docs/PERFORMANCE.md`; measure again and renew it when a place gets heavier.
+- Only the counts and the simulation's cost mean anything without a graphics card. Never
+  write a frame rate into the report from a headless session.
+- The version is `version` in `sim/package.json` (and `package-lock.json`); it shows on
+  the welcome screen and is part of the service worker's version. A release gets an
+  entry in `CHANGELOG.md`, and the guide's first lines name the version.
+- `docs/USER_GUIDE.md` is the guide for the pilot. What it says must stay true: when a
+  key, a setting or a message changes, change the guide with the README.
 
 ## Picture tests
 

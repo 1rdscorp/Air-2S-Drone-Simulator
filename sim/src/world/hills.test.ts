@@ -16,10 +16,10 @@ async function loaded(seed = 1) {
 }
 
 describe('Hills', () => {
-  it('is in the list of places, right after the test field', () => {
+  it('is in the list of places, right after the test field', async () => {
     expect(ENVIRONMENTS[1]?.id).toBe('hills');
     expect(environmentInfo('hills').name).toBe('Hills');
-    expect(environmentInfo('hills').create?.()).toBeInstanceOf(Hills);
+    expect(await environmentInfo('hills').create?.()).toBeInstanceOf(Hills);
   });
 
   it('is level ground before it is loaded', () => {

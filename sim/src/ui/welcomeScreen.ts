@@ -14,6 +14,8 @@ export interface WelcomeHost {
   subtitle: () => string;
   /** The small print in the corner: the version. */
   footer: string;
+  /** The user guide, linked next to the version; it opens in a tab of its own. */
+  guide?: { label: string; url: string };
   /** Called when the screen opens and when it closes. */
   onOpenChange(open: boolean): void;
 }
@@ -111,6 +113,16 @@ export class WelcomeScreen {
     });
     const hint = element('p', 'wl-hint', '↑ ↓ choose · Enter takes it · or press its number');
     const footer = element('p', 'wl-footer', host.footer);
+    if (host.guide) {
+      const link = document.createElement('a');
+      link.className = 'wl-guide';
+      link.dataset.welcome = 'guide';
+      link.href = host.guide.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = host.guide.label;
+      footer.append(' · ', link);
+    }
     side.append(this.subtitle, menu, hint, footer);
     root.append(side);
     this.highlight(0);

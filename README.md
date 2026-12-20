@@ -4,7 +4,11 @@ A 3D drone flight simulator for the browser, flown with the keyboard, a gamepad,
 stick or the Air 2S's own controller (DJI RC-N1) by USB cable. Environments: mountains,
 city, ocean and beach, with day / night and weather.
 
-The project is built in small numbered steps. So far the aircraft can be flown in six
+**Version 1.0.** New here? Read the **[user guide](docs/USER_GUIDE.md)**. What changed
+is in the [changelog](CHANGELOG.md); how heavy each place is, in the
+[performance report](docs/PERFORMANCE.md).
+
+The project is built in small numbered steps. The aircraft can be flown in six
 places — a test field with obstacles, endless rolling hills, high mountains, an open sea
 with islands, a beach and a city — with the keyboard, a gamepad, a flight stick or a DJI
 RC-N1 by cable, with three camera views, a flight display and sound, at any time of day
@@ -566,8 +570,8 @@ If it does not connect, press **F2**: the line "DJI cable" in the overlay says w
 port sends back. That line is what to report.
 
 This works by asking the controller the way open community tools do; DJI does not
-document it. It was built without the hardware at hand, so the first try on a real
-RC-N1 may need a correction or two.
+document it. It has been flown with a real RC-N1: 50 answers a second, and the dial
+tilts the camera the right way round.
 
 ### Flight sticks
 
