@@ -322,20 +322,12 @@ test.describe('tutorial', () => {
     await expect(card(page)).toBeVisible();
   });
 
-  test('stays away when the address says so, and next to a mission', async ({ page }) => {
+  test('stays away when the address says so', async ({ page }) => {
     await open(page, '?paused=1&tutorial=0');
     await page.evaluate(() => window.__sim?.step(0));
     await expect(card(page)).toBeHidden();
     expect((await tutorial(page))?.status).toBe('off');
     expect((await tutorial(page))?.seen).toBe(false);
-
-    await page.evaluate(() => window.__sim?.startTutorial());
-    await page.evaluate(() => window.__sim?.step(0));
-    await expect(card(page)).toBeVisible();
-    // A mission takes its place.
-    await page.evaluate(() => window.__sim?.startMission('first'));
-    await expect(card(page)).toBeHidden();
-    expect((await tutorial(page))?.status).toBe('off');
   });
 });
 

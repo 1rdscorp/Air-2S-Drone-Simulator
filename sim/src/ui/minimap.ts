@@ -18,8 +18,6 @@ export interface MinimapFrame {
   aircraft: { x: number; z: number; heading: number };
   /** The home point, or null before the motors were first started. */
   home: { x: number; z: number } | null;
-  /** The next goal of a training mission, if any. */
-  goal: { x: number; z: number } | null;
   /** The way flown, and how many of its points lie behind the aircraft. */
   track: readonly Sample[];
   flown: number;
@@ -33,7 +31,6 @@ export interface MinimapShown {
   halfSpan: number;
   aircraft: { x: number; y: number };
   home: { x: number; y: number; outside: boolean } | null;
-  goal: { x: number; y: number; outside: boolean } | null;
   trackPoints: number;
   imageVersion: number;
   draws: number;
@@ -44,7 +41,6 @@ const COLOURS = {
   track: 'rgb(255 122 89 / 95%)',
   trackAhead: 'rgb(255 255 255 / 45%)',
   home: '#ffd166',
-  goal: '#7ee787',
   aircraft: '#ffffff',
   outline: 'rgb(13 17 23 / 85%)',
   text: '#e6edf3',
@@ -55,9 +51,9 @@ const MARGIN_PX = 9;
 
 /**
  * The map in the corner: the land from above with north up, the aircraft in the middle
- * as an arrow that points where its nose points, the home point, the way flown and the
- * next goal of a mission. A canvas drawn with the browser's 2D drawing, on top of the
- * 3D view; it is never part of a photo or a video.
+ * as an arrow that points where its nose points, the home point and the way flown. A
+ * canvas drawn with the browser's 2D drawing, on top of the 3D view; it is never part of
+ * a photo or a video.
  */
 export class Minimap {
   private readonly context: CanvasRenderingContext2D | null;
@@ -72,7 +68,6 @@ export class Minimap {
     halfSpan: 0,
     aircraft: { x: 0, y: 0 },
     home: null,
-    goal: null,
     trackPoints: 0,
     imageVersion: 0,
     draws: 0,
@@ -109,7 +104,7 @@ export class Minimap {
       canvas.height = pixels;
       this.lastKey = '';
     }
-    const { view, aircraft, home, goal, image } = frame;
+    const { view, aircraft, home, image } = frame;
     // Nothing that shows has moved: the map is left as it is.
     const key = [
       pixels,
@@ -118,7 +113,6 @@ export class Minimap {
       ((aircraft.z / view.halfSpan) * size).toFixed(1),
       aircraft.heading.toFixed(2),
       home ? `${home.x.toFixed(1)},${home.z.toFixed(1)}` : '',
-      goal ? `${goal.x.toFixed(1)},${goal.z.toFixed(1)}` : '',
       frame.track.length,
       frame.flown,
       image?.version ?? 0,
@@ -135,7 +129,6 @@ export class Minimap {
       this.drawLand(context, image, view, size);
     }
     const trackPoints = this.drawTrack(context, frame, size);
-    const goalAt = goal ? this.drawGoal(context, view, goal, size) : null;
     const homeAt = home ? this.drawHome(context, view, home, size) : null;
     const at = toMap(view, aircraft.x, aircraft.z, size, this.point);
     const aircraftAt = { x: at.x, y: at.y };
@@ -147,7 +140,6 @@ export class Minimap {
       halfSpan: view.halfSpan,
       aircraft: aircraftAt,
       home: homeAt,
-      goal: goalAt,
       trackPoints,
       imageVersion: image?.version ?? 0,
       draws: this.shownNow.draws + 1,
@@ -239,27 +231,6 @@ export class Minimap {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText('H', at.x, at.y + 0.5);
-    return { x: at.x, y: at.y, outside: at.outside };
-  }
-
-  private drawGoal(
-    context: CanvasRenderingContext2D,
-    view: MapView,
-    goal: { x: number; z: number },
-    size: number,
-  ): { x: number; y: number; outside: boolean } {
-    const at = keepOnMap(toMap(view, goal.x, goal.z, size, this.point), size, MARGIN_PX);
-    context.beginPath();
-    context.moveTo(at.x, at.y - 6.5);
-    context.lineTo(at.x + 6.5, at.y);
-    context.lineTo(at.x, at.y + 6.5);
-    context.lineTo(at.x - 6.5, at.y);
-    context.closePath();
-    context.fillStyle = COLOURS.goal;
-    context.fill();
-    context.lineWidth = 1.5;
-    context.strokeStyle = COLOURS.outline;
-    context.stroke();
     return { x: at.x, y: at.y, outside: at.outside };
   }
 

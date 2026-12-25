@@ -103,7 +103,7 @@ test.describe('the map', () => {
     await draw(page);
     // Before the motors have run there is no home point and nothing was flown.
     let shown = await map(page);
-    expect(shown).toMatchObject({ mode: 'small', home: null, goal: null, trackPoints: 0 });
+    expect(shown).toMatchObject({ mode: 'small', home: null, trackPoints: 0 });
     expect(shown?.size).toBe(168);
     expect(shown?.aircraft).toEqual({ x: 84, y: 84 });
     expect(shown?.halfSpan).toBe(100);
@@ -199,24 +199,6 @@ test.describe('the map', () => {
     // The address overrules what was chosen.
     await open(page, '?map=large');
     await expect(minimap(page)).toHaveAttribute('data-map', 'large');
-  });
-
-  test('shows the next goal of a training mission', async ({ page }) => {
-    await open(page, '?paused=1&mission=first');
-    await draw(page);
-    // The first goal is the take-off, which is nowhere.
-    expect((await map(page))?.goal).toBeNull();
-    // In a hover the take-off counts: the next goal is the marker above the pad.
-    // Begun 30 m to the west, the goal lies to the right of the middle.
-    await page.evaluate(() => window.__sim?.reset({ height: 3, x: -30, z: 0 }));
-    await fly(page, 0.5);
-    await draw(page);
-    const shown = await map(page);
-    expect(shown?.goal?.x).toBeCloseTo(84 + (30 / 100) * 84, 0);
-    expect(shown?.goal?.y).toBeCloseTo(84, 0);
-    // Its mark is green.
-    const goal = await colourAt(page, (shown?.goal?.x ?? 0) / 168, (shown?.goal?.y ?? 0) / 168);
-    expect(goal[1]).toBeGreaterThan(goal[0] ?? 0);
   });
 });
 

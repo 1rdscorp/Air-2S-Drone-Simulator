@@ -24,7 +24,7 @@ test.describe('welcome screen', () => {
     await expect(welcome(page)).toBeVisible();
     await expect(page.locator('.wl-title')).toHaveText('Air 2S Drone Simulator');
     await expect(page.locator('[data-welcome="subtitle"]')).toHaveText('Ready to fly · Test Field');
-    await expect(page.locator('.wl-item')).toHaveCount(6);
+    await expect(page.locator('.wl-item')).toHaveCount(5);
     await expect(item(page, 'fly')).toHaveClass(/highlighted/);
     // Nothing of the flight display lies on the picture, and the tutorial waits.
     await expect(page.locator('#hud')).toBeHidden();
@@ -63,9 +63,9 @@ test.describe('welcome screen', () => {
     await expect(page.locator('#settings-menu')).toBeHidden();
     await expect(welcome(page)).toBeVisible();
 
-    // The list of missions too.
+    // The list of places too, by its number.
     await page.keyboard.press('Digit3');
-    await expect(page.locator('#mission-menu')).toBeVisible();
+    await expect(page.locator('#world-menu')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(welcome(page)).toBeVisible();
 
@@ -100,10 +100,26 @@ test.describe('welcome screen', () => {
     await expect(welcome(page)).toBeHidden();
   });
 
-  test('a mission named in the address begins without it', async ({ page }) => {
-    await open(page, '?mission=first&paused=1');
+  test('has no training missions, and an old link to one begins as any other visit', async ({
+    page,
+  }) => {
+    await open(page, '?mission=pier&tutorial=0');
+    await expect(welcome(page)).toBeVisible();
+    await expect(page.locator('.wl-item')).toHaveText([
+      /Fly/,
+      /How to fly/,
+      /Places/,
+      /Flight log/,
+      /Settings/,
+    ]);
+    expect(await page.evaluate(() => window.__sim?.getWorld().id)).toBe('test');
+
+    // Their key, 0, opens nothing in flight.
+    await item(page, 'fly').click();
     await expect(welcome(page)).toBeHidden();
-    expect(await page.evaluate(() => window.__sim?.getMission().id)).toBe('first');
+    await page.keyboard.press('Digit0');
+    await expect(page.locator('.wm-panel:visible')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__sim?.paused)).toBe(false);
   });
 });
 

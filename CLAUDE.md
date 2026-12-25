@@ -12,7 +12,8 @@ work. Reusable prompts are in `docs/PROMPTS.md`.
 
 ## Status
 
-Version 1.1.0 (1.0.0 was Step 35, 2026-12-20; 1.1.0 added free flight the same day): every step up to 35 is done but 09a, which waits
+Version 1.2.0 (1.0.0 was Step 35, 2026-12-20; 1.1.0 added free flight the same day; 1.2.0
+removed the training missions of Step 32): every step up to 35 is done but 09a, which waits
 for the owner's flight stick. Steps 36 to 39 (more aircraft) come after. Progress is the
 checklist in `docs/PLAN.md` section 6. Decisions taken along the way are in its decision
 log (section 9).
@@ -32,8 +33,6 @@ log (section 9).
     the wind and the five kinds of weather.
   - `sim/src/core/` — the loop, the stage (lights, shadows), lamps, the test hook, the
     graphics qualities, post-processing and dynamic resolution.
-  - `sim/src/missions/` — the training missions: goals and how they are reached, the
-    six missions, the score, the markers drawn in the world.
   - `sim/src/map/` — the map: what it shows and its picture of the land, as plain numbers.
   - `sim/src/tutorial/` — the tutorial: its steps and words, as plain numbers.
   - `sim/src/howto/` — the film "How to fly": its chapters and words, and its clock, as
@@ -121,18 +120,17 @@ Notes for headless and cloud sessions:
   the controller's signal reaches in the open, in metres; `off`: it never fades and
   nothing blocks it), `?signallost=return|hover|land`
   (what the aircraft does after 6 s without a signal),
-  `?mission=first|gates|pier|wind|lighthouse|night` (starts with that training mission,
-  in its place, whatever `?env=` says), `?map=small|large|off` (the map, whatever was
+  `?map=small|large|off` (the map, whatever was
   chosen with the Tab key), `?tutorial=1|0` (the tutorial starts, or stays away, whatever
   this browser has seen), `?hints=1|0` (the labels in the corner that name the keys),
   `?welcome=1|0` (the welcome screen at the start, or straight to the landing pad),
   `?free=1|0` (free flight, whatever is chosen in the settings).
 - Keys: `` ` `` or F2 overlay, I stick monitor, V next camera view, M sound, `,` spoken messages, J flight stick
-  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), 0 training missions, Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
+  setup, E list of places, L time of day and weather, G graphics settings, N DJI controller by cable, O obstacle sensing (brake, bypass, off), Q height limit (120, 250, 500 m), `[` and `]` zoom, `;` and `'` exposure compensation, Y grid lines, U clean view, 4 to 9 automatic flights (pull away, rocket, circle, helix, orbit, cruise control), Tab the map (small, large, none), `/` the flight log, Esc settings, P pause, `.` one step while paused,
   `-` and `=` speed, Backspace puts the aircraft back at the start.
 - `window.__sim` (see `sim/src/core/testHook.ts`): `tick`, `time`, `paused`, `timeScale`,
   `pause()`, `resume()`, `step(n)`, `reset({ height?, x?, z? })`, `setControls({...} | null)`,
-  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `startAuto('pullAway' | 'rocket' | 'circle' | 'helix' | 'orbit' | 'cruise')` (asks for an automatic flight as keys 4 to 9 do; it begins with the next step), `getAuto()` (the automatic flight: `mode`, `stage`, `progress`, how the last one ended (`end`), `refusals` and `refusal`, the `subject`, where it began, the distance from the subject, an orbit's `radius`, `height` and `speed`, `turnedDeg`, and `mark`: where the subject's ring is in the picture), `getMission()` (the training mission: `id`, `status` (`none`, `ready`, `running`, `complete`, `failed`), the `goal` that is next and all `goals` with where they are, `seconds`, `held`, `failure`, `missedLandings`, `result`, `resultShown`, `best`, `markers` (`count`, `visible`), `pointer` and `menuOpen`), `startMission(id | null)` (loads the mission's place and starts it, null is free flight; resolves with whether a mission is flown), `getMap()` (the map: `mode`, `size` in pixels, `halfSpan` in metres, where `aircraft`, `home` and `goal` are drawn, `trackPoints`, whether its picture of the land is still being made (`painting`) and which square it covers (`image`)), `setMap(mode)` (not saved), `getFlightLog()` (whether a flight is being written down, its `seconds` and `points`, and the `flights` kept, newest first), `saveFlight(id, 'json' | 'csv')`, `openFlight(text)` (a flight file's text into the log), `startReplay(id)` (resolves with whether it plays), `stopReplay()`, `getReplay()` (`active`, `id`, `playing`, `speed`, `time`, `duration`, and the `pose` shown), `setReplay({ time?, playing?, speed? })` (draws a frame), `getStats()`, `getInput()`, `getAudio()` (what the engine aims for, the surroundings' `windGain`, `waterGain`, `humGain`, `ambientCalls` and `lastAmbient`, and `voice`: whether the browser can speak, whether it is switched on, the latest words said),
+  `setCamera(mode)`, `getCamera()`, `getCameraFeatures()` (zoom, exposure compensation, grid, clean view, the view's field of view, the exposure the picture was drawn with, whether a video is recorded, and the latest photo and video saved), `setCameraFeatures({ zoom?, ev?, grid?, cleanView? })` (draws a frame), `takePhoto()` (resolves with the saved file's name and size), `startRecording()`, `stopRecording()` (resolves with the saved file), `getState()`, `setBattery(percent)`, `getAvoidance()` (the obstacle sensors: the setting, whether they work right now, metres to what is ahead, behind, above and below or null, what they make the aircraft do, how urgently it beeps), `setAvoidance('off' | 'brake' | 'bypass')` (not saved), `getSignal()` (the controller's signal: decibels to spare, level, bars, metres of something solid in the line, the range, whether the aircraft hears the controller, seconds without and seconds until it acts, what it does then; and the limits: `maxHeight`, `maxDistance`, whether it is held back by them), `setMaxHeight(metres)` (not saved), `startAuto('pullAway' | 'rocket' | 'circle' | 'helix' | 'orbit' | 'cruise')` (asks for an automatic flight as keys 4 to 9 do; it begins with the next step), `getAuto()` (the automatic flight: `mode`, `stage`, `progress`, how the last one ended (`end`), `refusals` and `refusal`, the `subject`, where it began, the distance from the subject, an orbit's `radius`, `height` and `speed`, `turnedDeg`, and `mark`: where the subject's ring is in the picture), `getMap()` (the map: `mode`, `size` in pixels, `halfSpan` in metres, where `aircraft` and `home` are drawn, `trackPoints`, whether its picture of the land is still being made (`painting`) and which square it covers (`image`)), `setMap(mode)` (not saved), `getFlightLog()` (whether a flight is being written down, its `seconds` and `points`, and the `flights` kept, newest first), `saveFlight(id, 'json' | 'csv')`, `openFlight(text)` (a flight file's text into the log), `startReplay(id)` (resolves with whether it plays), `stopReplay()`, `getReplay()` (`active`, `id`, `playing`, `speed`, `time`, `duration`, and the `pose` shown), `setReplay({ time?, playing?, speed? })` (draws a frame), `getStats()`, `getInput()`, `getAudio()` (what the engine aims for, the surroundings' `windGain`, `waterGain`, `humGain`, `ambientCalls` and `lastAmbient`, and `voice`: whether the browser can speak, whether it is switched on, the latest words said),
   `getJoystick()`, `getDjiRc()` (the cable link to a DJI controller: state, answers per
   second, latest sticks), `getWorld()` (place, loading status, the renderer's counts of
   geometries and textures, and `stats`: what the place reports about itself, such as
@@ -166,9 +164,6 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   west) are kept clear for 6 m to either side, so straight test flights hit nothing.
 - A test that flies low, comes down fast or cuts the motors now meets the crash rules:
   see "World" below.
-- In a mission, `reset` (and Backspace) starts the mission again with the aircraft where
-  `reset` put it: a hover counts as taken off, so a browser test can begin a mission
-  next to its later goals (`sim/e2e/missions.spec.ts` does, on the roof of the city).
 - The app starts with the obstacle sensors set to brake. A browser test that flies into
   something on purpose opens with `avoid=off` or flies in Sport mode; see "Obstacle
   sensing".
@@ -537,64 +532,6 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 - Not there yet: a subject that moves and is followed, a choice of distance and of the
   direction of a circle, more shots, a video started by the shot.
 
-## Training missions
-
-- `missions/mission.ts` is what a mission is, as plain data: `Mission` (name, place,
-  `setup`: hour or moment, weather, wind, `clearSignal`; `parSeconds`, `limitSeconds`,
-  and `plan(site)`, which gives the goals) and the five kinds of `Goal`: `takeOff`,
-  `hover` (a ball to stay in for `hold` seconds), `gate` (a ring to fly through),
-  `photo` (a subject to have in the middle of the picture) and `land` (a mark).
-  `MISSION_RULES` has the numbers of the rules and of the score.
-- `missions/missions.ts` is the six missions (`MISSIONS`, `MISSION_LIST`). A mission
-  puts its goals where the place says its things are (`MissionSite`: the start, the
-  place's `stats`, `surfaceAt`), by `siteNumber(site, 'pierHeadX')`, which throws when
-  the place does not report it. So a mission needs its numbers in the place's `stats`:
-  `pierHeadX` / `Z` / `pierDeck` / `pierHeadRadius`, `shipX` / `Z` / `shipRadius`,
-  `lighthouseX` / `Z` / `Ground`, `roofX` / `Z` / `roofTop` / `roofRadius`. Tune a
-  mission in `missions.ts`; its ids are in small letters because the address is.
-- `missions/missionRun.ts` is a mission being flown, as plain numbers: `startRun`,
-  `stepRun(run, state, shutter, dt, events)` after every step of the simulation, and
-  `resultOf(run)` for the score. A run reads the aircraft's state and never changes
-  the flight. Its status is `ready` (the clock waits for the motors), `running`,
-  `complete` or `failed` (`crashed`, `inWater`, `outOfTime`). Goals are reached in
-  their order; `crossedGate` and `aimErrorDeg` are the two rules with geometry in them.
-- `missions/missionSession.ts` (`MissionSession`) is the mission the pilot has chosen:
-  it makes the run when the place is ready, keeps the result that is shown, and saves
-  the best flight of each mission (`missionStorage.ts`, key `air2s-sim.missions`).
-- `main.ts` does what touches the app: `startMission(id | null)` loads the place
-  (`loadPlace`, which does not end a mission; `loadWorld`, the pilot's own choice of a
-  place, does), `beginMission` sets hour, weather, wind and signal and starts a new
-  flight, `restartMission` (called by every `resetFlight`) makes the run and the
-  markers and raises the height limit above the highest goal, `leaveMission` gives back
-  what was before (`beforeMission`). The run is stepped in the loop's step, right after
-  the flight's events; its own events (`RunEvent`) become messages, tones
-  (`missionTone`) and spoken words (`missionText.ts`: `runMessage`, `runSound`,
-  `runPrompt`).
-- `missions/missionMarkers.ts` draws the goals: self-lit basic materials, no shadows,
-  nothing solid. `markers.root` is hidden while a photo is drawn (`drawPicture(true)`).
-  `clear()` frees every geometry and material; the browser test compares the
-  renderer's memory. The column over a landing mark fades near the viewer
-  (`columnShare`).
-- On the screen: `#mission-label` in the corner, the list `#mission-menu`
-  (`ui/missionMenu.ts`, the look of the list of places), and `#mission-overlay`
-  (`ui/missionPanel.ts`): the panel (`data-mission="panel"`, `name`, `clock`, `step`,
-  `goal`), the pointer to the next goal (`data-mission="pointer"`, placed by
-  `goalPointer.ts` from the goal's place in the camera's view) and the result
-  (`data-mission="result"`, `score`, `stars`). Keys on the result (Enter, 0, Esc) are
-  `resultKey` in `main.ts`; key 0 is in `ui/debugControls.ts`.
-- The night mission flies with `clearSignal`: from the park the highest roof is behind
-  other towers and the signal would be lost. See the decision log before giving a
-  mission a goal the pilot cannot see from the start.
-- Unit tests: `missionRun.test.ts` (the rules), `missions.test.ts` (every mission
-  planned on a stand-in place; the test field's goals in free air; the first mission
-  flown with the flight model), `missionSession.test.ts`, `missionMarkers.test.ts`,
-  `missionText.test.ts`, `missionStorage.test.ts`, `goalPointer.test.ts`. Browser tests:
-  `sim/e2e/missions.spec.ts` flies the first mission with the sticks, a gate, a crash,
-  the time limit, the photo of the lighthouse and the landing on the roof.
-- Not there yet: goals that move, a mission in the mountains, missions of the pilot's
-  own, a ghost of the best flight. Nobody has flown the missions by hand: the good
-  times are chosen from a scripted pilot's.
-
 ## Map, flight log and replay
 
 - `map/mapModel.ts` is the map as plain numbers: how much it shows (`chooseHalfSpan`:
@@ -611,7 +548,7 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   whole picture in one frame while flying. `main.ts` finishes it at once only for a
   picture the test hook asks for (`mapSettle`), and clears it when a place is ready.
 - `ui/minimap.ts` draws the map on the canvas `#minimap` (2D): the picture, the way
-  flown, home, a mission's next goal, the aircraft's arrow, N and the scale. It is an
+  flown, home, the aircraft's arrow, N and the scale. It is an
   element, so it is never in a photo or a video. `data-map` is the mode. The mode is
   `core/mapSetting.ts` (kept in the browser, the label's words); the corner label is
   `#map-label`, which also counts the flights of the log.
@@ -622,16 +559,19 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   every `resetFlight` and when a place is ready) or `full`. It never changes the
   flight. `frameAt` blends between two samples for a replay; `recordingToJson`,
   `parseRecordingText` and `recordingToCsv` are the files.
+- A summary keeps the field `mission`: a name in flights of version 1.1 and before, null from
+  1.2 on. The training missions were removed on 2026-12-25 on the owner's word: do not
+  bring them back here.
 - `log/flightLog.ts` (`FlightLog`) keeps the flights in the browser: the list under
   `air2s-sim.flightlog`, each track under `air2s-sim.flight.<id>`, within a budget of
   characters; the oldest tracks go first and their lines stay (`kept: false`).
 - `log/replay.ts` (`Replay`) is a flight being played back: told the real time that
   has passed (`advance`), it gives the frame to show (`frame()`). In `main.ts`,
-  `startReplay(id)` ends the flight and the mission, loads the recording's place with
+  `startReplay(id)` ends the flight, loads the recording's place with
   its seed (`loadPlace(id, seed)`), sets its hour and weather, pauses the loop and takes
   the free camera; the picture is then drawn from the replay's frame (pose, phase and
   simulated time) in place of the simulation's. `stopReplay()` gives everything back;
-  `loadWorld` and `startMission` call it. The body has the class `replaying`: the flight
+  `loadWorld` calls it. The body has the class `replaying`: the flight
   display, the status line and the stick monitor are hidden by it.
 - Keys in a replay are `replayKey` in `main.ts`: it takes every key but the few in
   `REPLAY_PASSES`, so nothing is flown or opened by mistake. A new key that should work
@@ -652,16 +592,15 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
 ## Welcome screen and the film
 
 - A visit begins with the welcome screen (`ui/welcomeScreen.ts`, `#welcome`): the name
-  and a menu (Fly, How to fly, Training missions, Places, Flight log, Settings) over the
+  and a menu (Fly, How to fly, Places, Flight log, Settings) over the
   place that is ready. Added 2026-12-20 on the owner's word, outside the numbered steps.
-  It is the setting `welcome` (`?welcome=1|0`, Settings → App); a mission named in the
-  address begins without it. Lines are `.wl-item[data-welcome]`; `welcomeKey` is what a
+  It is the setting `welcome` (`?welcome=1|0`, Settings → App). Lines are `.wl-item[data-welcome]`; `welcomeKey` is what a
   key means there.
 - While it is open nothing flies: the loop is given no time (`loop.frame(0)`, as while a
   place loads), not paused, so the lists that open on top of it (and pause by
   `onScreenOpenChange`) cannot leave the flight paused. The body has the class
   `welcome-open`, which takes the flight display off the picture. `loadWorld`,
-  `startMission`, `startReplay` and `startTutorial` close it.
+  `startReplay` and `startTutorial` close it.
 - The tutorial of a first visit waits for it to close (`tutorialDue` in `main.ts`).
 - Browser tests begin with the welcome screen off (`playwright.config.ts`). A test with
   a storage of its own must say `"welcome":false` in `air2s-sim.settings`, or it starts
@@ -719,7 +658,7 @@ gusts? } | null)` (a wind by hand; null gives the weather's own back), `getQuali
   state; it never changes the flight. Its numbers are `TUTORIAL_CHOSEN`, its words
   `tutorialWords` (by device and stick mode). `ui/tutorialCard.ts` is the card
   (`#tutorial`, `data-step`, `data-done`, parts `data-tutorial`). Seen is kept under
-  `air2s-sim.tutorial`. `main.ts` ends it (`endTutorial`) for a mission and a replay.
+  `air2s-sim.tutorial`. `main.ts` ends it (`endTutorial`) for a replay.
 - Browser tests start with the tutorial seen and with service workers blocked
   (`playwright.config.ts`). A test of the tutorial uses
   `test.use({ storageState: { cookies: [], origins: [] } })`, one of the offline app
@@ -1336,7 +1275,7 @@ scene is mostly flat sky and ground, so even a clearly different view changes we
   changed by mistake, fix the code.
 - The tests hide everything on top of the 3D view with `visibility: hidden` on `#hud` and
   the other overlays (`#time-label`, `#time-menu`, `#quality-label`, `#quality-menu`, `#avoid-label`,
-  `#limit-label`, `#auto-label`, `#mission-label`, `#mission-overlay`, `#mission-menu`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log`, `#tutorial`, `#settings-label`, `#settings-menu`, `#welcome`, `#howto-film` and `#camera-overlay` among them; a new overlay has to be
+  `#limit-label`, `#auto-label`, `#map-label`, `#minimap`, `#replay-bar`, `#flight-log`, `#tutorial`, `#settings-label`, `#settings-menu`, `#welcome`, `#howto-film` and `#camera-overlay` among them; a new overlay has to be
   added to the list in every spec). An element that sets its own `visibility` stays visible and ends up
   in the pictures, so show and hide parts of an overlay with `hidden` or `display`.
 - Only when the view was meant to change, renew the references inside `sim/` with

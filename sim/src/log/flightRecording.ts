@@ -5,7 +5,6 @@ import {
   type FlightPhase,
   motorsRunning,
 } from '../drone/droneState';
-import { MISSION_IDS, type MissionId } from '../missions/mission';
 import { WEATHER_IDS, type WeatherId } from '../sky/weather';
 import { ENV_IDS, type EnvId } from '../world/environment';
 
@@ -67,8 +66,11 @@ export interface FlightSummary {
   place: EnvId;
   /** The seed of the place: generated land is different for every seed. */
   seed: number;
-  /** The training mission that was flown, if any. */
-  mission: MissionId | null;
+  /**
+   * The training mission that was flown, in flights of version 1.1 and before. This
+   * version has none and writes null, so that its files can be read wherever theirs can.
+   */
+  mission: string | null;
   /** How long the motors ran, in seconds. */
   seconds: number;
   /** The way flown, in metres, up and down included. */
@@ -100,7 +102,6 @@ export interface FlightRecording {
 export interface RecordingContext {
   place: EnvId;
   seed: number;
-  mission: MissionId | null;
   hour: number;
   weather: WeatherId;
 }
@@ -233,7 +234,7 @@ export class FlightRecorder {
         startedAt: started.toISOString(),
         place: context.place,
         seed: context.seed,
-        mission: context.mission,
+        mission: null,
         seconds: 0,
         distance: 0,
         maxHeight: 0,
@@ -401,7 +402,7 @@ function parseSummary(value: unknown): FlightSummary | null {
     Number.isNaN(Date.parse(startedAt)) ||
     !ENV_IDS.includes(place as EnvId) ||
     !isNumber(seed) ||
-    !(mission === null || MISSION_IDS.includes(mission as MissionId)) ||
+    !(mission === null || (typeof mission === 'string' && mission.length <= 64)) ||
     !isNumber(seconds) ||
     !isNumber(distance) ||
     !isNumber(maxHeight) ||
@@ -416,7 +417,7 @@ function parseSummary(value: unknown): FlightSummary | null {
     startedAt,
     place: place as EnvId,
     seed,
-    mission: mission as MissionId | null,
+    mission,
     seconds,
     distance,
     maxHeight,

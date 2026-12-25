@@ -558,7 +558,7 @@ Steps 21 to 25 are not built; the next step after 20 is 26. The DJI RC-N1 by USB
 
 ### Milestone 6 — Training and polish
 
-- [x] **32 — Training missions** — mission framework (goals, triggers, timer, score)
+- [x] **32 — Training missions** (removed on 2026-12-25) — mission framework (goals, triggers, timer, score)
       and six missions, from "take off, hover, land" to "night landing in the city".
       _Done on 2026-12-15: key 0 opens the list. First flight and Gate course (Test
       Field), Pier landing (Beach, evening), Wind on the hills (Hills, 10 m/s), Lighthouse
@@ -1016,6 +1016,7 @@ Add one line per decision: date — step — what was decided — why.
 - 2026-12-20 — step 35 — Not done: a frame rate measured on a real graphics card, leaving unused parts of Three.js out of the first file, a cache for trees, the user guide inside the app or in other languages. Step 09a (the owner's WINWING stick) is still open and is not part of 1.0.
 - 2026-12-20 — after step 35 — "Free flight" is a setting (Settings → Flight, `?free=1|0`) and the default, on the owner's word: no battery drain, a signal that never fades or is blocked, obstacle sensors off. Off, the three are as before. The height limit, wind, crashes and the return to home are not part of it: the owner named range, battery, signal and sensors. A rule named in the address (`?drain=`, `?range=`, `?avoid=`) stays as the address says. — One switch instead of three, and plain numbers (`core/freeFlight.ts`) that say which rules are in use.
 - 2026-12-20 — after step 35 — While free flight is on, the O key and the settings row do not change the obstacle sensors; they say why. The pilot's own choice is kept and comes back with real flight. Switching free flight on fills the battery. Missions are flown in free flight too when it is on. — A switch that is silently overruled by a key would not be "no obstacle avoiders"; a nearly empty battery would still force a landing. Browser tests begin with free flight off (`playwright.config.ts`), since they test the real rules. Version 1.1.0.
+- 2026-12-25 — after step 35 — Version 1.2.0: the training missions of step 32 are removed, code, tests, texts and all, not only hidden. — The owner's word. A flight file keeps its field `mission` (null from now on), so old flights still open; the sentence about missions was cut out of the film's last chapter; `?mission=` in an old link is ignored. Do not bring them back without the owner's word.
 
 ## Sources
 

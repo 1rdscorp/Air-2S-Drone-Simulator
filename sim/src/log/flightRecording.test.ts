@@ -23,7 +23,6 @@ import { madeUpFlight } from './logTestKit';
 const CONTEXT: RecordingContext = {
   place: 'beach',
   seed: 7,
-  mission: 'pier',
   hour: 17.5,
   weather: 'hazy',
 };
@@ -94,7 +93,7 @@ describe('writing a flight down', () => {
     expect(summary).toMatchObject({
       place: 'beach',
       seed: 7,
-      mission: 'pier',
+      mission: null,
       startedAt: STARTED.toISOString(),
       end: 'landed',
     });
@@ -279,6 +278,12 @@ describe('a flight as a file', () => {
     expect(parseRecordingText(recordingToJson(flight))).toEqual(flight);
   });
 
+  it('is still read when it was flown in a training mission of an earlier version', () => {
+    const old = { ...flight, summary: { ...flight.summary, mission: 'pier' } };
+
+    expect(parseRecordingText(recordingToJson(old))).toEqual(old);
+  });
+
   it('is not taken from a file of something else', () => {
     expect(parseRecordingText('not a file of ours')).toBeNull();
     expect(parseRecordingText('{"hello": 1}')).toBeNull();
@@ -295,7 +300,7 @@ describe('a flight as a file', () => {
   it.each([
     ['another version', (f: FlightRecording) => Object.assign(f, { version: 2 })],
     ['a place there is not', (f: FlightRecording) => Object.assign(f.summary, { place: 'moon' })],
-    ['a mission there is not', (f: FlightRecording) => Object.assign(f.summary, { mission: 'x' })],
+    ['a mission that is no name', (f: FlightRecording) => Object.assign(f.summary, { mission: 7 })],
     ['no id', (f: FlightRecording) => Object.assign(f.summary, { id: '' })],
     ['a date that is none', (f: FlightRecording) => Object.assign(f.summary, { startedAt: '?' })],
     ['an ending there is not', (f: FlightRecording) => Object.assign(f.summary, { end: 'lost' })],
