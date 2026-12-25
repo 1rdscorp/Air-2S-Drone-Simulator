@@ -4,7 +4,7 @@ import type { FlightSummary } from '../log/flightRecording';
 export interface FlightLogHost {
   /** The flights, newest first. */
   entries(): LogEntry[];
-  /** "Beach · Pier landing": where a flight was flown, and which mission if any. */
+  /** "Beach": where a flight was flown. */
   whereText(summary: FlightSummary): string;
   /** Seconds of the flight that is being written down right now, or null. */
   recordingSeconds(): number | null;

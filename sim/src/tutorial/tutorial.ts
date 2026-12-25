@@ -322,7 +322,7 @@ export function tutorialWords(
 /** The closing words, once every step is done. */
 export const TUTORIAL_CLOSING: TutorialWords = {
   heading: 'That was the first flight',
-  body: 'Press 0 for training missions, E for other places to fly, L for the time of day and the weather, and Esc for the settings. Have a good flight.',
+  body: 'Press E for other places to fly, L for the time of day and the weather, and Esc for the settings. Have a good flight.',
 };
 
 /** Where it is kept that the tutorial was done or skipped. */
@@ -351,11 +351,7 @@ export function markTutorialSeen(storage: SettingsStorage | null): boolean {
  * Whether a visit begins with the tutorial.
  * @param asked what the address says (`?tutorial=1|0`), or null
  * @param seen whether it was done or skipped before
- * @param busy true when the visit begins with something else: a mission
  */
-export function tutorialAtStart(asked: boolean | null, seen: boolean, busy: boolean): boolean {
-  if (busy) {
-    return false;
-  }
+export function tutorialAtStart(asked: boolean | null, seen: boolean): boolean {
   return asked ?? !seen;
 }

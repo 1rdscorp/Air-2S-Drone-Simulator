@@ -823,13 +823,15 @@ function more(ctx: Ctx, t: number): void {
 
   // Any time of day, any weather.
   const day = ramp(t, 5.8, 6.5);
+  ctx.save();
+  ctx.translate(295, 0);
   ctx.globalAlpha = day;
   card(ctx, 70, 320, 550, 190, during(t, 6, 8.5));
   const along = ((t - 6) * 0.22) % 1;
   const sx = 110 + along * 470;
   const sy = 470 - Math.sin(along * Math.PI) * 110;
   ctx.beginPath();
-  ctx.arc(345, 470, 235, Math.PI, 0);
+  ctx.ellipse(345, 470, 235, 110, 0, Math.PI, 0);
   ctx.strokeStyle = FAINT;
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 8]);
@@ -846,26 +848,13 @@ function more(ctx: Ctx, t: number): void {
   ctx.globalAlpha = day * ramp(t, 7.1, 7.8);
   cloud(400, 380);
   cloud(480, 410);
-  ctx.globalAlpha = 1;
-
-  // Missions with a score.
-  const score = ramp(t, 8.4, 9.1);
-  ctx.globalAlpha = score;
-  card(ctx, 660, 320, 550, 190, during(t, 8.56, 11.2));
-  words(ctx, '6 training missions', 690, 366, 26, INK, 'left', 700);
-  for (let star = 0; star < 3; star += 1) {
-    const on = ramp(t, 9.4 + star * 0.4, 9.7 + star * 0.4);
-    words(ctx, '★', 720 + star * 70, 444, 60, on > 0.5 ? GOLD : EDGE, 'center', 700);
-  }
-  words(ctx, `${Math.round(ramp(t, 9.4, 10.8) * 940)}`, 1010, 444, 54, INK, 'center', 800);
-  words(ctx, 'score', 1110, 452, 20, DIM, 'left', 500);
-  ctx.globalAlpha = 1;
+  ctx.restore();
 
   // Settings, and the way out of the film.
-  ctx.globalAlpha = ramp(t, 11.1, 11.8);
-  keyCap(ctx, 150, 600, 'Esc', during(t, 11.3, 12.5, 0.15), 86);
+  ctx.globalAlpha = ramp(t, 8.5, 9.2);
+  keyCap(ctx, 150, 600, 'Esc', during(t, 8.7, 9.9, 0.15), 86);
   words(ctx, 'Settings, any time', 216, 600, 22, DIM, 'left', 500);
-  ctx.globalAlpha = ramp(t, 13.6, 14.3);
+  ctx.globalAlpha = ramp(t, 11, 11.7);
   const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
   box(ctx, 800 - pulse * 6, 562 - pulse * 4, 400 + pulse * 12, 76 + pulse * 8, 40, GOLD);
   words(ctx, 'Fly', 1000, 601, 34, '#0d1117', 'center', 800);

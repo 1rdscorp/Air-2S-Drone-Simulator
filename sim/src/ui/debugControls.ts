@@ -50,8 +50,6 @@ export interface DebugActions {
   openTimeMenu(): void;
   /** Open the graphics settings. */
   openQualityMenu(): void;
-  /** Open the list of training missions. */
-  openMissionMenu(): void;
   /** The map: small, large, off. */
   nextMap(): void;
   /** Open the flight log. */
@@ -96,7 +94,6 @@ export interface DebugActions {
  *   Y         drone camera: grid lines
  *   U         clean view: nothing on top of the picture
  *   4 to 9    automatic flights: pull away, rocket, circle, helix, orbit, cruise control
- *   0         training missions
  *   Tab       the map: small, large, off
  *   /         the flight log
  *   P         pause / resume
@@ -169,12 +166,6 @@ export function bindDebugKeys(target: Window, actions: DebugActions): () => void
       case 'KeyN':
         if (!event.repeat) {
           actions.connectDjiRc();
-        }
-        break;
-      case 'Digit0':
-      case 'Numpad0':
-        if (!event.repeat) {
-          actions.openMissionMenu();
         }
         break;
       case 'Tab':

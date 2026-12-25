@@ -69,7 +69,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 /**
  * The welcome screen: the simulator's name and a menu, over the place that is ready to
  * be flown in. It is what a visit begins with. While it is open it takes the keyboard
- * and nothing flies; the lists it opens (places, missions, settings) lie on top of it.
+ * and nothing flies; the lists it opens (places, flight log, settings) lie on top of it.
  */
 export class WelcomeScreen {
   private readonly buttons: HTMLButtonElement[] = [];

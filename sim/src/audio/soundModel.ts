@@ -424,21 +424,9 @@ export function cameraTone(sound: CameraSound): ToneSpec {
   }
 }
 
-export type MissionSound = 'goal' | 'complete' | 'failed';
-
-/**
- * The tones of a training mission: a bright note for a goal reached, a rising run for a
- * mission finished, a falling one for a mission lost.
- */
-export function missionTone(sound: MissionSound): ToneSpec {
-  switch (sound) {
-    case 'goal':
-      return melody('missionGoal', [988, 1319], { length: 0.08, gap: 0.02, level: 0.4 });
-    case 'complete':
-      return melody('missionComplete', [784, 988, 1175, 1568], { length: 0.12, level: 0.45 });
-    case 'failed':
-      return melody('missionFailed', [392, 330, 262], { length: 0.18, shape: 'triangle' });
-  }
+/** The tone for something done to the end: a rising run, after the tutorial's last step. */
+export function successTone(): ToneSpec {
+  return melody('success', [784, 988, 1175, 1568], { length: 0.12, level: 0.45 });
 }
 
 /** How long a tone lasts from its first note to the end of its last, in seconds. */

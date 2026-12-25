@@ -1,6 +1,6 @@
 # Air 2S Drone Simulator — User guide
 
-Version 1.1
+Version 1.2
 
 This guide is for the pilot. It leads from the first start to the things that take
 practice. Every key is also listed in the [README](../README.md); here they come in the
@@ -23,12 +23,11 @@ into.
 5. [What the aircraft does by itself](#5-what-the-aircraft-does-by-itself)
 6. [The camera](#6-the-camera)
 7. [Places, time of day and weather](#7-places-time-of-day-and-weather)
-8. [Training missions](#8-training-missions)
-9. [Map, flight log and replay](#9-map-flight-log-and-replay)
-10. [Settings](#10-settings)
-11. [Flying without a network](#11-flying-without-a-network)
-12. [When something does not work](#12-when-something-does-not-work)
-13. [How the simulator differs from the real Air 2S](#13-how-the-simulator-differs-from-the-real-air-2s)
+8. [Map, flight log and replay](#8-map-flight-log-and-replay)
+9. [Settings](#9-settings)
+10. [Flying without a network](#10-flying-without-a-network)
+11. [When something does not work](#11-when-something-does-not-work)
+12. [How the simulator differs from the real Air 2S](#12-how-the-simulator-differs-from-the-real-air-2s)
 
 ## 1. The first five minutes
 
@@ -288,28 +287,10 @@ High on a computer with a graphics card. If the picture stutters, choose a lower
 or leave "dynamic resolution" on: the picture is then drawn a little less sharp whenever
 the computer falls behind.
 
-## 8. Training missions
-
-**0** opens the list. A mission loads its place, its hour and its weather, and shows
-markers in the world and a pointer to the next one.
-
-| No. | Mission                   | Where      | What you do                                              |
-| --- | ------------------------- | ---------- | -------------------------------------------------------- |
-| 1   | First flight              | Test Field | Take off, hold still in two markers, land on the pad     |
-| 2   | Gate course               | Test Field | Five gates, one of them under the arch, then land        |
-| 3   | Pier landing              | Beach      | Fly out over the water and land on the end of the pier   |
-| 4   | Wind on the hills         | Hills      | Hold still and fly three gates in a wind of 10 m/s       |
-| 5   | Lighthouse and ship       | Ocean      | Photograph the lighthouse's lantern, land on the ship    |
-| 6   | Night landing in the city | City       | At night, climb to the highest roof and land on its mark |
-
-The clock starts with the motors. A crash, water or the time limit ends the mission. At
-the end you get a score and up to three stars, and your best flight of each mission is
-kept. Enter flies it again; Esc goes back to free flight.
-
-## 9. Map, flight log and replay
+## 8. Map, flight log and replay
 
 **Tab** shows the map: small, large or none. North is up, the aircraft is in the middle;
-it shows the land, the way you have flown, the home point and a mission's next goal.
+it shows the land, the way you have flown and the home point.
 
 Every flight from motors on to motors off is written down. **/** opens the **flight
 log**: the last 30 flights, each to watch again, to save as a file or to open from one.
@@ -323,7 +304,7 @@ log**: the last 30 flights, each to watch again, to save as a file or to open fr
 | V               | Next camera view             |
 | Esc or /        | Leave the replay             |
 
-## 10. Settings
+## 9. Settings
 
 **Esc** opens the settings. They are kept in this browser.
 
@@ -337,7 +318,7 @@ log**: the last 30 flights, each to watch again, to save as a file or to open fr
 
 **M** switches the sound off and on, **,** the spoken messages.
 
-## 11. Flying without a network
+## 10. Flying without a network
 
 The simulator can be installed: in Chrome or Edge use the install symbol at the end of
 the address bar, or Settings → App → "Install as an app" when the browser offers it. It
@@ -348,7 +329,7 @@ browser, all six places included, and the simulator starts and flies without one
 the film's voice needs to have been fetched once; without it the film runs with its
 captions.
 
-## 12. When something does not work
+## 11. When something does not work
 
 | What you see                                   | What to do                                                                                          |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -368,7 +349,7 @@ captions.
 **F2** (or the key left of 1) shows the debug overlay: frame rate, frame time, what the
 controller sends. That is what to quote when you report a problem.
 
-## 13. How the simulator differs from the real Air 2S
+## 12. How the simulator differs from the real Air 2S
 
 The speeds, the flight time, the flight modes, the six seconds without a signal and the
 reach of the sensors follow what DJI publishes. Everything DJI does not publish (how it

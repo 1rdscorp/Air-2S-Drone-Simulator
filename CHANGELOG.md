@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — 2026-12-25
+
+- **The training missions are no longer part of the simulator.** The list (key 0), the
+  goals in the world and the scores are gone, and so is the sentence about them in the
+  film "How to fly". An old link with `?mission=` opens the simulator as usual. Flights
+  you flew in a mission stay in your flight log and can still be watched.
+- Everything else flies and looks as before.
+
 ## 1.1.0 — 2026-12-20
 
 - **Free flight**, a new setting (Settings → Flight) that a new pilot begins with: the

@@ -175,17 +175,16 @@ describe('whether a visit begins with the tutorial', () => {
   it('does on the first visit only', () => {
     const storage = memoryStorage();
     expect(tutorialSeen(storage)).toBe(false);
-    expect(tutorialAtStart(null, tutorialSeen(storage), false)).toBe(true);
+    expect(tutorialAtStart(null, tutorialSeen(storage))).toBe(true);
     expect(markTutorialSeen(storage)).toBe(true);
     expect(tutorialSeen(storage)).toBe(true);
-    expect(tutorialAtStart(null, tutorialSeen(storage), false)).toBe(false);
+    expect(tutorialAtStart(null, tutorialSeen(storage))).toBe(false);
     expect(markTutorialSeen(null)).toBe(false);
     expect(tutorialSeen(null)).toBe(false);
   });
 
-  it('follows the address, and never begins next to a mission', () => {
-    expect(tutorialAtStart(true, true, false)).toBe(true);
-    expect(tutorialAtStart(false, false, false)).toBe(false);
-    expect(tutorialAtStart(true, false, true)).toBe(false);
+  it('follows the address', () => {
+    expect(tutorialAtStart(true, true)).toBe(true);
+    expect(tutorialAtStart(false, false)).toBe(false);
   });
 });

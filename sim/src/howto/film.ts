@@ -166,14 +166,13 @@ export const FILM: readonly FilmChapter[] = [
   {
     id: 'more',
     title: 'There is more',
-    seconds: 17.08,
+    seconds: 14.5,
     lines: [
       { at: 0, text: "There's a lot more to find." },
       { at: 2.08, text: 'Six places to fly, from mountains to a city at night.' },
       { at: 6, text: 'Any time of day, and any weather.' },
-      { at: 8.56, text: 'And six training missions with a score.' },
-      { at: 11.2, text: 'Press Escape any time for the settings.' },
-      { at: 13.68, text: 'Now pick Fly from the menu, and have a good flight.' },
+      { at: 8.62, text: 'Press Escape any time for the settings.' },
+      { at: 11.1, text: 'Now pick Fly from the menu, and have a good flight.' },
     ],
   },
 ];

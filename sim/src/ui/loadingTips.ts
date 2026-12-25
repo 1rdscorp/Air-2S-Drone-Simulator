@@ -11,7 +11,6 @@ export const LOADING_TIPS: readonly string[] = [
   'V changes the view: behind the aircraft, its own camera, or a free camera.',
   'Tab makes the map large. The yellow H is where you took off.',
   '/ lists your flights. Any of them can be played back or saved.',
-  '0 lists the training missions, from a first hover to a night landing in the city.',
   'B takes a photo and C records a video of what is on the screen.',
   'Water ends a flight. Fly as low over it as you dare.',
   'A return to home climbs first, then flies straight back. Space gives you the sticks again.',
